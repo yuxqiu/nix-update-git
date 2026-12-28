@@ -17,6 +17,44 @@
       ];
       forAllSystems = nixpkgs.lib.genAttrs supportedSystems;
       pkgsFor = system: import nixpkgs { inherit system; };
+
+      # nix-update-git built from `pkgs`, so its dependencies come from that
+      # package set: this flake's own for `packages`, the user's for the
+      # overlay, so their overlays and pinned packages reach it.
+      nixUpdateGitFor =
+        pkgs:
+        let
+          runtimeDeps = with pkgs; [
+            git
+          ];
+        in
+        pkgs.rustPlatform.buildRustPackage {
+          pname = cargoToml.package.name;
+          version = cargoToml.package.version;
+          src = pkgs.lib.cleanSource self;
+          cargoLock.lockFile = ./Cargo.lock;
+
+          NIX_UPDATE_GIT_HASH = self.shortRev or "unknown";
+
+          nativeBuildInputs = with pkgs; [
+            makeWrapper
+            git
+          ];
+
+          postInstall = ''
+            wrapProgram $out/bin/nix-update-git \
+              --prefix PATH : ${pkgs.lib.makeBinPath runtimeDeps}
+          '';
+
+          cargoTestFlags = [ "--no-default-features" ];
+
+          meta = with pkgs.lib; {
+            description = "Update git references in Nix flake files and Nix expressions";
+            homepage = "https://github.com/yuxqiu/nix-update-git";
+            license = licenses.mit;
+            mainProgram = "nix-update-git";
+          };
+        };
     in
     {
       packages = forAllSystems (
@@ -25,39 +63,7 @@
           pkgs = pkgsFor system;
         in
         {
-          nix-update-git =
-            let
-              runtimeDeps = with pkgs; [
-                git
-              ];
-            in
-            pkgs.rustPlatform.buildRustPackage {
-              pname = cargoToml.package.name;
-              version = cargoToml.package.version;
-              src = pkgs.lib.cleanSource self;
-              cargoLock.lockFile = ./Cargo.lock;
-
-              NIX_UPDATE_GIT_HASH = self.shortRev or "unknown";
-
-              nativeBuildInputs = with pkgs; [
-                makeWrapper
-                git
-              ];
-
-              postInstall = ''
-                wrapProgram $out/bin/nix-update-git \
-                  --prefix PATH : ${pkgs.lib.makeBinPath runtimeDeps}
-              '';
-
-              cargoTestFlags = [ "--no-default-features" ];
-
-              meta = with pkgs.lib; {
-                description = "Update git references in Nix flake files and Nix expressions";
-                homepage = "https://github.com/yuxqiu/nix-update-git";
-                license = licenses.mit;
-                mainProgram = "nix-update-git";
-              };
-            };
+          nix-update-git = nixUpdateGitFor pkgs;
           default = self.packages.${system}.nix-update-git;
         }
       );
@@ -82,8 +88,8 @@
         }
       );
 
-      overlays.default = final: prev: {
-        nix-update-git = self.packages.${prev.system}.default;
-      };
+      lib = { inherit nixUpdateGitFor; };
+
+      overlays.default = final: _prev: { nix-update-git = nixUpdateGitFor final; };
     };
 }
