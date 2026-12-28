@@ -33,6 +33,21 @@ Or add the project to your flake inputs:
 inputs.nix-update-git.url = "github:yuxqiu/nix-update-git";
 ```
 
+and install it with the Home Manager module:
+
+```nix
+imports = [ inputs.nix-update-git.homeManagerModules.default ];
+programs.nix-update-git.enable = true;
+```
+
+or with the overlay, which adds `pkgs.nix-update-git`:
+
+```nix
+nixpkgs.overlays = [ inputs.nix-update-git.overlays.default ];
+```
+
+Both build nix-update-git from your nixpkgs, so your overlays and pinned packages apply to it.
+
 ### Install from source
 
 ```bash

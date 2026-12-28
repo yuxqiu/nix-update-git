@@ -20,7 +20,8 @@
 
       # nix-update-git built from `pkgs`, so its dependencies come from that
       # package set: this flake's own for `packages`, the user's for the
-      # overlay, so their overlays and pinned packages reach it.
+      # overlay and the Home Manager module, so their overlays and pinned
+      # packages reach it.
       nixUpdateGitFor =
         pkgs:
         let
@@ -88,8 +89,8 @@
         }
       );
 
-      lib = { inherit nixUpdateGitFor; };
-
       overlays.default = final: _prev: { nix-update-git = nixUpdateGitFor final; };
+
+      homeManagerModules.default = import ./nix/hm-module.nix nixUpdateGitFor;
     };
 }
