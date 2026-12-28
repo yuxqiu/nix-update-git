@@ -52,10 +52,19 @@ fn expand_inputs(inputs: Vec<PathBuf>) -> Vec<PathBuf> {
     result
 }
 
-fn print_warnings(warnings: &[CheckWarning]) {
+/// Prints each problem, as an error when it fails the run
+/// ([`CheckWarning::fails_run`]); returns whether any did.
+fn print_warnings(warnings: &[CheckWarning]) -> bool {
+    let mut fails_run = false;
     for warning in warnings {
-        eprintln!("Warning: {warning}");
+        if warning.fails_run() {
+            eprintln!("Error: {warning}");
+            fails_run = true;
+        } else {
+            eprintln!("Warning: {warning}");
+        }
     }
+    fails_run
 }
 
 /// Result of trying to apply one file's accepted updates.
@@ -110,11 +119,12 @@ fn run_interactive(file_results: &[FileResult], color: bool) -> (bool, usize) {
 }
 
 /// Default (non-interactive) mode: render each file's diff, and apply every
-/// update when `--update` is set. Returns `(had_errors, files_updated)`.
+/// update when `apply` is set. Returns `(had_errors, files_updated)`.
 fn run_default(
     file_results: &[FileResult],
     cli: &nix_update_git::cli::Cli,
     color: bool,
+    apply: bool,
 ) -> (bool, usize) {
     let mut had_errors = false;
     let mut files_updated = 0;
@@ -126,7 +136,7 @@ fn run_default(
             None => {}
         }
 
-        if cli.update {
+        if apply {
             let to_apply = fr.all_updates();
             match apply_and_report(&fr.file_path, &fr.content, &to_apply) {
                 ApplyOutcome::Applied => files_updated += 1,
@@ -177,17 +187,22 @@ fn main() -> Result<()> {
     }
 
     for fr in &file_results {
-        if !fr.warnings.is_empty() {
-            print_warnings(&fr.warnings);
-        }
+        had_errors |= print_warnings(&fr.warnings);
     }
 
     let color = resolve_color(cli.color);
-    let (run_had_errors, files_updated) = if cli.update && cli.interactive {
+    // As with `nix flake update`, a run with a problem writes nothing: the
+    // diffs still show what did resolve.
+    let (run_had_errors, files_updated) = if had_errors {
+        run_default(&file_results, &cli, color, false)
+    } else if cli.update && cli.interactive {
         run_interactive(&file_results, color)
     } else {
-        run_default(&file_results, &cli, color)
+        run_default(&file_results, &cli, color, cli.update)
     };
+    if had_errors && cli.update {
+        eprintln!("Error: no file was written because of the errors above.");
+    }
     had_errors |= run_had_errors;
 
     if files_updated > 0 {

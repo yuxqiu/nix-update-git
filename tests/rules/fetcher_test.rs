@@ -590,7 +590,7 @@ fn test_fetcher_fetchpatch_follow_branch_updates_url() {
     cmd.arg("--verbose").arg(nix_path.to_str().unwrap());
     // The command should succeed without panicking. Since the GitHub
     // repo doesn't exist, git ls-remote will fail and the tool will
-    // print a warning, but it should not crash.
+    // report an error, but it should not crash.
     let output = cmd.output().unwrap();
     // We can't assert specific updates since the GitHub repo doesn't
     // exist, but we verify the code path doesn't panic.
@@ -613,10 +613,12 @@ fn test_fetcher_fetchpatch_empty_hash_filled() {
 
     let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
     cmd.arg("--verbose").arg(nix_path.to_str().unwrap());
-    // Should succeed (no panic). The hash prefetch will fail since
-    // the URL doesn't exist, but the code path should be exercised.
-    let output = cmd.output().unwrap();
-    assert!(output.status.success(), "fetchpatch should not crash");
+    // The hash prefetch fails since the URL doesn't exist: the run reports
+    // it and exits 1 (a panic would exit 101).
+    cmd.assert()
+        .failure()
+        .code(1)
+        .stderr(predicates::str::contains("Error: could not prefetch hash"));
 }
 
 #[test]
@@ -705,14 +707,12 @@ fn test_fetcher_fetchpatch_follow_branch_with_sha_url() {
 
     let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
     cmd.arg("--verbose").arg(nix_path.to_str().unwrap());
-    // The command should succeed (no panic).  Since the GitHub repo
-    // doesn't actually exist, git ls-remote will fail and we'll get
-    // a warning, but the tool should not crash.
-    let output = cmd.output().unwrap();
-    assert!(
-        output.status.success(),
-        "fetchpatch follow should not crash"
-    );
+    // The GitHub repo doesn't exist, so git ls-remote fails: the run
+    // reports it and exits 1 (a panic would exit 101).
+    cmd.assert()
+        .failure()
+        .code(1)
+        .stderr(predicates::str::contains("Error: could not resolve follow"));
 }
 
 #[test]
@@ -735,4 +735,51 @@ fn test_fetcher_fetchpatch_compare_url_no_update_with_non_version_head() {
     cmd.assert()
         .success()
         .stdout(predicates::str::contains("No updates found"));
+}
+
+/// A source whose repository can't be reached fails the run (exit 1, the
+/// failure printed as an error), so it can't pass for "no update". Like
+/// `nix flake update`, a failed run writes nothing: the update that did
+/// resolve is shown but not applied.
+#[test]
+fn test_fetcher_unreachable_repository_fails_the_run() {
+    let repo = TestRepo::new(&["v1.0.0"]);
+    repo.add_commit("commit after tag");
+    let head_sha = repo.head_sha();
+
+    let missing = tempdir().unwrap();
+    let missing_repo = missing.path().join("no-such-repo");
+
+    let nix_content = format!(
+        r#"{{
+  reachable = builtins.fetchGit {{ # follow:branch master
+    url = "{}";
+    ref = "v1.0.0";
+  }};
+  unreachable = builtins.fetchGit {{ # follow:branch master
+    url = "{}";
+    ref = "v1.0.0";
+  }};
+}}"#,
+        repo.path_str(),
+        missing_repo.display()
+    );
+
+    let nix_dir = tempdir().unwrap();
+    let nix_path = nix_dir.path().join("test.nix");
+    fs::write(&nix_path, &nix_content).unwrap();
+
+    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
+    cmd.arg("--update").arg(nix_path.to_str().unwrap());
+    cmd.assert()
+        .failure()
+        .code(1)
+        .stdout(predicates::str::contains(head_sha.as_str()))
+        .stderr(predicates::str::contains(format!(
+            "Error: could not resolve follow for {}",
+            missing_repo.display()
+        )));
+
+    let updated = fs::read_to_string(&nix_path).unwrap();
+    assert_eq!(updated, nix_content, "a failed run must not write the file");
 }

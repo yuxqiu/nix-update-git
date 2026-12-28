@@ -37,6 +37,21 @@ fn render_snapshot(nix_path: &Path, redact_fields: &HashSet<String>) -> Result<S
     let registry = build_registry(&default_rule_ids());
     let fr = check_file(nix_path, &registry)
         .map_err(|e| Failed::from(format!("check_file failed: {e}")))?;
+    // A failed request (an unreachable forge, a failed prefetch) left part of
+    // the file unchecked: fail with its message rather than compare a diff
+    // that is missing those updates.
+    let failures: Vec<String> = fr
+        .warnings
+        .iter()
+        .filter(|w| w.fails_run())
+        .map(ToString::to_string)
+        .collect();
+    if !failures.is_empty() {
+        return Err(Failed::from(format!(
+            "the check could not finish:\n{}",
+            failures.join("\n")
+        )));
+    }
     let mut diff = FileDiff::from_result(&fr);
 
     if redact_fields.contains("new") {

@@ -65,13 +65,11 @@ impl UpdateGroup {
     }
 }
 
-/// Warnings produced during rule checking.
+/// Problems found while checking a rule.
 ///
-/// These represent recoverable failures (network flakiness, missing refs,
-/// invalid directives) that should be reported to the user but do not
-/// abort the check. Every I/O failure inside a rule is caught and
-/// converted into a warning — the rule simply skips that particular
-/// update and continues.
+/// The rule skips the update concerned and carries on, so one bad source
+/// never stops the others from being checked. Whether the problem also
+/// fails the run is [`CheckWarning::fails_run`].
 #[derive(Debug)]
 pub enum CheckWarning {
     /// Failed to prefetch/compute a hash for a fetcher call.
@@ -104,6 +102,25 @@ pub enum CheckWarning {
         directive: String,
         source: anyhow::Error,
     },
+}
+
+impl CheckWarning {
+    /// Whether this problem fails the run (exit status 1). A failed request
+    /// (`git ls-remote`, or the hash prefetch) leaves the source unchecked:
+    /// reporting it only as a warning would make an unreachable forge look
+    /// like "no update". The other problems are answers about the source
+    /// itself (no matching branch or tag, a bad directive) and stay
+    /// warnings.
+    #[must_use]
+    pub const fn fails_run(&self) -> bool {
+        match self {
+            Self::HashPrefetchFailed { .. } | Self::FollowResolutionFailed { .. } => true,
+            Self::FollowBranchNotFound { .. }
+            | Self::FollowRegexNoMatch { .. }
+            | Self::FollowSemverNoMatch { .. }
+            | Self::InvalidFollowDirective { .. } => false,
+        }
+    }
 }
 
 impl fmt::Display for CheckWarning {
