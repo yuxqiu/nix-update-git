@@ -1,10 +1,9 @@
-# redact: new range
+# redact: new
 # Pinned fetchpatch with recursiveHash option.
-# Tests that fetchpatch skips hash computation when recursiveHash is true,
-# because recursive hashing uses a different hash mode (outputHashMode = "recursive")
-# than what fetchpatch normally uses (flat hashing).
-# The # pin comment prevents version updates, and recursiveHash prevents
-# hash prefetching, so no updates should be produced for this file.
+# recursiveHash hashes the output recursively, not flat as fetchpatch
+# normally does, so this tool cannot compute the hash: the empty hash
+# cannot be filled, and the run reports an error. # pin prevents version
+# updates.
 {
   patch = fetchpatch {
     # pin

@@ -1,0 +1,3894 @@
+{
+  "refs": {
+    "https://bitbucket.org/atlassian/atlassian-rest": [
+      {
+        "kind": "branch",
+        "name": "3.0.x",
+        "sha": "c3ba66c8f584cd5f2a1fd5438f4ca211dac0e76a"
+      },
+      {
+        "kind": "branch",
+        "name": "3.4.x",
+        "sha": "c9ecb37753df8324fd8786bae1bb6bc7724dde37"
+      },
+      {
+        "kind": "branch",
+        "name": "3.5.x",
+        "sha": "2d84ad0ff0d5b6fdca5b8fc53d539f9dc57de459"
+      },
+      {
+        "kind": "branch",
+        "name": "6.0.x",
+        "sha": "78f948652490f7281c2255fdc6b820f606e020a7"
+      },
+      {
+        "kind": "branch",
+        "name": "6.1.x",
+        "sha": "8ec875f1cbe9c318a55847d8330fd7df3d19a564"
+      },
+      {
+        "kind": "branch",
+        "name": "6.2.x",
+        "sha": "d0e15056881ac959781665c76c904306689bdf51"
+      },
+      {
+        "kind": "branch",
+        "name": "6.3.x",
+        "sha": "b6a667c3799a4533f459dfdd7664afba81a6ac18"
+      },
+      {
+        "kind": "branch",
+        "name": "7.0.x",
+        "sha": "f64b749e00bc43569c1c3b73ea4be0251cf27641"
+      },
+      {
+        "kind": "branch",
+        "name": "7.1.x",
+        "sha": "905fe852cb3946c5d7c806030d6acbcfe99cdeb3"
+      },
+      {
+        "kind": "branch",
+        "name": "7.2.x",
+        "sha": "ad6a209a289127ea2ce61fa6d3613a04fd737a83"
+      },
+      {
+        "kind": "branch",
+        "name": "8.0.x",
+        "sha": "477680454e6a4ea8a16a74f0e0499296d738f19c"
+      },
+      {
+        "kind": "branch",
+        "name": "8.1.x",
+        "sha": "6e04846aa4ddae650d1c1f75c2152c61a82b4649"
+      },
+      {
+        "kind": "branch",
+        "name": "8.2.x",
+        "sha": "6cd04d1546fca6560075bcce93018eb5ee8f066b"
+      },
+      {
+        "kind": "branch",
+        "name": "9.0.x",
+        "sha": "e62f9ba1ade0fb73e640a50ca8352080d509189b"
+      },
+      {
+        "kind": "branch",
+        "name": "ITAS-99-rest-ita-metrics",
+        "sha": "623f74732011f2e75b1132071e16ec8df186d0fd"
+      },
+      {
+        "kind": "branch",
+        "name": "REST-355",
+        "sha": "6f694f5c904c4a80db8d26f86e47a6ad2ca604c2"
+      },
+      {
+        "kind": "branch",
+        "name": "SBDA-107-secure-default-stash",
+        "sha": "d7c7e80a23bb795705fb6adc37d485741f32814c"
+      },
+      {
+        "kind": "branch",
+        "name": "atlassian-rest-parent-1.0-branch",
+        "sha": "956eaf18e1e8b7fa6a6b46b21b95f03399ab777d"
+      },
+      {
+        "kind": "branch",
+        "name": "atlassian-rest-parent-1.0.5.x",
+        "sha": "472a14eece8e8780f79a2fa65338f54657069c79"
+      },
+      {
+        "kind": "branch",
+        "name": "atlassian-rest-parent-1.1.0.beta2-branch",
+        "sha": "90821db68d241fc1d308427c0490b2e648d0fff0"
+      },
+      {
+        "kind": "branch",
+        "name": "db_atlass/pomxml-edited-online-with-bitbucket-1538033208834",
+        "sha": "e29e32e16a56814997ba67d0f320c5abae239e65"
+      },
+      {
+        "kind": "branch",
+        "name": "feature/jakarta",
+        "sha": "fef909a064f5017ddaf36c470c9eb80f14637a0b"
+      },
+      {
+        "kind": "branch",
+        "name": "hashrelease/7.1.0-67228c75",
+        "sha": "28e413aac110d934ec934fe22bdfab028711bb48"
+      },
+      {
+        "kind": "branch",
+        "name": "isseu/7.2.x/REST-473-invalid-expand-parameter-should-fail-with-400",
+        "sha": "cbe038edec087d469b0830e9f6b681133d4addc4"
+      },
+      {
+        "kind": "branch",
+        "name": "issue-3.0/ACJIRA-415-json-schema-generation",
+        "sha": "1d4e75dd77b50e4fe9adb42e0877c3fca929df8c"
+      },
+      {
+        "kind": "branch",
+        "name": "issue-3.0/PLATDEV-53-renaming-experiment-2",
+        "sha": "8decddd5015b7ed441da20556a7d1fd4cd66a446"
+      },
+      {
+        "kind": "branch",
+        "name": "issue-3.0/REST-344-apply-origin-based-filter-in-legacy-mode",
+        "sha": "5adaf6db35fe71f1054786c9c1481aab6e4f7aaf"
+      },
+      {
+        "kind": "branch",
+        "name": "issue-3.2/JSEV-1496-prepare-fork-for-jira-7-4",
+        "sha": "bf86dfff8a180869c6ec011003ae36fb5a027908"
+      },
+      {
+        "kind": "branch",
+        "name": "issue-3.2/PLATDEV-53-renaming-experiment",
+        "sha": "b200a2b98a43919cfab318d691edf7aa34bffadd"
+      },
+      {
+        "kind": "branch",
+        "name": "issue-3.2/REST-406-ability-to-turn-off-adding-nosniff-header",
+        "sha": "bb16922b3707f8b7f80079d2252a5c689a44f5c1"
+      },
+      {
+        "kind": "branch",
+        "name": "issue-3.4/BSP-673-bump-platform",
+        "sha": "fc00600771e65cf2e094e16d9dff4c684fbe8cb0"
+      },
+      {
+        "kind": "branch",
+        "name": "issue-3.4/REST-423-wadl-generator-can-not-read-atlassian-plugin.xml",
+        "sha": "d9aa943cb135274610039e62bc040600fb0b8cfe"
+      },
+      {
+        "kind": "branch",
+        "name": "issue-4.0/REST-359-check-all-mutative-http-verbs-in-origin-xsrf-filter",
+        "sha": "e219acb536cdbad0ecfb7b2af9442b8caf926e35"
+      },
+      {
+        "kind": "branch",
+        "name": "issue-4.0/REST-360-check-all-mutative-http-verbs",
+        "sha": "3b69398a9fc3183d221efbbe6142a24943d65c22"
+      },
+      {
+        "kind": "branch",
+        "name": "issue-4.0/REST-360-check-all-mutative-http-verbs-experiment",
+        "sha": "c15167e95713f5bbd24526b4d37e71ad8923deea"
+      },
+      {
+        "kind": "branch",
+        "name": "issue-6.0/BSP-673-bump-platform",
+        "sha": "e29a6244231b143e4396415bfa0f0773650fea69"
+      },
+      {
+        "kind": "branch",
+        "name": "issue-6.0/OAUTH2-48-pats-with-websudo",
+        "sha": "a7f10d415918006495b4473f3aea6afa33834e67"
+      },
+      {
+        "kind": "branch",
+        "name": "issue-9.0/upmerge",
+        "sha": "e4e53810307daa24efa5086fb04718d617baf21c"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/3.4.x-patch-patches/BSP-3230-build-issue-fix",
+        "sha": "c6df3e6b6e1f16fdf115292030d6fe994f9ac564"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/3.4.x/BSP-3546-update-log4j",
+        "sha": "61d216506afe776fd428e90f343ddced9c0e12a3"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/3.4.x/BSP-4714-jettison-version-upgrade",
+        "sha": "38dbc3e05299b7fe8bec3b342c8249d0b2423777"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/3.5.x/BSP-4714-jettison-version-upgrade",
+        "sha": "4059e4ece7047f4ca6ad5e141cc6595c53d165b8"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/6.0.x/NONE-revert-reflections-bump-due-to-error-in-jira",
+        "sha": "be6a549a3b30e0e6121cef45aa24ed967f000923"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/6.1.x/ITAS-99-rest-ita-metrics",
+        "sha": "e382d224d4a92aeece5660ab2bbec0fd838401dd"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/6.1.x/KRAK-4480-static-docs-generation-fix",
+        "sha": "2953884aeff7257100601e2d6236c05260eb53d0"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/6.1.x/KRAK-4480-static-docs-generation-fix-2",
+        "sha": "9bca40347e79dc24f06f7fb3c3afcb04b9b0006c"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/6.1.x/KRAK-4480-static-docs-generation-fix-6.1.10",
+        "sha": "529361f5ba990caaa5f0dfa389963db98364a4c8"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/6.1.x/KRAK-4480-static-docs-generation-fix-6.1.10_2",
+        "sha": "b7d0f5e50e0500ffc0d05a6aabc251b9b0b08a7a"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/6.1.x/KRAK-4660-revert-doclet-changes-in-6.1.11",
+        "sha": "55a5efe5dc50d22b7b07b5b0a06a4a627a31eb71"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/6.3.x/REST-451-back-compat-m01",
+        "sha": "6ad1c1f73b3f0a83f2436af159d90be1b93e0c3f"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/6.3.x/mtokarski-test",
+        "sha": "b8a8e9e7b6c93f4d0e56dbbf485cf16686614fe5"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.0.0/KRAK-4503-Bump-Atlassian-REST-tolatest-7.x.x-Milestone",
+        "sha": "776f7ebc489e3e1f5917dba615a6d29e48757122"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.0.x/CONFSERVER-59540-Using-Confluence-with-Chrome-in-Spanish-causes-errors",
+        "sha": "00d8856eb1c8cb843be740ea7b33aadb8ebfbd65"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.0.x/CONFSERVER-81912-upgrade-atlassian-jersey-to-1.19.5-atlassian-2-release",
+        "sha": "5e3114747db650bf6c547c78f2915cb4e680e791"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.0.x/CONFSERVER-81913-upgrade-atlassian-jersey-to-1.19.5-atlassian-7-release-milestone",
+        "sha": "d8bc56772fcd33548dcaa8c09967aef4a06b9da0"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.0.x/CONFSERVER-81915-VUL-in-org.springframework-springbeans-used-by-atlassian-jersey",
+        "sha": "547c36ffe6aea4fa0d6a820bdbe9acb75d0e3c3a"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.0.x/CONFSERVER-81915-VUL-in-org.springframework-springbeans-used-by-atlassian-jersey-1.19.5-atlassian-6",
+        "sha": "119629e0a206d524023e91263babb82a32eaa35e"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.0.x/CONFSRVDEV-23788",
+        "sha": "2a9b9729385a8da048342118202983ee917f551c"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.0.x/DCPL-114-test-dependency-report-service",
+        "sha": "92d8bbb2d9a3a496bbb03624b155c7af31b88c8a"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.0.x/DCPL-3371-flaky-test-example",
+        "sha": "a5c31e3077609c7f77f88607532919f6346f2c6d"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.0.x/DCPL-81-introduce-BOM-with-exported-libraries-preview",
+        "sha": "377246b2697075900a4635c287ba4c175fea353f"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.0.x/HL-2753-LDAPS-authentication-issue",
+        "sha": "957b1992f1c8bb9dfa95df5b7da054ae2c075803"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.0.x/KRAK-4660-revert-doclet-changes-in-7.0.0",
+        "sha": "01e47699fbc36003686cc3bf09609ce8653ab0b3"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.0.x/NONE-improve-url-builder",
+        "sha": "6c40b761eaf905b89408532a2471f86b30a95a22"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.0.x/merge-6.3.x-2023-07-27",
+        "sha": "b330ad8807a404e8202fc5d951b46a9c9e0141b1"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.1.x/kusal-test",
+        "sha": "7f5196523bdb1278f8f792cc67b9b84fea2ac0ea"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.1.x/merge-7.0.x-2023-07-27",
+        "sha": "5c0e841945b93c68cd54fa54edd3669b9746c491"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.2.x/BDEV-18562-application-filters",
+        "sha": "7f3ef2522114c689f47e28e5877541c0388973a5"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.2.x/CONFSRVDEV-29495-Inheritance-POJO",
+        "sha": "7e5a7d9d0268f91c71b88c8fb5a9f830520277dc"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.2.x/CONFSRVDEV-29495-unknown-Props",
+        "sha": "992cb6e27be04d14b6a894d7a04215eec388f408"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.2.x/DCPL-1945-fix-expand-feature-field-level-locking",
+        "sha": "c690e3a29cd11a76c9e4874a0f0be9c4abe42fa7"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.2.x/DCPL-1945-performance-tests-field-level-locking",
+        "sha": "7ec46d2447fbe7cfec3517ff65869adf4cc721c0"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.2.x/DCPL-1945-performance-tests-methods-synchronized",
+        "sha": "ebde2026c67fef386f6b9e553389d6e8458ebeb3"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.2.x/DCPL-1945-performance-tests-original-code",
+        "sha": "49a49eb5ff16d68c0a532d98f0a5db6efaef6381"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.2.x/DCPL-311-entitycrawler-scope",
+        "sha": "a58927da527c429f4eec4d3b8192a290958b0afe"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.2.x/DCPL-311-expansion-expanders",
+        "sha": "34339debf4a14c7dc68771214d70e18822156d00"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.2.x/DCPL-311-expansion-integration-test",
+        "sha": "1cf0ee9c57005377ba4afcc04aa518bf1f411f6c"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.2.x/DCPL-314-migrateInterceptors",
+        "sha": "8261514219853dc95b0a9499b0acf3c21547c646"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.2.x/DCPL-314-migrateInterceptors2",
+        "sha": "c92d8c38469b17f26fc9c663a0bef474ae961a4d"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.2.x/DCPL-316-docletResearch",
+        "sha": "4a68c29bd06198ba86550921b85680cd3aeb58e4"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.2.x/DCPL-355-expansion-spike",
+        "sha": "d24fb2e83edece9d4f0d5072816d5e6f22f1f7a9"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.2.x/DCPL-367-rest-v2-javadocs-fixes",
+        "sha": "2015d1fae0fec37826ee79d75985f1304060bc8f"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.2.x/DCPL-404-xml-stream-reader",
+        "sha": "38bd311c096119f0ae664fdd0f6cd70a3c9b1cf2"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.2.x/DCPL-412-fix-jar-indexer",
+        "sha": "7344bdc08d9177cbee13794d0e0d657ada2bc215"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.2.x/DCPL-417-authentcation-feature",
+        "sha": "4695330da38cd9479c6d5bb202055b2bf63d807c"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.2.x/DCPL-799-custom-annotation-spike",
+        "sha": "4a0c1cfa62e0327d5767dd25e5c639f9f34b1dd0"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.2.x/DCPL-799-entity-marshalling-handler-spike",
+        "sha": "be2787ba2fbebb0eec4e7d5b7bed0ed58cab940d"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.2.x/DCPL-799-jersey-request-factory-spike",
+        "sha": "1452a48a3bb994a9a11417e2d71356c5e6c2b269"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.2.x/DCPL-799-no-plugin-provider-spike",
+        "sha": "b84394299e7427847af1a8f33f709376b004d614"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.2.x/DCPL-799-test-jersey-request-factory",
+        "sha": "ffe9f4dabfd01113ed56876fc5ff5090966f8dcf"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.2.x/DCPL-878-jaxb-json-compatibility-problems-workaround-rename-xml-element",
+        "sha": "6e01cee7029ca44b7e7049bff45a647f54a78bdc"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.2.x/DCPL-892-rest-v2-jsonb-spike",
+        "sha": "47ddd4eab013c323deb957a0b8517b360ecea874"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.2.x/DCPL-895-context-migration-to-inject",
+        "sha": "13e2f824487b0311e0236c3ded510153ce07752d"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.2.x/DCPL-895_custom_context_example",
+        "sha": "12e182fd24507d5412670f5c80ee0795f00c2adc"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.2.x/DCPL-984-response-status-over-send",
+        "sha": "a83050e5d2f7dffd456a33f7cb152daf0e3059d5"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.2.x/DCPL-use-refapp-with-jackson-datatypes",
+        "sha": "0beec1d38ce86ab7305e5a706f3755dcf4eb4389"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.2.x/NONE-jersey-request-example",
+        "sha": "b7ab7885940408655caa2d692805a1aad23132d3"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.2.x/NONE-json-annotation-example",
+        "sha": "3ecc66ee5df83f2d5b085ab2cd4b46768a3924bd"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.2.x/REST-461-disable-deprecated",
+        "sha": "f1c8411051998b3617f96667dd9746ab7fb9b1ba"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.2.x/REST-461-dragonfly-sysadmin",
+        "sha": "f42540fb1de2c90b1e7f778d74907aeede7760f1"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/7.2.x/SBDA-44-hierarchy-of-annotations",
+        "sha": "8fe28b00295389242581b2e3aaf7f329be7d2443"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/8.0.x/CONFSRVDEV-30318-restv2-tag",
+        "sha": "686e431d5b499c6549cf6b0f333ad49c646bb2e2"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/8.0.x/CONFSRVDEV-30318-spike",
+        "sha": "867c990aa61732c846f0b02b8892128e6f0e18d9"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/8.0.x/CONFSRVDEV-30318-spike-jersey",
+        "sha": "2d78e9fd1326722a2bcd768166090b4d6d6d71ea"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/8.0.x/CONFSRVDEV-30318-spike-jersey-restv2",
+        "sha": "14f61d4d43c6f1797b8e87e3709a1b6d502fb988"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/8.0.x/CONFSRVDEV-30318_ResourceConfigHostContext",
+        "sha": "52471f3d00dd56f6441d01a2be056860a61cec37"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/8.0.x/CONFSRVDEV-30318_ResourceConfigHostContext2",
+        "sha": "e68b0f8c9ecd10cd3bcc114ddf452c66269ea087"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/8.0.x/CONFSRVDEV-30381-spike-jakarta.ws.rs-api-provided-scope",
+        "sha": "b8b60cbdf6639a67f426fa34a74bd05459c8b60c"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/8.0.x/CONFSRVDEV-31211",
+        "sha": "9ecfe0ee1adead58aad94e74bb56630e44bf383d"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/8.0.x/CONFSRVDEV-32238",
+        "sha": "709742800b3f71dbdec5c36347c6915a73a10edf"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/8.0.x/DCPL-1538-FM",
+        "sha": "5ae485b4064448fa9bee884b44ba4b0e1c90a2d0"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/8.0.x/DCPL-2018-default-content-type-fix",
+        "sha": "d826930c8e7ac314bb45b4f1d7552d15439d5792"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/8.0.x/DCPL-799-jersey-request-factory-spike-shao",
+        "sha": "b20eddea2a07b8fa9aff4fc24bd18884d45f5075"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/8.0.x/DCPL-803-adopt-new-atlassian-plugins-mtran",
+        "sha": "6caf08415f72d78abbba358658273c545d08f106"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/8.0.x/DCPL-803-atlassian-plugins-adoption-v2",
+        "sha": "d39a71319b1f14482767f6c71f31f8d6abdc8ccb"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/8.0.x/DCPL-803-v2",
+        "sha": "ab337fae8f587376f2701f47bbf3f58602c23087"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/8.0.x/DCPL-878-FM",
+        "sha": "dc1f2c2100c8d9c6a2407c9bdbe2ce9b644aa163"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/8.0.x/DCPL-979-register-jackson-modules",
+        "sha": "08359ffebf8fbb6b7576adca2d766d30fa272212"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/8.0.x/DCPL-NONE-find-failing-platform",
+        "sha": "456d8f21812f39a457c650ad06e06d033588c069"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/8.0.x/DCPL-NONE-update-to-Platform-7",
+        "sha": "6d537d8d2eeaab7e4a1024bc8f1a1ef0767d8926"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/8.0.x/NONE-PoC-support-deprecated-endpoints-add-deprecation-http-header",
+        "sha": "a95b43bcfd47c23f767b5f1725be21eced3daa9c"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/8.0.x/REST-481-rest-url-builder-construct-issue",
+        "sha": "52b6ed8aed061e493a6a49efd0a48df37735ada1"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/8.0.x/REST-496-example-of-a-bug",
+        "sha": "3b7efcecfa118436f01270305478d4666e6ab6ae"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/8.0.x/SBDA-16-part-2",
+        "sha": "f24880298b71a60c2bf7b8d566e904f9b5929404"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/8.1.x/CONFSERVER-97771-jaxb",
+        "sha": "dec97c552383253a4c30e7bd6f1531e26c89253c"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/8.1.x/CONFSERVER-97771-jaxb-milestone",
+        "sha": "645a710d0563192f3640cb2094c353b1477e9bfe"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/8.1.x/CONFSRVDEV-36420",
+        "sha": "26aa36db91554c0852705d394eac56a8724fea8b"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/8.1.x/DCPL-2215-OAuth2-client-credentials-product-tests",
+        "sha": "a82f7c0cb2d8f34d3de0fc88c62abed4f7e55fb4"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/8.1.x/DCPL-3178-test",
+        "sha": "cefa7fa568093310b05853b03a99e5ea8a5ea284"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/9.0.x/CONFSERVER-100535-VULN-1718632-angus-rest-platform-smtp-upgrade",
+        "sha": "3a0635b6b8da1ec6fbff6fb463443700cb0f6230"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/9.0.x/VULN-1723560-bump-commons-fileupload2",
+        "sha": "3fe47a016a2a0f98fee5d3eacfb375a465ddc6fa"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/BORG-753-bump-jakarta",
+        "sha": "6bdab93e0e8fb758d5c88fe8d99cc36af20189a4"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/BORG-897-process-ScopesAllowed-in-AuthenticatedResourceFilter2",
+        "sha": "a4247a4c1aa47b370d7d4680665fa65c47dddb27"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/BORG-897-process-ScopesAllowed-in-AuthenticatedResourceFilter3",
+        "sha": "5fc9f2adb4c62a4fd132715da1228e844017754f"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/BSP-1265-spike-jackson-upgrade",
+        "sha": "8c0b5d17bccf833379d3ea91b0462acf7e2b559b"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/BSP-1757-how-to-reproduce",
+        "sha": "86258180a2e7f3ac2a763a37f2a84b17e1a4abd8"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/BSP-697-jersey-2.x-plugin",
+        "sha": "36f34fa7e5ef49b7075a14a9b979f0c008d0514c"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/CONFSERVER-100535-VULN-1718632-angus-rest-platform-smtp-upgrade",
+        "sha": "25bf9c5d5364d68210a11c34c5d22577b6f25983"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/CONFSRVDEV-11329-add-el-to-validation-api",
+        "sha": "5b489613fb5f4a3676813271270bff4d66a5198b"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/CONFSRVDEV-21379-maven-version-3.6.3-upgrade",
+        "sha": "86664cbdcd42e61c44f43c21170336288ad76391"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/CONFSRVDEV-21379-maven-version-3.8.3-upgrade",
+        "sha": "d10e6c7d19b024d8f21baf55b34faa89eb60b891"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/CONFSRVDEV-25143-Upgrading-the-jackson-fasterxml-to-its-latest-of-2.14.0-to-fix-the-vulnerability",
+        "sha": "334613d13d6521c10c640d4051bdf036681ef51d"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/CONFSRVDEV-34592",
+        "sha": "ce882c1bf17202fd18d568627332848d9c4dc7e9"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/DCPL-217-REST-v2/DCPL-297-module-descriptor",
+        "sha": "6e66db23301a0674d3c9b11c3dd0d46b55868560"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/DCPL-217-REST-v2/DCPL-307-response-format",
+        "sha": "c43ccd92f71c986f28cf64f6799e3527f97c3d02"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/DCPL-217-REST-v2/DCPL-307-response-format-spike",
+        "sha": "cbb2b0631b64cc0d7c2be755628c74935292d132"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/DCPL-217-REST-v2/DCPL-343-module-configuration",
+        "sha": "09ff57caceb33f124884b20147aa2a2c24fa5f59"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/JCE-161-module-for-annotations",
+        "sha": "6f40005e6b5611623747428da883a213133750e7"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/LOTUS-459-fix-for-commons-fileupload-1.4",
+        "sha": "259e98cad3c3fb2b8d81bda5af06c6dff5e399cf"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/RAID-NONE_adding_security_assistant_yml",
+        "sha": "8434b0c28feee80d331d28808c5110bfe683982c"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/REST-255",
+        "sha": "0e87e62c7964ed65abf32b98d2fe82fb371a568a"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/REST-352-feature-flag-filter",
+        "sha": "bd474fcbffaad44bac6add250cca89c964c193a2"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/REST-403-merge-upstream",
+        "sha": "82e88cf5583ca13884a8322d96380fc300c461cc"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/REST-421-update-version-to-5",
+        "sha": "0a48dcf73b99aae4cf1a0ebb0eae68a3be03bc2f"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/REST-422-tone-down-log-level",
+        "sha": "c51696d6b2de6b2d83753e3684ea289805d019bd"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/SBDA-16-Part1-MergeToMaster",
+        "sha": "b618f33640f8479d834d3e0fdf1c06592abec2a8"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/VERA-889-Configured-Snykrollout",
+        "sha": "253ee8a7b3e144e792fe62c133cae2cad38510ef"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/VULN-207842",
+        "sha": "6ec4af87fb35f24970782b75b13d8e1cdb747c5d"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/feature/jakarta/DCPL-2227-enable-tests-bind-Jaxb",
+        "sha": "87fd4d26d1988dcd8ea3864ef643ce119fe8fc23"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/feature/jakarta/DCPL-2372-enable-tests",
+        "sha": "9e1f97712a233a1d0237877fdd0de50adedcb94a"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/feature/jakarta/DCPL-2372-update-fileupload-test-augus",
+        "sha": "647e2af566c18e3322533fdb9c8fb59a2bbc2389"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/master/BSP-3128-jpms-args",
+        "sha": "0427248bc80853c29c278894ed45735d5f949a9b"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/master/BSP-6263-CI-failure-fix",
+        "sha": "f833d62c153092a0b1af9007d3fcff7041f12d9c"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/master/CONFSERVER-75222-merge-to-master",
+        "sha": "2ec25b02c164c6d4943a65648cde453d87659548"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/master/CONFSRVDEV-29495",
+        "sha": "b6f914546a496cce722e29bca103c3e42d9d663a"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/master/CONFSRVDEV-29495-Inheritance-POJO",
+        "sha": "6a909fc5a3a49dfef6d625217e5bd70e5b7559d1"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/master/DCPL-1128-qualifier-fix",
+        "sha": "3056a9aa4cb66319e772c0bda2cf85dad385941d"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/master/DCPL-1770-migrate-to-jakarta",
+        "sha": "6d8d02e008238100a413f06d6728d1798baf276b"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/master/DCPL-1884-migrate-to-jakarta",
+        "sha": "6d8d02e008238100a413f06d6728d1798baf276b"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/master/DCPL-2215-bump-platform",
+        "sha": "bd95dfe81c1eb3fbb59c52aee90a9e356f11cd7c"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/master/DCPL-2823-auth-filter-bplump-refactor",
+        "sha": "d49e92f0622be5b26a10189bd297145d74afa0d3"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/master/DCPL-2823-auth-filter-vica-brent",
+        "sha": "b0abe51f81ff471a0b1f0d18f4c6165631f256ec"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/master/DCPL-296-REST-v2-interceptor-and-priorities",
+        "sha": "b5b102d6dd45e1e9c11f955d8300f524b756ef3f"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/master/DCPL-296-REST-v2-interceptor-and-priorities2",
+        "sha": "f05cebd44fca0ed6267365f78b1041ce84a3ab28"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/master/DCPL-3000-Jackson-2-and-Jackson-3",
+        "sha": "ee7f9f75b1ce3449ebcbfbcf3e912512cc0b10a3"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/master/DCPL-3000-Jackson-2-and-Jackson-3-tests",
+        "sha": "0e87915381b379f41b577b784209d8112df377d7"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/master/DCPL-310-security-features",
+        "sha": "5beb67fb21f04f682d5d3d114d51305e1af0c035"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/master/DCPL-310-security-features-cors-test",
+        "sha": "13012af546f8cad198e290a50848c6b9608ed9dd"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/master/DCPL-328-REST-v2-filters",
+        "sha": "fc3c7259744962c8443b44100b11a2ee5e24d5a7"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/master/DCPL-355-expand",
+        "sha": "25b48c3bd78842e20b6b6a40889e314fd3516df8"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/master/DCPL-NONE-spotless-showcase",
+        "sha": "7675f15a392e65a76c2ea2c4281837fc41b20df4"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/master/KRAK-7828-remove-joda-import",
+        "sha": "7441f54a99865861a63adec4656f0512143bfdfd"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/master/NONE-service-account-security-check",
+        "sha": "d0988e6dae3d726670c44a358c4507f9bd07066a"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/master/OAUTH2-48-pats-with-websudo",
+        "sha": "e2e0ee5ab067b355036e0aac2b6592d6cc78c469"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/master/REST-474-FM",
+        "sha": "846dd72dd9659f194fd4c594b861ad6ef3a71799"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/none-dummy-branch",
+        "sha": "94bd552bf00cba2f8bd5b21515568822b8c7d09f"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/spike-reduce-guava-dependencies",
+        "sha": "f31e78c747897e95de1f38d7a4b82a3b197196f7"
+      },
+      {
+        "kind": "branch",
+        "name": "issue/upmerge",
+        "sha": "1d5f685f33b7ea9152a058bece7c429185b8036c"
+      },
+      {
+        "kind": "branch",
+        "name": "issues/SBDA-16",
+        "sha": "2342658641ec4acc6ce93a0d17ca78f7272d0abd"
+      },
+      {
+        "kind": "branch",
+        "name": "isue/8.0.x/DCPL-918-FM",
+        "sha": "cc1c7051a7c723472f4d490a7580c11d705633a5"
+      },
+      {
+        "kind": "branch",
+        "name": "json-schema-generation",
+        "sha": "2e5d3aad99ec845b1841ade1f0aec70ca1780080"
+      },
+      {
+        "kind": "branch",
+        "name": "json-schema-generation-2.9",
+        "sha": "baedde7f796d466453aa22c53915b223ac23dcd3"
+      },
+      {
+        "kind": "branch",
+        "name": "kusal-debug",
+        "sha": "2a775d7acfdfe622eb629a1583c1440f52082751"
+      },
+      {
+        "kind": "branch",
+        "name": "master",
+        "sha": "6ad56a6e632ef61ed37f79d36476c5ceab4e9368"
+      },
+      {
+        "kind": "branch",
+        "name": "master-dead",
+        "sha": "03afade9987003b4c8147fe4e0d4f53e4d788aa9"
+      },
+      {
+        "kind": "branch",
+        "name": "merge-4.0.x-5.0.x",
+        "sha": "dac9555ddda236ade58e1d6f4b21a9d2f85c46af"
+      },
+      {
+        "kind": "branch",
+        "name": "nclarke/CRA-1173-jersey-import-export",
+        "sha": "0291b0d6923995199c77729da2ea9f52ffe0b25d"
+      },
+      {
+        "kind": "branch",
+        "name": "platform-6-final",
+        "sha": "7667a5983833665834fb82b3d1e5ee37c9c0dec6"
+      },
+      {
+        "kind": "branch",
+        "name": "platform-6-phase-1",
+        "sha": "d83227942fca40da86d82684f2b8fd3d47168031"
+      },
+      {
+        "kind": "branch",
+        "name": "release-02820b62-20240715150507047810583",
+        "sha": "ef0d524a97ca0e733bb074676f6db12283ddc254"
+      },
+      {
+        "kind": "branch",
+        "name": "release-04d5bc7d-20241004084404929976695",
+        "sha": "a9f513fae297067ee9188e2bb2dfcb7eb1b44c6f"
+      },
+      {
+        "kind": "branch",
+        "name": "release-07061456-20240822121652022949552",
+        "sha": "6270743f52071a5e818b7853da5626ff585e7a4b"
+      },
+      {
+        "kind": "branch",
+        "name": "release-1439dc668-20250820151654689192588",
+        "sha": "1439dc6680bb5b257403c73ba81bc38f148dce95"
+      },
+      {
+        "kind": "branch",
+        "name": "release-1aa93518-20240605114101500023433",
+        "sha": "abaaf36211d730482ddd41521034c20fa27b4a04"
+      },
+      {
+        "kind": "branch",
+        "name": "release-3b49ace0-20240718083824926370109",
+        "sha": "3c6bb819dda9ac2382372bc3d823a4d3b292cd0f"
+      },
+      {
+        "kind": "branch",
+        "name": "release-5551020a-20240919103511024387210",
+        "sha": "1728f69975bd338d088ec95c5a5555984d0e290d"
+      },
+      {
+        "kind": "branch",
+        "name": "release-56f7f75b-20240605084758232136678",
+        "sha": "064bb0f7c7e2b425b24758a528ded5c807cc69d3"
+      },
+      {
+        "kind": "branch",
+        "name": "release-5cbbcfe1-20241003154421239500961",
+        "sha": "87ee26f73f09e8db63f8a214c8aa47c4b816c677"
+      },
+      {
+        "kind": "branch",
+        "name": "release-69ad9df5-20240827010911250346603",
+        "sha": "42078ad21bf7e87246a318496a20b1e0c3be1dac"
+      },
+      {
+        "kind": "branch",
+        "name": "release-6ff13eed-20240906073304553401064",
+        "sha": "f1aee3487049f351589efac6ac5e5234ee540691"
+      },
+      {
+        "kind": "branch",
+        "name": "release-86b36204-20240719153428395452293",
+        "sha": "e8312465813361fc754c2ddee70e1bb02846b4fe"
+      },
+      {
+        "kind": "branch",
+        "name": "release-8f0d01f8-20240816135054104371267",
+        "sha": "98b33d0b46ea25d6fac3e7e193a5f28a7ccb1094"
+      },
+      {
+        "kind": "branch",
+        "name": "release-92e6bef9-20240605095708936723875",
+        "sha": "4520c51c19e5cf1d2def36a3673d61c90e2ae085"
+      },
+      {
+        "kind": "branch",
+        "name": "release-98b90a05-20240523094512123858372",
+        "sha": "0f6c144daa48a04551206fc89850d10266d27d33"
+      },
+      {
+        "kind": "branch",
+        "name": "release-b23f043f-20240919103411133719185",
+        "sha": "7fff44a743b728a088bb08ee329a4fd1bdeb8718"
+      },
+      {
+        "kind": "branch",
+        "name": "release-ba3aff46-20240626080524682486376",
+        "sha": "66505d159ceb9fcb950a3efd86c422bfd02509e4"
+      },
+      {
+        "kind": "branch",
+        "name": "release-c0f07218-20240919103448284231589",
+        "sha": "0a6d5bd1884a603d1b859b73382921f13454c5bb"
+      },
+      {
+        "kind": "branch",
+        "name": "release-cbd7e040-20240621090903423938156",
+        "sha": "fd58039eb81caa16b1efda04f4837ca2375724a1"
+      },
+      {
+        "kind": "branch",
+        "name": "release-d8256f8c6-20250814125820719546384",
+        "sha": "d8256f8c69fcf47a8bd2462165d104271150d5e1"
+      },
+      {
+        "kind": "branch",
+        "name": "release-dc086509e7-20250822110151156075777",
+        "sha": "dc086509e71ae11f0ee4c0792ff46d046c59eaeb"
+      },
+      {
+        "kind": "branch",
+        "name": "release-de724a88-20241004085043306922271",
+        "sha": "1b3762e839fbbf69b3af2ab419e360d12b4ab85f"
+      },
+      {
+        "kind": "branch",
+        "name": "release-dec97c55-20240827014911217533377",
+        "sha": "645a710d0563192f3640cb2094c353b1477e9bfe"
+      },
+      {
+        "kind": "branch",
+        "name": "release-f8a2d7b0-20240701110420825166554",
+        "sha": "eacb81ffdbb60124ca1abb175ad424be7cc0979e"
+      },
+      {
+        "kind": "branch",
+        "name": "renovate/configure",
+        "sha": "68344d055bbd443dd44c9cd5ab909a68361af024"
+      },
+      {
+        "kind": "branch",
+        "name": "rest-1.1.x",
+        "sha": "07127da485ec786a6b1325044baebcf976395124"
+      },
+      {
+        "kind": "branch",
+        "name": "rest-2.0.x",
+        "sha": "c9e20c7a77b4fcc557a3d75d66dabda2bb0a33db"
+      },
+      {
+        "kind": "branch",
+        "name": "rest-2.1.x",
+        "sha": "9c71b908793f297b79a818cf8cb3cd4a8b9cd1f8"
+      },
+      {
+        "kind": "branch",
+        "name": "rest-2.2.x",
+        "sha": "0eba44298b6e886bf9770716f5ccfd58aec051b5"
+      },
+      {
+        "kind": "branch",
+        "name": "rest-2.3.x",
+        "sha": "6fc2a771c5723aa8182c69bab0dd5bdc2dedc46a"
+      },
+      {
+        "kind": "branch",
+        "name": "rest-2.4.x",
+        "sha": "0611717c5532ff85d5f987b4510735e5351321fa"
+      },
+      {
+        "kind": "branch",
+        "name": "rest-2.5.x",
+        "sha": "7580aa005c33be823a71c080f1599b0cadce67d2"
+      },
+      {
+        "kind": "branch",
+        "name": "rest-2.6.x",
+        "sha": "7ae2fecac15375d73ec4f0861744279b9e979d90"
+      },
+      {
+        "kind": "branch",
+        "name": "rest-2.7.2",
+        "sha": "cfda2344a31be28cc27fcd82a3cfe11bea75861d"
+      },
+      {
+        "kind": "branch",
+        "name": "rest-2.7.x",
+        "sha": "f3e3b9ec8564b8230e9d00a6162385d2e36f8ebc"
+      },
+      {
+        "kind": "branch",
+        "name": "rest-2.8.x",
+        "sha": "df6efddc9c7782953b8d1f769244d072304350e9"
+      },
+      {
+        "kind": "branch",
+        "name": "rest-2.9.x",
+        "sha": "69df1eb34a6ea43179033f080e05f7d4ce3b03be"
+      },
+      {
+        "kind": "branch",
+        "name": "rest-3.1.x",
+        "sha": "da427029303dbe8daab721ddaf38131c1cbd563c"
+      },
+      {
+        "kind": "branch",
+        "name": "rest-3.2.x",
+        "sha": "cea8895c2a6d93f148851641b1c439fd74ab7631"
+      },
+      {
+        "kind": "branch",
+        "name": "rest-3.3.x",
+        "sha": "1b739aa4ecde0981dc4c3d6cf221329f21005f90"
+      },
+      {
+        "kind": "branch",
+        "name": "rest-3.5.x",
+        "sha": "a12145cebde7d06c1e36f0afe98020d9a0da6d01"
+      },
+      {
+        "kind": "branch",
+        "name": "rest-4.0.x-dead",
+        "sha": "64c178fb70fb649275ce3788bbf3d6db8dc7cc31"
+      },
+      {
+        "kind": "branch",
+        "name": "rest-5.0.x-dead",
+        "sha": "3af5992174b48539d3a1c071b0f1ba4cf5f40af9"
+      },
+      {
+        "kind": "branch",
+        "name": "spike-xsrf-rest-changes",
+        "sha": "8c3ebb8ccb1d80543ec58c4473134454e9077660"
+      },
+      {
+        "kind": "branch",
+        "name": "ysun/spike-context-injectable-rest-v2",
+        "sha": "39b916c5bc1865529b7b5006d8006cad391b9e86"
+      },
+      {
+        "kind": "tag",
+        "name": "1.1.1",
+        "sha": "fa1225d06cf4120149e74426f2d0733c16491ba9"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-0.1",
+        "sha": "c6e1e5afdb7425193644713625e6f76786b94f05"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-0.2",
+        "sha": "2e67eef969e986d104a338fe899edfe48ae72e45"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-0.3",
+        "sha": "a7dfb7fa4fe7daa3fb359d1b6d3a8369e7c95425"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-0.4",
+        "sha": "565e3290cb94640d8ebb174d705565f2bbcaa27b"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-0.5",
+        "sha": "7e87a439495080dd9c05259856fe1b889ed975b0"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-0.5.1",
+        "sha": "acaab0dfa7edad7fe8a6d826b3582a508846aa61"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-0.6",
+        "sha": "e48779393555ced43432164ad5c34b29dd058303"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-0.8",
+        "sha": "21d8a4755e1ac1a1b8dd3f816250498ec68e6613"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-0.9",
+        "sha": "f75c5610c5cd6426bbb10f10c32672f0376ec570"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-1.0.0",
+        "sha": "0ff4064963dfea001054aaabcb64360476528496"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-1.0.0.rc1",
+        "sha": "b319e6e8aeb8dce4aafb3f2784dbdeaa0eceecd8"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-1.0.0.rc2",
+        "sha": "faf538451cd615230edd8833b73f59e1831551ce"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-1.0.0.rc3",
+        "sha": "463c681e2a0ffd2854ab405bbb4cf545c3f92808"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-1.0.0.rc4",
+        "sha": "9a481397a45c4494cd13fb63e2957df3e0a114c8"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-1.0.1",
+        "sha": "af3109290d513952407ade787c9c5c83cbb72168"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-1.0.2",
+        "sha": "cda9884c052385f5e9f20cdd36c5a70a1199eace"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-1.0.3",
+        "sha": "1f83bc5c306d2a08432b4ab851a3d2637c7c24a7"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-1.0.4",
+        "sha": "70c5b381710c791340c70644213bfe1ca12b61b9"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-1.0.5",
+        "sha": "963f2e967a944b3bd2e8fe09c56a07945829aade"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-1.0.6",
+        "sha": "544608c1ed9e6645831c0257823f2bee6f7953d5"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-1.1.0",
+        "sha": "029c079b2fba54becfb834fc12014d76f3f27f8f"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-1.1.0.beta1",
+        "sha": "c3494d96f561b898e6c754d9eb4021a52dff70ab"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-1.1.0.beta2",
+        "sha": "8a3057983cdb5644e54cd20b639a1d04f4cd4873"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-1.1.0.beta2-logpatch",
+        "sha": "8a841b6b5c4570ce97d573e28b830d056e683ec4"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-1.1.0.beta3",
+        "sha": "8bfb4eee73d839e3d048c044d263941c0985b7e0"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-1.1.0.beta4",
+        "sha": "92b21a90eb40769680956c8a3b700027e8c3ef26"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-1.1.0.beta5",
+        "sha": "5ea5e0ae5c655fea74f46844d3212369279bc86b"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-1.1.0.beta6",
+        "sha": "898105dd3a9031fb93f1bacc096475a9837cd565"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-1.1.1",
+        "sha": "f7b65f98d7820aca7c2ee17e233db9181db7b30d"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-1.1.2",
+        "sha": "60506b21312be69aafdabe0e8a2b41d17f812c69"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-1.1.3",
+        "sha": "e74d837689906c585794180d85c670a1db1f0b82"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-1.1.4",
+        "sha": "b933c07b77c619f3b1f3b75c65a879efa21d3906"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-1.1.4-m1",
+        "sha": "425452ac93fb975d6e6112eff1cd8cc7481e991f"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.0.0",
+        "sha": "9b41723a6618efee28fc187fb14d04c337944b9b"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.0.0.beta1",
+        "sha": "f6d669fa35c42e76947e787aec239f64801a669d"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.0.0.beta2",
+        "sha": "be1c3900498b0682eb80dad53a787ae81514a440"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.0.0.beta3",
+        "sha": "1fc2731d78e2544af00b8ccfb2db426a6c2cbe8e"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.0.0.rc1",
+        "sha": "3cd2f3bf40fa87321ba4542376baa130354b3923"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.0.1",
+        "sha": "0ee25ccd2603de44087088208e205905217e95d8"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.0.1.alpha1",
+        "sha": "e403ad377692c8da33adc404a57e525a2657be2a"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.0.1.alpha2",
+        "sha": "47e54307b015ae56f8f7804e6d75fc29129b6301"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.0.1.rc1",
+        "sha": "0cdcb9303ac4dbe798748a16592113fdc96298ec"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.1.0",
+        "sha": "6a5f3544de2ed80e9f8a636d3a8b5b2e90a7e92c"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.1.0.beta1",
+        "sha": "c12cfd8e79a1f71a75f883b4c953ff2e7f42b1a4"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.1.0.beta2",
+        "sha": "83c4b62ef530722a25880a11bfa43a8c0bac4efc"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.1.0.beta3",
+        "sha": "326bf0be48f193c57c3838c221fddcaa04c196fd"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.2.0",
+        "sha": "c224e99d655c63557f5d816a5c6b2e4e7dc9fd21"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.2.0-alpha1",
+        "sha": "5665af460a2dbd487b54b793516c14d4655554fd"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.2.0-alpha2",
+        "sha": "f9bbee38ee44b03d4ef601274e3b4ea31d21b936"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.2.0-alpha3",
+        "sha": "5c8249a93e7666b9a0fb59f73fbb9b3a7be001a0"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.2.0-alpha4",
+        "sha": "351081e4c0d4bfae275c76afd0e54afbb69df17d"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.2.0-alpha5",
+        "sha": "db00ed8fc0b3c53ecb2b5b834196b6fafd2318ec"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.2.0-beta1",
+        "sha": "7fc357687c509b1501d51cb4d69a542c7caf7c69"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.2.1",
+        "sha": "632964fda86f3cda1c09f7124a38f8b4f9bda058"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.2.2",
+        "sha": "7f0996938bf69452eaaa4b7ceb71335e2c1c489c"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.2.3",
+        "sha": "c751d2563070a1c80670a40e68f1faafe446b919"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.2.3-alpha1",
+        "sha": "8bcea31074fb9d5056f8c55c5d9f5369f0f9f6ba"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.3.0",
+        "sha": "a7ee4db23ff1b95cc382cefac16511624528fdd6"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.3.1",
+        "sha": "421da6195bfba54324e41e2fd619cdfa4e2ff22a"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.4.0",
+        "sha": "6dd0d60dcde0fc568e6373299174249e95a1f896"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.4.0-alpha1",
+        "sha": "a8a9b2da1eaf9aa167de1e45c66acd7d9d09d55f"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.4.0-alpha2",
+        "sha": "e3ca60aa34cd9bbdb00824efff6c16444c4fb92b"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.4.1-alpha1",
+        "sha": "58b08e427034428746177f87880b7abcd947624b"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.4.1-alpha2",
+        "sha": "d7cb38e5166f5197c10e6312d5d63a8b56958681"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.4.1-alpha3",
+        "sha": "812608af9d5e8a908f89d164ad678c879ada7bb5"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.5.0",
+        "sha": "cc63c4717b7159c20356b8f50c40ecfd9425bca2"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.5.0-rc1",
+        "sha": "a57bebce4b5bd78b45ecf7386627dea34b789ad5"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.5.1",
+        "sha": "fe6db993e4874fc3bd41d2e554cb920bd80b7971"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.5.2",
+        "sha": "de71e8cc8d798fa585f5cfdaeaba8de703e570a7"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.5.2-alpha1",
+        "sha": "f49925cc3a5f093a76ffac2e0f6d7a29f3dfb42e"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.5.2-alpha2",
+        "sha": "893f2d135f1accdfa853873e72af770d72add9bb"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.5.3",
+        "sha": "8495871103710f8715fbc64f0b1032131f10e0cc"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.5.4",
+        "sha": "6f847eab9a28dfccafd0b3c55f2fd4971f2ea018"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.5.5",
+        "sha": "3740401d1ac2ca1095fb574b82e20368d3f4562b"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.6.0",
+        "sha": "622e33f1049a60eb8d9775075b8f3e70d3988439"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.6.0-beta1",
+        "sha": "c807838709946406a44ce8e06aaaf800ed1e7f28"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.6.0-beta2",
+        "sha": "d4f90540f194be1df88b9365db1c76c9c824f51f"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.6.0-beta3",
+        "sha": "1319df4652bdc72a3b28f874db01e40607381ae2"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.6.0-m1",
+        "sha": "b1cb69f625521bfc8bb4e9390d14eacda7e1b81d"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.6.0-m2",
+        "sha": "acab5bfde901a0fe78636c2ebb13ee40e24ed73c"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.6.1",
+        "sha": "84cbf38f0f0045a76bd103aa82eae85d1a83199f"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.6.1-m1",
+        "sha": "397f990a268cfd111c539edc18b4dc2307cc7679"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.6.2",
+        "sha": "022e998af10cdcfd47fb65d75ca6ffa181785602"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.6.3",
+        "sha": "475e8f8788fb1a84ed56b6d493172a0bcf172f9e"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.6.3-m1",
+        "sha": "6c8b44141b733dc0c3d3f1ecfa75c90d99f6597f"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.6.4",
+        "sha": "9f2a9e80950eecaecc9094ee2597bbe353bf4418"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.6.5",
+        "sha": "3e7cb18a7d5fc7fd30896aa1668c3d095d5a9ad9"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.6.6",
+        "sha": "d12fd9efc0d09532292990e5efe09999a598ae61"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.6.7",
+        "sha": "92eab7af6fc05dc42d25827dc4d2773843f44578"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.6.8",
+        "sha": "3814f6c5be21497ece8b3c09c59587cd4d7cd264"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.7.0",
+        "sha": "40c1124203ba42fa0b6c40cf2c1ccff0b3b632e7"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.7.0-m1",
+        "sha": "08462db051f048b6b5ba0d3e6b276aceda260b84"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.7.0-m2",
+        "sha": "eeacd71d6d399752a6d84b435e73160553ce9b0c"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.7.1",
+        "sha": "6008a5933a7de3a7055b385cd0b48537af58862a"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.7.2",
+        "sha": "8e71a8805e1933ceeb6442856471cb3b5d4fbc33"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.7.3",
+        "sha": "39bb0a0135adaa435597250b1c64836bf1882e64"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.7.4",
+        "sha": "cdfebe374ab2e842f89cbb5fed10fa169d682233"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.7.5",
+        "sha": "416a3cd6709ba817c2d7983f8ff56e8b098078aa"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.7.6",
+        "sha": "8349c7c7c9136281f99095a3b108253533a70fa0"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.7.7",
+        "sha": "ca8f0a01ee52d0684da355130345823b2d6053e2"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.7.8",
+        "sha": "44c546628627752733cc1916fd07442d8623b8ec"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.8.0",
+        "sha": "36670cac7786a46ef4a6afe94a6ff8924e7bc455"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.8.0-m1",
+        "sha": "d359bd55b09f01cde67ec58dfd48b78630488b78"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.8.0-m10",
+        "sha": "0a845526e87b7bd3cbced521fd641c2553f5ac1d"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.8.0-m2",
+        "sha": "bccf70bf398b6f0b16afce972f36f6e5a1b83887"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.8.0-m3",
+        "sha": "68a795c10ea63919102f94c91896d1b77534f4e5"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.8.0-m4",
+        "sha": "8fb124ed2c03b4136e9c8a28945f16b39e39a332"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.8.0-m5",
+        "sha": "632d8ed611586e816aedf7118f31428018cbbee5"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.8.0-m6",
+        "sha": "3abb7c2d53d43bdc75d478ebd55ef93725641884"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.8.0-m7",
+        "sha": "83cdcd7f956805a06615b81480c07f3cf818bc12"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.8.0-m8",
+        "sha": "93da92582681004fcc645a8695414ee2bf400eb5"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.8.0-m9",
+        "sha": "a1482c4b7f3b5b270a3ebc21d2887dd38ba5d0a0"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.8.1",
+        "sha": "653d498cc7f392c032b9a11e5bfa1cdb94695a7f"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.8.2",
+        "sha": "b1ffb962a2eb9e2b0e7501181a5a2d6c7c1eaad6"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.8.3",
+        "sha": "7e999b318f30916c6329a003d4a693959a18a047"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.8.4",
+        "sha": "38ca322f685e3011ad38ad87df634c01c11337e4"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.8.5",
+        "sha": "26b3278be971d25934694249b19569e7613d0cb9"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.8.6",
+        "sha": "a1850170a1baf87f694a9571438e952298173b62"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.9.0",
+        "sha": "cd9bd265b905cdff82f6fac420763c9f50676b05"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.9.0-REST-252-m01",
+        "sha": "ec67ed6261b6c4c6177295e73b75dc6ae50c4060"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.9.0-m01",
+        "sha": "a664371cb0735ee553311cbf7cb023f8e127fde9"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.9.1",
+        "sha": "e07c5c2aeea2adde6c88b7ad4b36a7eade084636"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.9.10",
+        "sha": "a692440fb672811ed4643fdaf9ef7aa1690b8193"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.9.11",
+        "sha": "c313a7ea55fe8f0dbde12274c5e929199432c1c3"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.9.12",
+        "sha": "20a1f18d218a0f12d6c2f134af19ab092c6a299e"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.9.13",
+        "sha": "6a260398a9fd21a42e40eeeb79cf1fb4b4914204"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.9.14",
+        "sha": "e2fe3aa3b80c2d5bee077a215c2ca1b8628fd8d6"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.9.15",
+        "sha": "466bee65b36ae9bc236e6cfe0a0a099af5c2860c"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.9.16",
+        "sha": "1d4b8c4ec1dcf08e55b32ed43ec67f5d1da2dd55"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.9.17",
+        "sha": "8a423fe1b6af20bb95d9e6d57f40e36c165f55d2"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.9.18",
+        "sha": "99df955176af2e7f26d6d012e0b0c10d7f9d10bc"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.9.19",
+        "sha": "403e1a4623732648c57ade658d560173ad092a5b"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.9.19-46c84ac",
+        "sha": "141b3d8f56bf2a370ce4b42646bacc936958796f"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.9.19-7016255",
+        "sha": "4f2b91d80265abdd90687537a627b23e6fb8fc47"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.9.19-72c59e0",
+        "sha": "427d68666ea91ebe722dbc80faf58d2f424b6d69"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.9.19-a0ac84b",
+        "sha": "863c688a598c4374520f03c9fb9a58f5a86156f7"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.9.19-faa48ac",
+        "sha": "543da30ddf60fef280117f797df38d5707dd7f43"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.9.2",
+        "sha": "dba8626ef599e15d04c0dfe4e92803585e90c0d5"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.9.2-m01",
+        "sha": "cc9d42efb4c3146d3bb7cd4c571fa756d34de404"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.9.20",
+        "sha": "2d0e10d5bd0edd19be7c04e90d2ecd1a7c1816b3"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.9.21",
+        "sha": "bd3fc445973846a8feba2fcf43563ae60e3d4d13"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.9.22",
+        "sha": "7718c9716f685a56f9e5eaa6c0c3dd41f567a190"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.9.23",
+        "sha": "1a5e296bd3691b01494f3b72ad0e5ed30bf709df"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.9.24",
+        "sha": "bb3e2c2885cfcb23ff6d14394bd571a082c269d9"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.9.25",
+        "sha": "6c7b7f2cd89f9ef6b1162af17e3f11ad2929fa4d"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.9.3",
+        "sha": "0de232880e8aa7182c24a7741b9e9ac701cee685"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.9.4",
+        "sha": "53d4aa4169c28fa98d0940bac21a7eb45abafde1"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.9.5",
+        "sha": "a2e0f736bf68f9b0de9b0f71575b188ebe32be8e"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.9.6",
+        "sha": "19448f9e712f0f4c7e45127ed72ac1d621990df4"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.9.7",
+        "sha": "d85b4a6a54fc40dcbd49449fc23a8bbe80ca7404"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.9.8",
+        "sha": "67364ad7e2e6e9f5c570226cc55e69fa63d374b0"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-2.9.9",
+        "sha": "459c21ba4fd59074587253148a6a4049a3d345f7"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.0",
+        "sha": "c5c12a0fb2c28ac9712c17c8702f3777d8e7b567"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.0-beta001",
+        "sha": "507ec2e2cafe6b574b1948d6f9c819671c5a7a35"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.0-m001",
+        "sha": "f6ce8677d738c3996b262dbb7509229dc1b2e0cd"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.0-m002",
+        "sha": "db82040b8792f9d3389768c43bb809204439c716"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.0-m003",
+        "sha": "7173f3f13bdf595b7a441b2043b11ad2611986c8"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.0-m004",
+        "sha": "61e35f6305a0b696072a27e46e7101c7a233bb6e"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.0-m005",
+        "sha": "47045db4336470b0dea9ba1ca5c1fafb0c1ebc86"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.0-m005-a940e8a",
+        "sha": "58bd289410d0e7a713dd6c17303f6b040fbd8a1e"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.0-m006",
+        "sha": "e124d870fa3f5737a006466c3feecddd634ced81"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.0-m007",
+        "sha": "8879db1f282de5debc5d049fab4433986507c1bf"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.0-m008",
+        "sha": "15e3946b7a669ed8e92fbdab6f9bd5c93027bb9e"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.0-m009-1d1db52",
+        "sha": "84f2129c4d2ff1caed53c874fce36e99c72dcd3c"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.0-m010",
+        "sha": "17e8062b0bfff9a73615df97226bae34d569d89f"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.0-m011",
+        "sha": "d00bddbfd46c50297dbf7de42993755e11230c9e"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.0-m011-986a71a",
+        "sha": "e4a558590ba59f938983c4b6eafb784041774a28"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.0-m011-cd87ed1",
+        "sha": "ae2be2dcdcbea8889b918e7fa7f999ae279b5efb"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.0-m011-dff9aa2",
+        "sha": "0dec29aaa624766dec836d913cf2487599f33171"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.0-m012",
+        "sha": "7d9050c49580273d70c0cc118b05a467d7924f82"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.1",
+        "sha": "eb3b42a511879bb186c95a374cbdf61949cec28b"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.10",
+        "sha": "eadd17133a9b14bbc96a7f238e7ce9f53a88f253"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.11",
+        "sha": "9c0875229cde23c128580780ad5f4685342accd7"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.12",
+        "sha": "069c0a3e018c29673e26719aac524f019d2f95fd"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.12-ca6fdca",
+        "sha": "0fb703b663cb10f95333e9a08d481e10f3d0e2d4"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.13",
+        "sha": "361d1fae0072457fabeaf319e98b7888cffaab14"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.14",
+        "sha": "fcd110b13213b875b8791f3ba1cee148d0f31146"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.15",
+        "sha": "1182ac5c0d561afc2e1266f5a308b55c4914625f"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.15-4abc8d0",
+        "sha": "7a7bccf294dd9ff809a6b903a91783093c647bd7"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.16",
+        "sha": "b608f3d6a6e975758940b4b9280f2ce027eb81ec"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.17",
+        "sha": "a6642f33673fe08de735aec3bc0158fded7129ce"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.18",
+        "sha": "76558992cba9dba1402a4498c545b9a1139d2af9"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.19",
+        "sha": "a8f22e761f31f9621efa6b02422c05db2a4cf68d"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.2",
+        "sha": "129dcedaead96f773296f1ad2d51bf067cd10801"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.20",
+        "sha": "56bb3eab281e2bc4296fdd860060578936d0819c"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.21",
+        "sha": "bb2f298b7982df8cdb6b25ec20c4c7d869fb5c06"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.22",
+        "sha": "7e79facc01f96a695806947696c24e19f3dd69fc"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.23",
+        "sha": "6ba4505dddf188d3674ecdf4fcd2932815aec93c"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.24",
+        "sha": "a0e1b57d8a3a09bfc5147c4f8438f80285e8f4a9"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.3",
+        "sha": "90ae3ef86fb214fb95a721ba4d125836fba62965"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.3-4d47a46",
+        "sha": "8825c2e739fd15e59ae6ffc150287f7abd74d7fd"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.4",
+        "sha": "51f4cc29c9cb15b0da879fc11d5d30e0c9b7ebfc"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.5",
+        "sha": "e788e9981a3c9d302083c64beafaaebe72a0fa31"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.6",
+        "sha": "7376871efb7aba335632bcf96206cae540e926bc"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.7",
+        "sha": "8b36027acc18e704bbba04aea248f02a622e3416"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.8",
+        "sha": "aa6a6fe8bc121ea287f78438ecb27147428254b6"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.9",
+        "sha": "524847c264973b4440ffe834258e4a32a824f72a"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.0.9-bamboo-rest-355",
+        "sha": "0f67890710b88313f9462ae5268a3ba93bd2b17a"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.1.0",
+        "sha": "f27584939345149f1fc820f100a99aa29df8033e"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.1.1",
+        "sha": "e45568755a81b5d2544fa9f8c8c310ebfc43369f"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.1.1-f73b92b",
+        "sha": "e3c0c08f87e38db4ee8f36cbfa5c06f18b5633bb"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.1.2",
+        "sha": "299282f9aef5dd7cecec5b18dbc3c363d33a077f"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.1.3",
+        "sha": "7b3c74e39e1ae623c210f0d9c1375e1bcaf822f8"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.1.4",
+        "sha": "163974b6af7349064e102a672e4ec039ba558672"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.1.5",
+        "sha": "4397d2c753519bb6b4444f5b6949d568959faeac"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.1.6",
+        "sha": "0d9e64c6a0ffb0249d46b29f2b3c1398784d9a87"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.1.7",
+        "sha": "1f8073df2eba491b5d629ae0f9064dc06385b859"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.2.0",
+        "sha": "3b11d9cd01644635b9db8895a029da53ca16570e"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.2.0-cea97c9",
+        "sha": "e285634cc008d739472e8bcd98407d1c929cdfa9"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.2.0-e02d305",
+        "sha": "d90d7d7566c8c698a25a27dd6bdf7ef243dfa591"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.2.1",
+        "sha": "deecf4a98e21e735fec390024121925246f4c716"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.2.10",
+        "sha": "ca698f8af535235e5045d04fc0ff63eff96df853"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.2.11",
+        "sha": "ccd276611db8be2ba5e01ac2fd51f584927be08d"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.2.12-24eeb38",
+        "sha": "3f2f8da48f283ace2ecce23e3aa22b4698187607"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.2.12-837906b",
+        "sha": "09c3026be25bd1fb799c1ba9f20e1dd01ca64ca0"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.2.13",
+        "sha": "ed333a222f8891447adaf997d2e40976e1460bd0"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.2.14",
+        "sha": "030970cbe9b23c69ebc1970ee37a0a73d25bd16f"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.2.15",
+        "sha": "76f68bb2b0dc6545cd44094ca4feb40671c16eee"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.2.16",
+        "sha": "09faccf603a3af89e75b11041a2cb5ce41716623"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.2.17",
+        "sha": "5228ef056ad549e9d8323bcb3d8f3a098e827fcd"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.2.18",
+        "sha": "0f41e02c4a9aae6de50bdffe28841fcd7f90c590"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.2.19",
+        "sha": "e58453edad6385c652fc49b4a2a7b1f0d0d4af23"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.2.2",
+        "sha": "cb2ae92dd71094f86d1549d5fff57f4867d6d713"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.2.20",
+        "sha": "62fa2a1336993997c17462f33046147582181b88"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.2.21",
+        "sha": "71199dda9941da0807143156d3cd59fed3b5700e"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.2.3",
+        "sha": "0ab9c6b48e3450bc4a586d99bb54270e69f27c88"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.2.4",
+        "sha": "bd57f05684102007e23e1eadb99f1bc57b77e0d4"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.2.4-ab5b0c0",
+        "sha": "76ccb1c054c9bbf35bf3c4ae5a65e86b80e85403"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.2.5",
+        "sha": "7e663134d02fe93810305e90cdde8a474f511935"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.2.6",
+        "sha": "8b915a86ef51551fd8d6fe226a9abb9c7204586e"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.2.7",
+        "sha": "99db1b7273f8a788375744d9ee3b3524d3e0fb8e"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.2.8",
+        "sha": "8db70f267176c6f8b4760243a224c68e793fae2a"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.2.9",
+        "sha": "15aee06d3ad67cde641296fada1cf3a5662bdffc"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.3.0",
+        "sha": "2b3591babd2126e0adbbd46d0f02dc792dc19d1d"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.3.1",
+        "sha": "f1a197a11286f33275db4efb0d775950d330e26f"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.3.2",
+        "sha": "79d354f4b55ddafd5cc1e3d077dae42741889de5"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.3.3",
+        "sha": "29af4705dceee34898b68a9782ba413f9c8ac4c6"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.3.4",
+        "sha": "6521fa8fd730f402e28bcd17d3cdf4563257ef55"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.3.5",
+        "sha": "0da14ca6ab342d30c4fbb975a195aa22e3ecdf0b"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.3.6",
+        "sha": "06d91abc615f2c7b43980f5e1189c6d2d0f2ec9e"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.3.7",
+        "sha": "3a1bebe61665ab511fe7bb5280efa126e77867aa"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.4.0",
+        "sha": "9fe89b01b0d14f400633ea36ca9e6b3eb6571aa9"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.4.1",
+        "sha": "384983afd9e009218e61ce8341af1a37a60dae0b"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.4.10",
+        "sha": "852077a10ab2e080cae1a68efb3393cd3748e3a8"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.4.11",
+        "sha": "daa94f94c17abaec981f7cdae5cd81f27f70dd94"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.4.11-14757944",
+        "sha": "e1b340a6af83379c627a8400bb1b6199010aa5b3"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.4.11-26dbb29",
+        "sha": "e6f16b30259a8dc646d9d1791f2df82eb76ab5b2"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.4.11-26dbb295",
+        "sha": "8ad256dd99da52490a8a2c4796910fbed3bd27a8"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.4.11-2993eb5",
+        "sha": "92d0dce8fad4a6d447720ff6e178350c845699ae"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.4.11-7375d16",
+        "sha": "caabd975c1702c6a8da65b121eaa0cf0273c7aa2"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.4.11-dc6afda",
+        "sha": "a52045b65232ab53df454aef1c464d8babe28f0a"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.4.12",
+        "sha": "d443beab5f912e40c4cb968a0d89dae6bd0bb01a"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.4.13",
+        "sha": "3358010f570623bf22577b28dee499c197388fe8"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.4.13-53d82d5",
+        "sha": "7e3e9df3a0462e68e0205ac26d904ab4d7bc2a7b"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.4.13-91487f5",
+        "sha": "34ea590e351c0c47f604566849716d21fca08560"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.4.14",
+        "sha": "00fcd138c59211889ce02ada32ddfb1193fda648"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.4.15",
+        "sha": "6d69b677ec987fc3cc12bbf0aa4dd9b435a6e538"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.4.16",
+        "sha": "4cbb3308beb9ecf5ff1e2021244d2642023bc9ee"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.4.2",
+        "sha": "53a450eb84667ef1d9654b1cf7c68eeaca5e280f"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.4.3",
+        "sha": "71dca588a5fa7ee68f4a84356af468952f29c5ab"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.4.4",
+        "sha": "0bf16b2dcddedb0a62afaec618236d54c947c745"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.4.5",
+        "sha": "edd017a8825c524786918edc06389b15aeac23c6"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.4.6",
+        "sha": "11d524f941d83e1c0324c7e3ed5cadcdb1a8da07"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.4.7",
+        "sha": "8ec30829d2d7f9880a6e4a427b06e208a87e9ac5"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.4.7-d7c730b",
+        "sha": "dacb0969e8ac0a773e54ef5c8219c7d45bfdf1a2"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.4.8",
+        "sha": "73ff57d869d3e7a3b46485959a435e6270985dc6"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.4.9",
+        "sha": "92e44f5d456ae4ff3083eeef4e1f66eb07852127"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.5.0",
+        "sha": "9fd5209e600df2f7ae1e5dbe873e2218811b3b27"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.5.0-4b35bcf",
+        "sha": "e04481b44ac126aa9f3af8d73c8aa0e046454fa2"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.5.0-e4a461b",
+        "sha": "5d650e963d9671146e5e4db3b2e56b54e24db947"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.5.1",
+        "sha": "740edbe4dea56dd0762a2ac3f5d0a78f982f3386"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.5.2",
+        "sha": "f86539b4156378bfb8e26249080c970e7528d50a"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.5.3",
+        "sha": "b8c17f91cf5db95dc59159b501ce98f7a3775a9a"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.5.4",
+        "sha": "787284f07493494e26a474f1dd2839273013eb86"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.5.5",
+        "sha": "0a6d04e45b126c96d41f9b7c8ae810e5a939cf62"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.5.5-a12145ce",
+        "sha": "d2dcc01e7ef30b354d573be780b6e017d330c977"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.5.6",
+        "sha": "46640b6209a60936dc08db344c475d4bf56532d6"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.5.7",
+        "sha": "612663b36e47ead6117dca67ca202db9631b6c7e"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.5.8",
+        "sha": "8cd111bf2389674926225a0375cda5209b9602fe"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.5.8-4c12d250",
+        "sha": "a35d6169bf371b897351e664efb8f1ab6ccd57a9"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-3.5.8-f9db7ca4",
+        "sha": "899f538bae3f523f6ae7bae9e74d6a191e3284e9"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-4.0.0",
+        "sha": "916b53d348920568c9c7a5d8d1b2204f250f9ff4"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-4.0.0-23d6a5b5",
+        "sha": "d269c4acdc400f4ca18cd8f137a73a47735e1cb0"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-4.0.0-2c59547",
+        "sha": "e9509b097b313400f513d4b7d8aeaedcee737ab5"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-4.0.0-bbbfbe63",
+        "sha": "8b34e5688df040740a97f780561cd4cde256a558"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-5.0.0",
+        "sha": "75128cac02505258ea0343e6f3119b65ff812b70"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-5.0.0-m001",
+        "sha": "b509991d31410adaa9848a1eb525e80e8c781e9b"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-5.0.0-m002",
+        "sha": "4cfb6448bd480c255a63c671a01c680ff16193e8"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-5.0.0-m003",
+        "sha": "5f311bfbaaeb968379dc63c546a4c4b5897c5e96"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-5.0.1",
+        "sha": "440b222e582c5fb76521485a6b4f7f0630103d09"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.0.0",
+        "sha": "724246af44f441935b0bb9965b1bf1598670b507"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.0.0-64b9b990",
+        "sha": "1d85e8fb87d3541340e81d54f9fb04a824e65493"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.0.0-985fbb15",
+        "sha": "dc20045fdea97edac5ac74b9a02aa0190defe839"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.0.0-f4ca0387",
+        "sha": "636a3662a4b2443540e5ca565376fe99ed72f3eb"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.0.1",
+        "sha": "d819611a139823c6b4e5c14dc3493fc45f7a82de"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.0.10",
+        "sha": "2507ed7dd4c19d7fcf229084acfe254a58b2dc1e"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.0.10-3337803d",
+        "sha": "4b775c73e3a46c35066e0cb148ddfbea8810aa20"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.0.11",
+        "sha": "4f5d6adfb8044a6bfe05b94c03a5b388f3521a65"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.0.11-26fa2e03",
+        "sha": "0d7044a3b4882756478d2d3b4075fa32fccd7852"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.0.12",
+        "sha": "5bfc5b8c5301952ab09ad28538e3024fbd8ead49"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.0.13",
+        "sha": "e1bdc2c66a7f81575e9e377cb1350426ccb0e382"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.0.14",
+        "sha": "99591f3ae6c6822fdd047dfd087e67417b139ddb"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.0.15",
+        "sha": "23f5b2a3a6b40016212edb0bd4c2a289c89cef03"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.0.2",
+        "sha": "a938a52730cd3fa6b0bbede15d0a612d33f6b736"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.0.3",
+        "sha": "16f4e7e19e67e22743ad773e8f5c07bd376236c4"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.0.4",
+        "sha": "54859a0bfdffc447dfc666958b41019247d73aa6"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.0.5",
+        "sha": "56aff6eced253e7f0759b403aa01e9a0ae9b531f"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.0.6",
+        "sha": "fa5584ebaf9561bf6e26f3314008c3d7328e2a54"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.0.7",
+        "sha": "1578243f0e5e48707c3cff1122c9195988757ae9"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.0.8",
+        "sha": "3d42013f843cd388a2a4ff08b0708491b2c962ae"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.0.8-b1354212",
+        "sha": "22b6f408725644aa7dc1cae2ea3d7f855fea3cf6"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.0.9",
+        "sha": "2d28a7e758d7ccacdd21d01c122047d5388db7dd"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.1.0",
+        "sha": "d17c598b06f5731dbdeb6fac92dbea6776ccdda9"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.1.1",
+        "sha": "0857c8c3c54a181077022ad4bcaf101631e08685"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.1.1-CONFSRVDEV-11329-m01-4e53f1b2",
+        "sha": "565d202f221714f2a9761b316cb024f4e693299e"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.1.1-CONFSRVDEV-11329-m01-fbdec211",
+        "sha": "a6c0e4d295a296619469f0e103b3f888347f8e8e"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.1.1-CONFSRVDEV-11329-m02-d002d6c6",
+        "sha": "d28eafa131cfdee607421bd009a24a425a733229"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.1.1-CONFSRVDEV-11329-m02-ef880eb4",
+        "sha": "569b83986dcd3ca101d10f97c71bcd31d2f53cfd"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.1.10",
+        "sha": "bbf53eb0587a0b0cfb8d6a8465862e8b0775a492"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.1.10-1e817838",
+        "sha": "766b6576c69cd9316a6216f8cfb2c4be82ea7d54"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.1.10-339fa84e",
+        "sha": "26e5bf2b3cc8fb6c36c00aa2e66ff75389ea00dd"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.1.11",
+        "sha": "12848f77414ea4de33c24cd6852bd385a9e344a8"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.1.11-3d506748",
+        "sha": "d7d273a3112aa541fd9126ce0fda34508b5114a9"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.1.11-6e7a8e30",
+        "sha": "07e5cb85eab51b5a531c39976897738aef13f9a9"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.1.12",
+        "sha": "a761284215ecd155d7c0cd9f7f55c3b8701bdede"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.1.13",
+        "sha": "bc6f3940cf20aca8be251c3511a9e14cb1e48d62"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.1.14",
+        "sha": "9cbe7511f9d4c813568286866273808bb946d38e"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.1.15",
+        "sha": "44b2e8c426e99d96239878e5d4fc026fbef8ff18"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.1.16",
+        "sha": "58deaa29fa1e57bd0698282791d47b36608cb0b7"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.1.17",
+        "sha": "fab58db07c8800730348b92e27401c460156e6be"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.1.2",
+        "sha": "a9290b7721158359040661daa3f63e8769f54b27"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.1.3",
+        "sha": "cbc727fe724a0dafc37cd50810d21299be140ebd"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.1.4",
+        "sha": "86a2bbec1d56b82391226b34be197faca07b9415"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.1.5",
+        "sha": "b1251b246aa614e4c229385e55255a3360a844b7"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.1.6",
+        "sha": "0ec0c8b50825d2621d9d1b3a532433ffe52ea5e5"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.1.7",
+        "sha": "0c90c9d65ab375260689b4d0aa16b58aac036196"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.1.8",
+        "sha": "58bac67f23c67f75bbe864a7e12a932a8dccacd8"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.1.9",
+        "sha": "141e44582b4656f35adc0695c1bd6254830c84f6"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.1.9-7ef7e5ec",
+        "sha": "c3a91f9e7af98ca95962a622e8436614dbd0cc11"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.2.0",
+        "sha": "7735b4ff920681c086b9b98a12968d91947feec8"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.2.1",
+        "sha": "e7d628da3f64325e78f8c44b1412935d6382bfe5"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.2.2",
+        "sha": "bae2a0201d3fc26062650d7e4cc08a476787edec"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.2.3",
+        "sha": "6e2e33dbd003bbeb8956b359149ebb1a31b3d5be"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.3.0",
+        "sha": "7c8f4571871fb7b8c1d255455c075b8a50f05db2"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.3.0-m01-8aa060be",
+        "sha": "8453547b070ca320dfd6ccb5b68eda902bc22fa2"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.3.0-m02-6528002f",
+        "sha": "e4cfc228f633f848347c3ca8b67639d980f98bb1"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.3.0-m03-b65bcad7",
+        "sha": "43f2faf3c88479cba5d88b1e87b19c6d6a9b295c"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.3.1",
+        "sha": "2c88f7c179a772b9bf88735ccb8693c24ce306fd"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.3.2",
+        "sha": "f84763630bb24d77d0054e314fb89402c8e35162"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.3.3",
+        "sha": "3654e029dafef2d11a543263fb1a61541764b855"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.3.4",
+        "sha": "3a466d9d57b17d68c39d30a4d7d9a28ad03bd9c4"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.3.5",
+        "sha": "a8ac9800869f860076a6812be95a0f84f36985c1"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.3.5-c44968fb",
+        "sha": "767ae28313dc1647cccef26ad4709b3714d32187"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.3.6",
+        "sha": "ec43515a4883c36ad7e414339dbcd1f0eb436c8a"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-6.3.7",
+        "sha": "f726680f9a23ac4262a8e3827a3c08cd600a0d23"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.0.0",
+        "sha": "38d1120c6194529dc2ec59db118ce0973585f044"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.0.0-01940e75",
+        "sha": "50385cd7ac610dec77b99b19f150e1f2fe451daa"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.0.0-m02",
+        "sha": "370627bd50a68fcbb54645817c9c9c1b660c620f"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.0.0-m02-d93cc843",
+        "sha": "9c740e1a8b051eb5ebe7dd40b42f3146f1d0cf08"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.0.0-m03",
+        "sha": "10b94de736079857981eef11e041908a498f902c"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.0.0-m1",
+        "sha": "5ed88155bd6732bf92b9be93c0b7f28fb4034227"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.0.0-m1-b742989f",
+        "sha": "9292404e838ac7951fa17167ad9ae2b54668bb5e"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.0.1",
+        "sha": "d56e04033134c4bf0b442858f7f4563634e050ef"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.0.10",
+        "sha": "6a3e89178445ef7de3cd538e168b57f8621cfced"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.0.10-68452d72",
+        "sha": "9542497451b159d520cd2b8b2586c64b9553c043"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.0.10-e5cfac38",
+        "sha": "7aece0243d3584460bc6d499cdb79e01f50f61ab"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.0.11",
+        "sha": "82f78f837893a61c6fb67944c922928353f4fd04"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.0.12",
+        "sha": "28d5a982ec940906a59dbb63c34912f380dc1f27"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.0.12-m01-705af43e",
+        "sha": "b46703e9630b1c5db4f450f0de2728e219ce1289"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.0.13",
+        "sha": "4de85fdfad6d324434c9b18f999ffb75c2ba7379"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.0.14",
+        "sha": "2457324f4feb7f87c91a510cc241eee9e33649fc"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.0.2",
+        "sha": "206ef01288df92234a2d889fdf1d341132379c23"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.0.3",
+        "sha": "c9cf9bb4d39c58c1a4c900d0549081206ff7555b"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.0.4",
+        "sha": "623ac4f51769d83f38c49d53604b1ce72807bb20"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.0.5",
+        "sha": "d1364e43b4c5c3f489ef61ff81eb80ac741b9c71"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.0.6",
+        "sha": "bc3b4a40ddd2879fecd6261167db6b50f95c8682"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.0.6-6fc4dce1",
+        "sha": "16c7bc700a671fe969b4ee75b575d8900cee6d1a"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.0.6-8c429cfb",
+        "sha": "dbcd9f006b6e020100edee4dab99f79c5e093e76"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.0.7",
+        "sha": "bf7e7a88f210252eb749633c8693e7315b84c175"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.0.8",
+        "sha": "a5343e771b255a68ce2c1ebf14d3c4a324d6307e"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.0.9",
+        "sha": "b5af1c047e9d727d0ad1a9f3d029977704f47cb4"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.1.0",
+        "sha": "507ca10e84b44a4264c9c51433a69119f43ce0b7"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.1.0-67228c75",
+        "sha": "8c39dfbf00ed9af2b21591c4fa5be39598ca271a"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.1.0-m01",
+        "sha": "74cc288217d8df2becf002cad3bcf8d950673c3c"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.1.1",
+        "sha": "4585a489b699cbe20a01dc2ed05c20729916a82b"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.1.10",
+        "sha": "def99ef8abc33a8b6f3e0b7266caf4de4a3a14a3"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.1.11",
+        "sha": "eb225d22e919b4aee8cb356aebf875890aea0255"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.1.2",
+        "sha": "095cc121a7ff047ff4d1568cbba717853571f645"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.1.3",
+        "sha": "daaf67ef86ad942d01b100e2e8145793c9a6547d"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.1.3-m01-f647cd75",
+        "sha": "413e34be6dc5229f1ba4716142b09a32367c5818"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.1.4",
+        "sha": "7b8b08a078c8fb8ce06e250e55ea4bcbc58746d1"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.1.5",
+        "sha": "f43eb9d78abb04478b28afb35cc6bec9e0d44948"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.1.6",
+        "sha": "b3b4c53306b5e044d5804cf4212f84f5920b26f7"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.1.7",
+        "sha": "e1dae37faaaed6939cc473e67c07bf8c95c3c6aa"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.1.8",
+        "sha": "13ff952e0ec20c61cb13739739d40474dc226327"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.1.9",
+        "sha": "4ce707a9716a68a8e62656322792f51e0de25fd4"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.0",
+        "sha": "2cfb549df032f2a00549f41ba30a57c2747ee503"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.0-7ea8c2e8",
+        "sha": "ee3dccfa48398c6fe22175314e1505c1fc16ae55"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.0-aa5a537f",
+        "sha": "554d37f4028647eb5845ffa8357072ffcd3268eb"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.0-m01",
+        "sha": "b24bc9f867bc5e61b2f433fb16b074fd5a79c563"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.0-m01-1a78c5fb",
+        "sha": "a5fc0cb6441edac1db9e5bc01c490fde63b1cee5"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.0-m01-939d001c",
+        "sha": "e92659dfc3506ce4608608077ee6f574078decc3"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.0-m02",
+        "sha": "16aa044116682745027e469c92f591f0fbb787eb"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.0-m02-756ec759",
+        "sha": "4c606a2df5d6f62ef3327ce5144c3e8d6535f087"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.0-m02-b0f3cd46",
+        "sha": "3cbd473f0aa908f2066827f8ad2fe3a8679280b5"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.0-m02-b96b743d",
+        "sha": "0aa68f48bde72e8524ed1c9be3e38cfadc19019c"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.0-m02-dded7d31",
+        "sha": "e1157fd1e0fe10f2db3e43f111015fbd06ed60cd"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.0-m02-f3b4cd1e",
+        "sha": "036ae63f9d4f4f142a90000320bb6001c019a2b0"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.0-m03",
+        "sha": "07895a6f1763f1924c96f039acbcf9f1934e4c87"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.0-m04",
+        "sha": "4b99575e8c2285960108cc0b626707e428548b5c"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.0-m05",
+        "sha": "63f47f78e56533ae1248de2ec14f42c0d59defe8"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.1",
+        "sha": "56594dd0196716012a79145e68219d149e520478"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.1-48c0b4fe",
+        "sha": "bd6ca68b1c2aa252529acbc3f86036f040a6daff"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.10",
+        "sha": "d779f76d058585fbe3e657347e5b5c3faa83610c"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.10-4cae7fb3",
+        "sha": "aaf1a837811f5e86b6768e0d9de245e194cb258c"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.11",
+        "sha": "03da2f487094cfa5749934d29d8ec9191dc67563"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.12",
+        "sha": "a937127f237c9f78fa868c0ae3deba9148269439"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.13",
+        "sha": "9e2625d2147503dd4bc1d356add4c11930762058"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.14",
+        "sha": "2a28eaf63a5e2780da19af756a717273890dae39"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.15",
+        "sha": "f075de03365e31126e5c8c133a16e7abb74f3180"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.16",
+        "sha": "1343ae6c4198944aa273e5768649fea09889f7bb"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.16-1640535c",
+        "sha": "1d1d1afe602b2be7e4d66851e992b031c2c0e559"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.17",
+        "sha": "30276bca9c8184631ab8ec9660a4792b7e45e21b"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.17-a003c45c",
+        "sha": "d27464bd94211824c7c60899170af857d7fa1bb6"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.18",
+        "sha": "37fe8e39cb1b9232205361a41830da636bafc0f8"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.18-7aae8ba7",
+        "sha": "6bd3d08e170a2b9d657951f9fbec84a546fe7a1e"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.19",
+        "sha": "7d82dc00adfd60ef36246927a70798874d0196b5"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.2",
+        "sha": "36ab721e4dfd4fbb135a37ebdeb52f8964c1aba0"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.20",
+        "sha": "1b2577434d5dc886ceaee5eb649aa3192b5d9412"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.21",
+        "sha": "e48ad2a0c46a6017f02872368912070ac5764d84"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.22",
+        "sha": "ce3d59b567f45b433bf7ea1ff0b848404b5664f1"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.3",
+        "sha": "0af5cc771842567e09b3e7d77087aa3020a88ff2"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.4",
+        "sha": "3dcdd60f52d0f507d86319b81dfee2f70c34a102"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.5",
+        "sha": "3b8a1543c2f30e2039d8dd36a647fc0543078e68"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.6",
+        "sha": "3ba69bc3f5da2dad045c4cbf864bb32c3fa3d569"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.7",
+        "sha": "bb155f1fbbdf80b917532db5088f9e1bd7329271"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.8",
+        "sha": "e95ab7410b09d07acd5c1f018bce99dec58ea7ac"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-7.2.9",
+        "sha": "82e8a0e75629380c8ced353f824351a7b34595d6"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.0",
+        "sha": "efb8d347ceb643fa56a4bd4c6586e7b5aeaedd01"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.0-m01",
+        "sha": "0de29a269280ccc8e9efc045f685a07c0fe3f05c"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.0-m02",
+        "sha": "fe436a44adc8a8988aa2db5f12f19f8a0ea206f8"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.0-m02-4d17a1e5",
+        "sha": "c0ac65d8c6b42d7dd19dba01533ce4d226a2f732"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.0-m03",
+        "sha": "01c72109340a6be43e8dd7f0200ccc43b1b4424f"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.0-m04",
+        "sha": "4bc0187bb82df877b57f1b6ba55b2586f719fb10"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.0-m05",
+        "sha": "ebbefc29765e42fd204c50775a4ef351d166ee30"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.0-m06",
+        "sha": "5b77b49d556257e65d8bedc9d9b26beec7df18a9"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.0-m07",
+        "sha": "4c2bbcebec08665d8e263a6bf0e4d126b41bfd96"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.0-m08",
+        "sha": "cde1cc8a547046f6b873ae1075ec05635239336a"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.0-m08_SBDA_107-66014f4d",
+        "sha": "2490663e50d206a1a7868b17dad9c667eeb6b7b7"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.0-m08_SBDA_107-bb45f49e",
+        "sha": "dd4872463566b15f6dd4070fcb3b10719f7836ef"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.0-m09",
+        "sha": "0484cfbb14a3f29f5a3cdbcfbfc2e999b23b2b92"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.0-m09-821426d2",
+        "sha": "5309c8cc6872e215c804685dc5c990d6a2fd99d5"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.0-m09-f883dc3e",
+        "sha": "bd23d19b5c916765d345d78f786c358f69125812"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.0-m10",
+        "sha": "f86dd8e50b323e2c49b4885932b743c41685a9de"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.0-m11",
+        "sha": "d81afd06035b9e972b8586767a0b9e44792be596"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.0-m12",
+        "sha": "17d99f88b4aed730e363b34ac4c0a9cdc0ccd189"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.0-m13",
+        "sha": "931e84bdbe9397fcd0186cb0afe8d43f3c8e6593"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.0-m14",
+        "sha": "ee3e731d0e613d24a872a7dccb5c8adc2db8cf6f"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.0-m15",
+        "sha": "0dc2f9e6bcfaa4e3f3fe800f32c6226edfdc3219"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.0-m16",
+        "sha": "5ad6835b018617570a30d88e410f96d8376f144c"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.0-m17",
+        "sha": "80c045ecf5bb33ce59bd43c899a5e7accff266bc"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.0-m18",
+        "sha": "4f77212c437af5bdcc27ed40a96e0ccbfb009a80"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.0-m19",
+        "sha": "6840577ede036b87ea6926bb9bff15fcaeb903c4"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.0-m20",
+        "sha": "07134a18b17d4e74b50fd97d898f7d125f59f487"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.0-m20-2aaeac7f",
+        "sha": "51bc97755dbb825fef2e46e6f0d1a0c801b57ea1"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.0-m21",
+        "sha": "af1fef77c9d067f00a2e987e2b0ae5d1d052fcb9"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.0-m22",
+        "sha": "7fdb139b061c1f3a16e65642de62e5ad5e1987d0"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.0-m22-00b79a0a",
+        "sha": "d6cae068e8fbaf36f918a42405e6c6faf99d3d60"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.0-m22-39d26a99",
+        "sha": "ef6aa72285a1010768aa1ca01345c0744d362455"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.0-m22-4ac8a76e",
+        "sha": "f36e3c206a2e19058fc65169798e28bea8741f99"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.0-m22-bb48a9cb",
+        "sha": "790fc6d067e7fc307ccf9b897e99a431cfa7ac8a"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.0-m22-bddc1dcc",
+        "sha": "204f41e1801bc7e47d40b72219afb247f07602ba"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.0-m22-d3c30e17",
+        "sha": "5d09a4098742acbe91aa659cbbc89734570e1054"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.0-m23",
+        "sha": "28b15d56aa16681f9748020d50f9bb984c8198e5"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.1",
+        "sha": "a3e2cd244a203a88b5067ac2d9906d89a9b4ae59"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.1-51f5e41c",
+        "sha": "a883a16f7b27c42c45beee4df1513314df4a8f33"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.1-8b37f3e4",
+        "sha": "ac3e39002ee67e95696fb987a1c4fe0ac61041a5"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.1-cff6ebeb",
+        "sha": "5b323356536a2ba4e66c9bb47aa60d76c063a7cf"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.1-f4bbd9bf",
+        "sha": "5aaab91339af08b630e1bb082a712cc323ced644"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.2",
+        "sha": "ad19ae2a6da9d0cbf09836f69a299644566a66c0"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.3",
+        "sha": "d6bec956a2e5d5fda0d780c06f7548e5a748746b"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.4",
+        "sha": "2ab98c7333a36058d3363d40561ad94cb5ae5c87"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.4-cbd7e040",
+        "sha": "3349a42ebfee06a9b8f275b691c8f9d8f02176f2"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.5",
+        "sha": "8e38d86bae502b540bd7b4dd05ed0dd24a9390cf"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.6",
+        "sha": "1c958b3d9c19169049ea0a407d358907593b4f87"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.7",
+        "sha": "e4755654720a732084c99c6bccbc0724368adeb9"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.8",
+        "sha": "732ec080e193117af0b3350c866a8828fc5187e4"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.0.9-ced81f91",
+        "sha": "f3d952287ad5cfbee8926c81f12f69026bf87ce4"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.1.0",
+        "sha": "c368852d400ec48021af5d9eaca754ecfa948f96"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.1.0-m01",
+        "sha": "82dee982a7aab684d9f5de144221faa99df3a84e"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.1.0-m02",
+        "sha": "a9f46b04eaf57bacd858a8bdaa40c128a2216c9b"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.1.0-m03",
+        "sha": "dbea9c5884128ebbf6788c0d4e2a0c1e7a952c59"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.1.0-m04",
+        "sha": "509c2c8e8d48fc5f94ac7b04993ccadb36e092af"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.1.0-m05-69ad9df5",
+        "sha": "7d01252fba7e8044dad218e35857d1a931d840f7"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.1.0-m05-dec97c55",
+        "sha": "4fd9d61d80357f2db5a60f58abe1bb96c53cb0a5"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.1.1",
+        "sha": "8afaaa4a511f9f7d87a079a793c7a67975ecdaf2"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.1.2",
+        "sha": "fc7392c084048d5ce3826dd26301a3d3b3e6302a"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.1.3",
+        "sha": "9bc0fd2e47eddd52e7ce9a5e62c076f0adfe620b"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.1.3-1018cd89",
+        "sha": "546657843d39cea28e11024342aeef34a69e38b5"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.1.3-1d5cfff0",
+        "sha": "c3f9ad0d0a7a040149993695554800ac230a53b9"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.1.3-3c0dff67",
+        "sha": "37ab6eebd49100a1af06ee20974b4fd279f0a9f3"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.1.3-490abe16",
+        "sha": "d8caa6423b1cd338b26bcf79e140bd2941dc3272"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.1.3-597657bd",
+        "sha": "0e26fc5c58ef80eea6908573f6105e4941a8e9b1"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.1.3-96368d88",
+        "sha": "2121331473ec2bef059b16c0a2c176f7228f17a3"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.1.3-c734ae6c",
+        "sha": "d5fd5babfde233b4982b2f636e12a5dac1bb0e97"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.1.3-cb38e066",
+        "sha": "e54bb7abd5a7f257249b79cc66f61b92a88e8320"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.1.3-e7b0d3ac",
+        "sha": "4f36a551d18dd5b2e9858320bcb8df4e7e02eaca"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.2.0",
+        "sha": "f68341763823711efb9b2e760d85304c7ec90d89"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-8.2.0-m01-a31d25d8",
+        "sha": "de0d281e5a287968278ed8fb924bd6f45a3900ed"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-9.0.0",
+        "sha": "2760ffc37d94006e8af33985ec329bbc93605090"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-9.0.0-a786ed44",
+        "sha": "3f547253c70d6d859ae201e351e08524fd6f103c"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-9.0.0-jakarta-001",
+        "sha": "48f1dde07cde2346f67f4ba83a3b9436cd4d78e8"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-9.0.0-jakarta-m001",
+        "sha": "f02555ab44bf3e13f228b560428686eb4dd5f2b9"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-9.0.0-jakarta-m002",
+        "sha": "e1943625b72bcf9cb0bfd361c6115c4cb90547a8"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-9.0.0-jakarta-m003",
+        "sha": "c39534fa46cacfaf14c5b5483b84daaa549424c3"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-9.0.0-jakarta-m004",
+        "sha": "edf7f98632a5bf4481a5d2e8486f41d1f2e10937"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-9.0.0-jakarta-m005",
+        "sha": "9ab393375e1a092a2a37db455f4d7f84261d1ea2"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-9.0.0-jakarta-m006",
+        "sha": "14f8d0e815fe65ba3ef4eec766484a2b3955812f"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-9.0.0-jakarta-m007",
+        "sha": "f121e8eb68883825b3f94ed5afe0d22453b00c95"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-9.0.0-m008",
+        "sha": "e88b64c632f35f565ff04cf7416f9c8ef3edbf62"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-9.0.0-m008-f65b635f",
+        "sha": "2bc434640b012726e6e378685f5dbd370d239081"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-9.0.0-m009",
+        "sha": "a56765f0c140b20cc71cb31ed1ed325bdf8c86c1"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-9.0.1",
+        "sha": "35cb3cb67bcb1a72d76dd622cb4e0c6adade1a96"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-9.0.1-27f64d4f",
+        "sha": "de2daa0f52765ef1f6b5ca23a87cb6ae2e0f9eb7"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-9.0.2",
+        "sha": "3835fcf5a832a3c2a1f0a55727b659b35b897984"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-9.1.0-m001",
+        "sha": "41a4197961811166bc3ef9fb3895503751219116"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-9.1.0-m001-110b299b",
+        "sha": "3d6f31a65ccafa9457aec13dd0896df88e9eaf4d"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-9.1.0-m001-c8e881ac",
+        "sha": "51403c617681eaa24f01c4104389d118fd7f484f"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-9.1.0-m002-1439dc668",
+        "sha": "b51896ed427dc52929819c643d5b74c18f2fcd86"
+      },
+      {
+        "kind": "tag",
+        "name": "atlassian-rest-parent-9.1.0-m002-dc086509e7",
+        "sha": "cdaee6f74d67cf807ceb9643ab5852cb63f70d1a"
+      }
+    ]
+  },
+  "hashes": [
+    {
+      "request": {
+        "kind": "tarball",
+        "url": "https://bitbucket.org/atlassian/atlassian-rest/get/atlassian-rest-parent-9.0.2.tar.gz",
+        "root": "stripped_if_one_directory"
+      },
+      "hash": {
+        "sri": "sha256-g6AtaYBeMuf8XX5o2UTEXK4GdGifoAmB92tXwXS56Zk=",
+        "nix32": "16g9p5sc2mvbyy0hk84zd1s0dbjwqi2djs3ybpyffcjyh1ljv843"
+      }
+    }
+  ]
+}

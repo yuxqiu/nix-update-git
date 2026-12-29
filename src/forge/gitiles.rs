@@ -1,9 +1,6 @@
-use anyhow::{Context, Result};
+use crate::parser::{AttrError, ParsedAttrs};
 
-use crate::parser::{AttrSpec, AttrType, ParsedAttrs};
-use std::sync::LazyLock;
-
-use super::{Forge, strip_url_scheme};
+use super::{ArchiveRev, Forge, Repo};
 
 /// `fetchFromGitiles` is url-keyed rather than owner/repo-keyed (any
 /// Gitiles-compatible host already works without a registry entry per
@@ -12,47 +9,36 @@ use super::{Forge, strip_url_scheme};
 /// `Forge`.
 pub struct Gitiles;
 
-const EXTRA_ATTRS: &[AttrSpec] = &[AttrSpec {
-    key: "url",
-    attr_type: AttrType::String,
-}];
-
-static ATTR_SPEC: LazyLock<Vec<AttrSpec>> = LazyLock::new(|| super::compose_attr_spec(EXTRA_ATTRS));
-
 impl Forge for Gitiles {
-    fn id(&self) -> &'static str {
-        "gitiles"
-    }
-
     fn nixpkgs_fn_name(&self) -> &'static str {
         "fetchFromGitiles"
     }
 
-    fn attr_spec(&self) -> &'static [AttrSpec] {
-        &ATTR_SPEC
+    fn nullable_keys(&self) -> &'static [&'static str] {
+        // `pkgs/build-support/fetchgitiles/default.nix`: `tag ? null`, `rev ?
+        // null`; it passes the call's other attributes to `fetchzip`, which
+        // reads none of them as null.
+        &["tag", "rev"]
     }
 
-    fn git_url(&self, parsed: &ParsedAttrs) -> Option<String> {
-        parsed.strings.get("url").cloned()
+    fn repo(&self, parsed: &ParsedAttrs) -> Result<Repo, AttrError> {
+        Ok(Repo::at(parsed.required_string("url")?.to_string()))
     }
 
-    fn display_target(&self, parsed: &ParsedAttrs) -> Option<String> {
-        parsed
-            .strings
-            .get("url")
-            .map(|url| strip_url_scheme(url).to_string())
+    /// `{url}/+archive/{realrev}.tar.gz`
+    /// (`pkgs/build-support/fetchgitiles/default.nix`: `realrev`).
+    fn archive_url(&self, base: &str, rev: ArchiveRev<'_>) -> String {
+        format!("{base}/+archive/{}.tar.gz", rev.with_tag_ref())
     }
 
-    fn archive_url(&self, parsed: &ParsedAttrs, rev: &str) -> Result<String> {
-        let base_url = parsed
-            .strings
-            .get("url")
-            .context("missing 'url' parameter for fetchFromGitiles")?;
-        Ok(format!(
-            "{}/+archive/{}.tar.gz",
-            base_url,
-            super::tag_or_rev(parsed, rev)
-        ))
+    fn download_rule(&self) -> &'static super::DownloadRule {
+        // `pkgs/build-support/fetchgitiles/default.nix` always uses `fetchzip`,
+        // with `stripRoot = false` unless the call says otherwise.
+        &super::DownloadRule {
+            strip_root: false,
+            archive_overrides: &[],
+            checkout: None,
+        }
     }
 }
 
@@ -60,40 +46,15 @@ impl Forge for Gitiles {
 mod tests {
     use super::*;
 
-    fn attrs(pairs: &[(&str, &str)]) -> ParsedAttrs {
-        let mut parsed = ParsedAttrs::default();
-        for (k, v) in pairs {
-            parsed.strings.insert(k.to_string(), v.to_string());
-        }
-        parsed
-    }
-
     #[test]
-    fn test_display_target_strips_scheme() {
-        let parsed = attrs(&[("url", "https://gerrit.googlesource.com/git-repo")]);
+    fn test_archive_url_names_a_tag_by_its_ref() {
+        let url = "https://gerrit.googlesource.com/git-repo";
         assert_eq!(
-            Gitiles.display_target(&parsed),
-            Some("gerrit.googlesource.com/git-repo".to_string())
-        );
-    }
-
-    #[test]
-    fn test_archive_url_uses_bare_rev_without_tag() {
-        let parsed = attrs(&[("url", "https://gerrit.googlesource.com/git-repo")]);
-        assert_eq!(
-            Gitiles.archive_url(&parsed, "abc123").unwrap(),
+            Gitiles.archive_url(url, ArchiveRev::Rev("abc123")),
             "https://gerrit.googlesource.com/git-repo/+archive/abc123.tar.gz"
         );
-    }
-
-    #[test]
-    fn test_archive_url_uses_refs_tags_path_with_tag() {
-        let parsed = attrs(&[
-            ("url", "https://gerrit.googlesource.com/git-repo"),
-            ("tag", "v1.0.0"),
-        ]);
         assert_eq!(
-            Gitiles.archive_url(&parsed, "v1.0.0").unwrap(),
+            Gitiles.archive_url(url, ArchiveRev::Tag("v1.0.0")),
             "https://gerrit.googlesource.com/git-repo/+archive/refs/tags/v1.0.0.tar.gz"
         );
     }

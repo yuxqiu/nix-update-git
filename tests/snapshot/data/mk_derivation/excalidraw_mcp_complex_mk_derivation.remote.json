@@ -1,0 +1,124 @@
+{
+  "refs": {
+    "https://github.com/excalidraw/excalidraw-mcp": [
+      {
+        "kind": "branch",
+        "name": "antonp/delete-animation-simplified",
+        "sha": "ba44974167797bd83239b172e6bccfcba8364058"
+      },
+      {
+        "kind": "branch",
+        "name": "antonp/server-side-checkpoints",
+        "sha": "4208db2923d1057ac684ac9b7c6365377acb4b51"
+      },
+      {
+        "kind": "branch",
+        "name": "antonp/server-side-snapshots",
+        "sha": "ac81d368ba664179e806e0d635b2ca5e3335841e"
+      },
+      {
+        "kind": "branch",
+        "name": "antonp/vercel-deployment",
+        "sha": "0e4372a460d28cae4db70f1f18093a22c5e6681b"
+      },
+      {
+        "kind": "branch",
+        "name": "dwelle/add-dev",
+        "sha": "3f550c64e142dd304a8d835b881c17448f0fa2ca"
+      },
+      {
+        "kind": "branch",
+        "name": "dwelle/cross-os-build",
+        "sha": "9511e4ee611dd9009ec8d0d2667deb4baf2e7db1"
+      },
+      {
+        "kind": "branch",
+        "name": "dwelle/cross-os-build-2",
+        "sha": "0cee9e54c7cb8d6d86c83c1ed1af0cffdbe0e5b9"
+      },
+      {
+        "kind": "branch",
+        "name": "dwelle/fix-root",
+        "sha": "08b633d1c49311006cb4dc99d790515fff0c1e29"
+      },
+      {
+        "kind": "branch",
+        "name": "dwelle/root-alias",
+        "sha": "feb3fd50a46d7dead438ff7996ce28da00604181"
+      },
+      {
+        "kind": "branch",
+        "name": "dwelle/test-deployment",
+        "sha": "2a49aac76e8e5616182e3710f15471fa8e72e21a"
+      },
+      {
+        "kind": "branch",
+        "name": "dwelle/ui-tweaks",
+        "sha": "569ef04f59398498d614dea5a8fde23813d55377"
+      },
+      {
+        "kind": "branch",
+        "name": "dwelle/update-readme",
+        "sha": "8fc33fc7fe8cc4d1648614412012166b4259cef1"
+      },
+      {
+        "kind": "branch",
+        "name": "dwelle/use-pnpm",
+        "sha": "a8beae39cade41888f3ebc5757074d5d085fd3c4"
+      },
+      {
+        "kind": "branch",
+        "name": "fix/ios-safe-area-fullscreen",
+        "sha": "0d462f28395fd9dbc5999407c727a7311c2998a0"
+      },
+      {
+        "kind": "branch",
+        "name": "main",
+        "sha": "157aa23ceb1976008aadc89eb05e3444060f09d6"
+      },
+      {
+        "kind": "branch",
+        "name": "shorter-mcp-url",
+        "sha": "29b710637e56c8748a6a9401ba107139f73e2061"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.1.0",
+        "sha": "4cad272bedb1601b1dfd2d4ddf9c0b7a48b3eda6"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.2.0",
+        "sha": "03bd468e5d87d289b1c87243c3c3a3afac77aca2"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.3.0",
+        "sha": "716ed3ec9150b57765c0b6b3642e80a07f34f017"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.3.1",
+        "sha": "422295bb9f1d6b395b0b0ee56cf23622118baf98"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.3.2",
+        "sha": "a617657e56337bf195a27612b9d595e539e35c55"
+      }
+    ]
+  },
+  "hashes": [
+    {
+      "request": {
+        "kind": "tarball",
+        "url": "https://github.com/excalidraw/excalidraw-mcp/archive/v0.3.2.tar.gz",
+        "root": "stripped"
+      },
+      "hash": {
+        "sri": "sha256-Uh/sfRNnwUb1sy/PwGxyrTy/7g0cpCx9eSmwU49rFnc=",
+        "nix32": "0xqndf7m7c19g5yjr90w1ppbyg5df9nc1krgngsldhb72dyyq7sj"
+      }
+    }
+  ]
+}

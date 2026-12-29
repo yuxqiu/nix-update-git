@@ -1,0 +1,162 @@
+{
+  "refs": {
+    "https://github.com/expipiplus1/update-nix-fetchgit": [
+      {
+        "kind": "branch",
+        "name": "dry-run",
+        "sha": "3389a3d5e123ec62465f13f3fb9667ab4b651180"
+      },
+      {
+        "kind": "branch",
+        "name": "gh-tarball",
+        "sha": "26d2018aee5e9827fdf5f55d4a6c380f5eb4477e"
+      },
+      {
+        "kind": "branch",
+        "name": "ghc-bump",
+        "sha": "233cbfca43c22a4817766af93a7d144b75df1b22"
+      },
+      {
+        "kind": "branch",
+        "name": "hnix-bump",
+        "sha": "97038cc4538b299da853e4a2cbdba7dd2c7b09b4"
+      },
+      {
+        "kind": "branch",
+        "name": "joe-branch",
+        "sha": "26448530f648a6f876d741434a89138b85569f7a"
+      },
+      {
+        "kind": "branch",
+        "name": "joe-commits",
+        "sha": "2e9df344c40e289920e94c82dbce2d87ae54ecc5"
+      },
+      {
+        "kind": "branch",
+        "name": "joe-fetchTarball",
+        "sha": "45a73bf5eb7046bc5643e635d286ee047fc87fdf"
+      },
+      {
+        "kind": "branch",
+        "name": "joe-fixes",
+        "sha": "4688c9762b7063b5c20eec48a84a353ed57272d8"
+      },
+      {
+        "kind": "branch",
+        "name": "latest-hnix",
+        "sha": "1a8f9567833575f5286a4c6ef263d31235c1bd47"
+      },
+      {
+        "kind": "branch",
+        "name": "master",
+        "sha": "345e49f2584c33d635685a6260905243377f9aba"
+      },
+      {
+        "kind": "branch",
+        "name": "th-match",
+        "sha": "c018a42b145538107ff392177a1e4e78710174b7"
+      },
+      {
+        "kind": "branch",
+        "name": "verbose-git",
+        "sha": "cfb39dc5ec7adab9f0c7dd68f460a5958114a629"
+      },
+      {
+        "kind": "tag",
+        "name": "0.1.0.0",
+        "sha": "480f75ca234af652fc12c2bf64babcd3b45535bf"
+      },
+      {
+        "kind": "tag",
+        "name": "0.1.1.0",
+        "sha": "8892c8ff68409079fa3e503ff2db2c49efadc6dc"
+      },
+      {
+        "kind": "tag",
+        "name": "0.1.2.0",
+        "sha": "e38aedf11616eb74d06cf99a5244290eef5d404e"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.2",
+        "sha": "2940212d6d0e20eee6868058cc2929adcd529956"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.2.1",
+        "sha": "22f12ea408b1ff7a0a8104268d975e541c6a7df2"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.2.10",
+        "sha": "ee0efa386a747b2524d374585f42fc0bddecfefd"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.2.11",
+        "sha": "20a4cbd6e783a078895afbf20d811a65a62da398"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.2.2",
+        "sha": "e3a81049a70b7f7316f90878e5031b63dc2acf23"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.2.3",
+        "sha": "25e1cb38414962812cb17918c95d5e1eacbcc89c"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.2.4",
+        "sha": "52d41bd20447bf134bd759ba7394aaffc2dc9585"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.2.5",
+        "sha": "7e9fdb1bdd70cf09263c9e36db61c9870830c04a"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.2.6",
+        "sha": "3c4232755fc9cf44a54b9f70bc17949d5c7cc587"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.2.7",
+        "sha": "6d38dca6d4aab77ac0b677466b7932766702f0ef"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.2.8",
+        "sha": "51966feff5c8ae35829553573c81e45ccfeaed82"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.2.9",
+        "sha": "5bf75826e024c0b3b1587db93b2cafaedfeeb17c"
+      }
+    ]
+  },
+  "hashes": [
+    {
+      "request": {
+        "kind": "git",
+        "url": "https://github.com/expipiplus1/update-nix-fetchgit",
+        "rev": "v0.2.11",
+        "fetch_submodules": true,
+        "deep_clone": false,
+        "leave_dot_git": null,
+        "fetch_lfs": false,
+        "branch_name": null,
+        "root_dir": null,
+        "sparse_checkout": [],
+        "non_cone_mode": false
+      },
+      "hash": {
+        "sri": "sha256-qCa+JCcz81YOuM3ZglHh/fgkMV+qmH1WQ7t7CDOY89E=",
+        "nix32": "1lgkk0rhhyxv8db7v65abwqj9y7xw58q5nfdp075dwrk4wjbw9m8"
+      }
+    }
+  ]
+}

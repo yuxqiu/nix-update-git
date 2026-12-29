@@ -1,0 +1,24 @@
+{
+  "refs": {},
+  "hashes": [
+    {
+      "request": {
+        "kind": "patch",
+        "url": "https://gitlab.com/procps-ng/procps/-/commit/4ddcef2fd843170c8e2d59a83042978f41037a2b.patch",
+        "options": {
+          "strip_len": 0,
+          "relative": null,
+          "extra_prefix": null,
+          "excludes": [],
+          "includes": [],
+          "hunks": [],
+          "revert": false
+        }
+      },
+      "hash": {
+        "sri": "sha256-PC8yHwlRETyc32TfRx2b05tqnKW8D4ehMrVjWmbHYz0=",
+        "nix32": "0gb3qxk5lqxm6ahqf3xwlnf6m6ykkcflgpv4vyf3q4ai14gk4brw"
+      }
+    }
+  ]
+}

@@ -4,7 +4,7 @@ expression: output_for_insta
 input_file: tests/snapshot/data/fetcher/yuxqiu_nix_update_git_detects_update.nix
 ---
 tests/snapshot/data/fetcher/yuxqiu_nix_update_git_detects_update.nix
-  [fetcher] github.com/yuxqiu/nix-update-git
+  github.com/yuxqiu/nix-update-git
     fetchFromGitHub.rev
     - "v0.1.0"
     + <redacted>

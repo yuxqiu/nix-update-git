@@ -3,8 +3,6 @@ use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
 
-use anyhow::anyhow;
-
 #[derive(Debug)]
 pub enum NixError {
     ParseError(String),
@@ -59,65 +57,7 @@ impl NixFile {
     }
 }
 
-const VALUE_KINDS: [rnix::SyntaxKind; 15] = [
-    rnix::SyntaxKind::NODE_STRING,
-    rnix::SyntaxKind::NODE_ATTR_SET,
-    rnix::SyntaxKind::NODE_LIST,
-    rnix::SyntaxKind::NODE_LITERAL,
-    rnix::SyntaxKind::NODE_IDENT,
-    rnix::SyntaxKind::NODE_APPLY,
-    rnix::SyntaxKind::NODE_SELECT,
-    rnix::SyntaxKind::NODE_PAREN,
-    rnix::SyntaxKind::NODE_UNARY_OP,
-    rnix::SyntaxKind::NODE_BIN_OP,
-    rnix::SyntaxKind::NODE_IF_ELSE,
-    rnix::SyntaxKind::NODE_WITH,
-    rnix::SyntaxKind::NODE_ASSERT,
-    rnix::SyntaxKind::NODE_LET_IN,
-    rnix::SyntaxKind::NODE_LAMBDA,
-];
-
-fn syntax_node_text_trimmed(node: &rnix::SyntaxNode) -> String {
-    node.text().to_string().trim().to_string()
-}
-
-fn collect_from_attrpath(node: &rnix::SyntaxNode, parts: &mut Vec<String>) {
-    for child in node.children() {
-        if child.kind() == rnix::SyntaxKind::NODE_IDENT {
-            parts.push(syntax_node_text_trimmed(&child));
-        } else if child.kind() == rnix::SyntaxKind::NODE_SELECT {
-            collect_select_parts(&child, parts);
-        }
-    }
-}
-
-fn collect_select_parts(node: &rnix::SyntaxNode, parts: &mut Vec<String>) {
-    let children: Vec<_> = node.children().collect();
-    if children.len() >= 2 {
-        let first = &children[0];
-        let last = &children[children.len() - 1];
-
-        if first.kind() == rnix::SyntaxKind::NODE_SELECT {
-            collect_select_parts(first, parts);
-        } else if first.kind() == rnix::SyntaxKind::NODE_IDENT {
-            parts.push(syntax_node_text_trimmed(first));
-        }
-
-        if last.kind() == rnix::SyntaxKind::NODE_ATTRPATH {
-            collect_from_attrpath(last, parts);
-        } else if last.kind() == rnix::SyntaxKind::NODE_IDENT {
-            parts.push(syntax_node_text_trimmed(last));
-        }
-    }
-}
-
-fn collect_select_path(node: &rnix::SyntaxNode) -> Vec<String> {
-    let mut parts = Vec::new();
-    collect_select_parts(node, &mut parts);
-    parts
-}
-
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NixNode {
     node: rnix::SyntaxNode,
     source: Arc<str>,
@@ -152,6 +92,12 @@ impl NixNode {
             .collect()
     }
 
+    /// Whether this is a `rec { ... }` attribute set.
+    #[must_use]
+    pub fn is_rec_attr_set(&self) -> bool {
+        rnix::ast::AttrSet::cast(self.node.clone()).is_some_and(|set| set.rec_token().is_some())
+    }
+
     #[must_use]
     pub fn traverse(&self) -> NixNodeIterator {
         NixNodeIterator {
@@ -161,37 +107,28 @@ impl NixNode {
 
     // -- Private helpers ---------------------------------------------------
 
-    /// Find the first direct child of a specific syntax kind.
-    fn find_child(&self, kind: rnix::SyntaxKind) -> Option<Self> {
-        self.children().into_iter().find(|c| c.kind() == kind)
-    }
-
     /// Return the normalised interpolation parts of a `NODE_STRING`,
     /// or `None` if this is not a string node.
     fn string_parts(&self) -> Option<Vec<rnix::ast::InterpolPart<String>>> {
-        if self.kind() != rnix::SyntaxKind::NODE_STRING {
-            return None;
-        }
         let nix_str = rnix::ast::Str::cast(self.node.clone())?;
         Some(nix_str.normalized_parts())
     }
 
-    /// Search immediate-child `# comment` tokens.  For each comment,
-    /// strip the leading `#` and surrounding whitespace, then call `f`.
-    /// Returns `Some(R)` on the first `Some` returned by `f`, or
-    /// `None` if no comment matched.
+    /// The first comment of this node, or of the parentheses around it, for
+    /// which `f` gives a result. The parentheses count because the getters
+    /// read values inside them (`without_parens`): `( # pin` marks the value.
     fn find_comment<R>(&self, f: impl Fn(&str) -> Option<R>) -> Option<R> {
-        for element in self.node.children_with_tokens() {
-            if let rowan::NodeOrToken::Token(t) = element
-                && t.kind() == rnix::SyntaxKind::TOKEN_COMMENT
-            {
-                let content = t.text().trim().trim_start_matches('#').trim();
-                if let Some(result) = f(content) {
-                    return Some(result);
-                }
+        std::iter::successors(Some(self.node.clone()), |node| {
+            node.parent()
+                .filter(|parent| parent.kind() == rnix::SyntaxKind::NODE_PAREN)
+        })
+        .flat_map(|node| node.children_with_tokens())
+        .find_map(|element| match element {
+            rowan::NodeOrToken::Token(t) if t.kind() == rnix::SyntaxKind::TOKEN_COMMENT => {
+                f(t.text().trim().trim_start_matches('#').trim())
             }
-        }
-        None
+            _ => None,
+        })
     }
 
     // -- Public API -------------------------------------------------------
@@ -201,30 +138,88 @@ impl NixNode {
         self.find_comment(|c| (c == "pin").then_some(())).is_some()
     }
 
+    /// The path of this attribute (`a.b."c" = ...` gives `a`, `b`, `c`), or
+    /// `None` when this node is no attribute (`key = value;`).
     #[must_use]
-    pub fn attrpath_segments(&self) -> Vec<String> {
-        if self.kind() != rnix::SyntaxKind::NODE_ATTRPATH_VALUE {
-            return vec![];
-        }
-        self.find_child(rnix::SyntaxKind::NODE_ATTRPATH)
-            .map(|node| {
-                node.children()
-                    .into_iter()
-                    .filter(|c| c.kind() == rnix::SyntaxKind::NODE_IDENT)
-                    .map(|c| c.text_trimmed())
-                    .collect()
-            })
-            .unwrap_or_default()
-    }
-
-    #[must_use]
-    pub fn attr_value(&self) -> Option<Self> {
+    pub fn attr_path(&self) -> Option<AttrPath> {
         if self.kind() != rnix::SyntaxKind::NODE_ATTRPATH_VALUE {
             return None;
         }
-        self.children()
-            .into_iter()
-            .find(|c| VALUE_KINDS.contains(&c.kind()))
+        let attrpath = rnix::ast::AttrpathValue::cast(self.node.clone())?.attrpath()?;
+        let segments = attrpath
+            .attrs()
+            .map(|attr| self.attr_name(&attr))
+            .collect::<Option<_>>();
+        Some(segments.map_or(AttrPath::Computed, AttrPath::Static))
+    }
+
+    /// The name one segment of an attribute path spells (`a`, `"a"`), or
+    /// `None` for one that needs evaluation (`${x}`, `"a${x}"`).
+    fn attr_name(&self, attr: &rnix::ast::Attr) -> Option<String> {
+        match attr {
+            rnix::ast::Attr::Ident(ident) => Some(ident.syntax().text().to_string()),
+            rnix::ast::Attr::Str(string) => {
+                Self::new(string.syntax().clone(), self.source.clone()).pure_string_content()
+            }
+            rnix::ast::Attr::Dynamic(_) => None,
+        }
+    }
+
+    /// The variable this expression names, as `Scope` names it (`x`,
+    /// `finalAttrs.version`, `pkgs.fetchgit` for `pkgs."fetchgit"`), or
+    /// `None` for any other expression, a select with an `or` default
+    /// included: its value depends on evaluation.
+    #[must_use]
+    pub fn variable_path(&self) -> Option<String> {
+        self.variable_segments().map(|path| path.join("."))
+    }
+
+    fn variable_segments(&self) -> Option<Vec<String>> {
+        match rnix::ast::Expr::cast(self.node.clone())? {
+            rnix::ast::Expr::Ident(ident) => Some(vec![ident.syntax().text().to_string()]),
+            rnix::ast::Expr::Select(select) => {
+                if select.or_token().is_some() {
+                    return None;
+                }
+                let mut path = self.expr_node(&select.expr()?).variable_segments()?;
+                for attr in select.attrpath()?.attrs() {
+                    path.push(self.attr_name(&attr)?);
+                }
+                Some(path)
+            }
+            _ => None,
+        }
+    }
+
+    /// The expression inside any parentheses around this one: `((x))` is
+    /// `x`, as Nix evaluates it.
+    ///
+    /// # Panics
+    ///
+    /// Never for a node of a parsed file: `NixFile::parse` refuses a file
+    /// with parse errors, so every pair of parentheses holds an expression.
+    #[must_use]
+    pub fn without_parens(self) -> Self {
+        let mut expr = self;
+        while let Some(paren) = rnix::ast::Paren::cast(expr.node.clone()) {
+            let inner = paren
+                .expr()
+                .expect("parentheses hold an expression: NixFile::parse refuses parse errors");
+            expr = expr.expr_node(&inner);
+        }
+        expr
+    }
+
+    /// `expr`, a node of this node's file.
+    fn expr_node(&self, expr: &rnix::ast::Expr) -> Self {
+        Self::new(expr.syntax().clone(), self.source.clone())
+    }
+
+    /// The value of an attribute, without the parentheses around it.
+    #[must_use]
+    pub fn attr_value(&self) -> Option<Self> {
+        let value = rnix::ast::AttrpathValue::cast(self.node.clone())?.value()?;
+        Some(self.expr_node(&value).without_parens())
     }
 
     #[must_use]
@@ -315,250 +310,64 @@ impl NixNode {
         if self.kind() != rnix::SyntaxKind::NODE_ATTR_SET {
             return None;
         }
-        self.children().into_iter().find(|child| {
-            let segs = child.attrpath_segments();
-            segs.len() == 1 && segs[0] == key
-        })
+        self.children()
+            .into_iter()
+            .find(|child| matches!(child.attr_path(), Some(AttrPath::Static(segments)) if segments == [key]))
     }
 
+    /// The attributes of this attribute set, with the variables `scope`
+    /// gives resolved; only the `version_keys` may name the version, and
+    /// `null` reads as unset for the `nullable_keys`.
     #[must_use]
-    pub fn find_string_value(&self, key: &str) -> Option<String> {
-        self.find_attr_by_key(key)?
-            .attr_value()?
-            .pure_string_content()
-    }
-
-    #[must_use]
-    pub fn find_string_node(&self, key: &str) -> Option<Self> {
-        let value = self.find_attr_by_key(key)?.attr_value()?;
-        (value.kind() == rnix::SyntaxKind::NODE_STRING).then_some(value)
-    }
-
-    #[must_use]
-    pub fn find_bool_value(&self, key: &str) -> Option<bool> {
-        let value = self.find_attr_by_key(key)?.attr_value()?;
-        match value.kind() {
-            rnix::SyntaxKind::NODE_IDENT => match value.text_trimmed().as_str() {
-                "true" => Some(true),
-                "false" => Some(false),
-                _ => None,
-            },
-            _ => None,
-        }
-    }
-
-    /// # Errors
-    ///
-    /// Returns an error if an attribute in `spec` doesn't match its declared
-    /// `AttrType`, or if resolving a bare-ident/select value against
-    /// `ident_vars` fails.
     pub fn parse_attrs(
         &self,
-        spec: &[AttrSpec],
-        ident_vars: Option<&HashMap<String, String>>,
-    ) -> Result<ParsedAttrs, anyhow::Error> {
+        scope: &Scope,
+        version_keys: &[&str],
+        nullable_keys: &'static [&'static str],
+    ) -> ParsedAttrs {
+        let mut parsed = ParsedAttrs {
+            nullable_keys,
+            ..ParsedAttrs::default()
+        };
         if self.kind() != rnix::SyntaxKind::NODE_ATTR_SET {
-            return Ok(ParsedAttrs::default());
+            return parsed;
         }
-
-        let known_keys: HashMap<&str, &AttrType> =
-            spec.iter().map(|s| (s.key, &s.attr_type)).collect();
-
-        let mut strings: HashMap<String, String> = HashMap::new();
-        let mut bools: HashMap<String, bool> = HashMap::new();
-        let mut ints: HashMap<String, i64> = HashMap::new();
-        let mut list_strings: HashMap<String, Vec<Self>> = HashMap::new();
-        let mut list_ints: HashMap<String, Vec<i64>> = HashMap::new();
-        let mut string_nodes: HashMap<String, Self> = HashMap::new();
-        let mut ident_resolved: HashMap<String, String> = HashMap::new();
-        let mut unknown_keys: Vec<String> = Vec::new();
-
         for child in self.children() {
-            if child.kind() != rnix::SyntaxKind::NODE_ATTRPATH_VALUE {
-                continue;
-            }
-            let segments = child.attrpath_segments();
-            if segments.len() != 1 {
-                continue;
-            }
-            let key = segments[0].clone();
-            let Some(value) = child.attr_value() else {
-                continue;
-            };
-
-            if let Some(attr_type) = known_keys.get(key.as_str()) {
-                let actual_kind = value.kind();
-                match attr_type {
-                    AttrType::String => {
-                        if actual_kind == rnix::SyntaxKind::NODE_STRING {
-                            string_nodes.insert(key.clone(), value.clone());
-                            if let Some(content) = value.pure_string_content() {
-                                strings.insert(key, content);
-                            }
-                        } else if actual_kind == rnix::SyntaxKind::NODE_IDENT {
-                            let trimmed = value.text_trimmed();
-                            if trimmed == "true" || trimmed == "false" {
-                                return Err(anyhow!(
-                                    "key \"{}\" expected string but found bool",
-                                    key
-                                ));
-                            } else if let Some(iv) = ident_vars
-                                && let Some(resolved) = iv.get(trimmed.as_str())
-                            {
-                                strings.insert(key.clone(), resolved.clone());
-                                ident_resolved.insert(key, trimmed);
-                            } else {
-                                return Err(anyhow!(
-                                    "key \"{}\" expected string but found ident '{}'",
-                                    key,
-                                    trimmed
-                                ));
-                            }
-                        } else if actual_kind == rnix::SyntaxKind::NODE_SELECT {
-                            let parts = collect_select_path(&value.node);
-                            let dotted = parts.join(".");
-                            if let Some(iv) = ident_vars
-                                && let Some(resolved) = iv.get(dotted.as_str())
-                            {
-                                strings.insert(key.clone(), resolved.clone());
-                                ident_resolved.insert(key, dotted);
-                            } else {
-                                return Err(anyhow!(
-                                    "key \"{}\" expected string but found select '{}'",
-                                    key,
-                                    dotted
-                                ));
-                            }
-                        } else {
-                            return Err(anyhow!(
-                                "key \"{}\" expected string but found {:?}",
-                                key,
-                                actual_kind
-                            ));
+            if let Some(inherit) = rnix::ast::Inherit::cast(child.node.clone()) {
+                // `inherit a "b";` and `inherit (x) a;` set each name to a
+                // value read only by evaluation. Nix takes an interpolated
+                // name only when it is constant (`inherit ${"a"};`; else
+                // "dynamic attributes not allowed in inherit"); it is read
+                // as a name that cannot be told, so no key reads as unset.
+                for attr in inherit.attrs() {
+                    match child.attr_name(&attr) {
+                        Some(name) => {
+                            parsed.attrs.insert(name, Attr::Expression);
                         }
-                    }
-                    AttrType::Bool => {
-                        if actual_kind == rnix::SyntaxKind::NODE_IDENT {
-                            let trimmed = value.text_trimmed();
-                            match trimmed.as_str() {
-                                "true" => {
-                                    bools.insert(key, true);
-                                }
-                                "false" => {
-                                    bools.insert(key, false);
-                                }
-                                _ => {
-                                    return Err(anyhow!(
-                                        "key \"{}\" expected bool but found ident '{}'",
-                                        key,
-                                        trimmed
-                                    ));
-                                }
-                            }
-                        } else {
-                            return Err(anyhow!(
-                                "key \"{}\" expected bool but found {:?}",
-                                key,
-                                actual_kind
-                            ));
-                        }
-                    }
-                    AttrType::Int => {
-                        if actual_kind == rnix::SyntaxKind::NODE_LITERAL {
-                            let trimmed = value.text_trimmed();
-                            if let Ok(num) = trimmed.parse::<i64>() {
-                                ints.insert(key, num);
-                            } else {
-                                return Err(anyhow!(
-                                    "key \"{}\" expected int but found non-numeric literal",
-                                    key
-                                ));
-                            }
-                        } else {
-                            return Err(anyhow!(
-                                "key \"{}\" expected int but found {:?}",
-                                key,
-                                actual_kind
-                            ));
-                        }
-                    }
-                    AttrType::ListString => {
-                        if actual_kind == rnix::SyntaxKind::NODE_LIST {
-                            let mut items = Vec::new();
-                            for item in value.children() {
-                                if item.kind() == rnix::SyntaxKind::NODE_STRING {
-                                    items.push(item);
-                                }
-                            }
-                            list_strings.insert(key.clone(), items);
-                        } else {
-                            return Err(anyhow!(
-                                "key \"{}\" expected list of strings but found {:?}",
-                                key,
-                                actual_kind
-                            ));
-                        }
-                    }
-                    AttrType::ListInt => {
-                        if actual_kind == rnix::SyntaxKind::NODE_LIST {
-                            let mut items = Vec::new();
-                            for item in value.children() {
-                                if item.kind() == rnix::SyntaxKind::NODE_LITERAL {
-                                    if let Ok(num) = item.text_trimmed().parse::<i64>() {
-                                        items.push(num);
-                                    } else {
-                                        return Err(anyhow!(
-                                            "key \"{}\" list contains non-integer item",
-                                            key
-                                        ));
-                                    }
-                                } else {
-                                    return Err(anyhow!(
-                                        "key \"{}\" list contains non-integer item",
-                                        key
-                                    ));
-                                }
-                            }
-                            list_ints.insert(key, items);
-                        } else {
-                            return Err(anyhow!(
-                                "key \"{}\" expected list of ints but found {:?}",
-                                key,
-                                actual_kind
-                            ));
-                        }
+                        None => parsed.computed_key = true,
                     }
                 }
-            } else {
-                // Unknown key: try to parse as string for maximum
-                // compatibility, but still report it as unknown.
-                if value.kind() == rnix::SyntaxKind::NODE_STRING {
-                    string_nodes.insert(key.clone(), value.clone());
-                    if let Some(content) = value.pure_string_content() {
-                        strings.insert(key.clone(), content);
+                continue;
+            }
+            match child.attr_path() {
+                None => {}
+                Some(AttrPath::Computed) => parsed.computed_key = true,
+                Some(AttrPath::Static(segments)) => match segments.as_slice() {
+                    [key] => {
+                        let value = child.attr_value().map_or(Attr::Expression, |value| {
+                            read_value(&value, scope, version_keys.contains(&key.as_str()))
+                        });
+                        parsed.attrs.insert(key.clone(), value);
                     }
-                } else if value.kind() == rnix::SyntaxKind::NODE_IDENT {
-                    let trimmed = value.text_trimmed();
-                    if trimmed == "true" {
-                        bools.insert(key.clone(), true);
-                    } else if trimmed == "false" {
-                        bools.insert(key.clone(), false);
+                    // `a.b = ...` sets `a` to an attribute set.
+                    [first, ..] => {
+                        parsed.attrs.insert(first.clone(), Attr::Expression);
                     }
-                }
-                unknown_keys.push(key);
+                    [] => {}
+                },
             }
         }
-
-        Ok(ParsedAttrs {
-            strings,
-            bools,
-            ints,
-            list_strings,
-            list_ints,
-            string_nodes,
-            ident_resolved,
-            unknown_keys,
-        })
+        parsed
     }
 
     #[must_use]
@@ -582,73 +391,101 @@ impl NixNode {
         self.find_comment(|c| c.strip_prefix("follow:").map(|s| s.trim().to_string()))
     }
 
+    /// The name of the function a function application calls, when it is a
+    /// name or a path of names (`fetchgit`, `pkgs.fetchgit`, `(fetchgit)`).
+    /// Tests find calls by it; rules recognize functions by
+    /// [`Self::apply_function_short_name`].
+    #[cfg(test)]
     #[must_use]
     pub fn apply_function_name(&self) -> Option<String> {
-        if self.kind() != rnix::SyntaxKind::NODE_APPLY {
-            return None;
-        }
-        self.children()
-            .into_iter()
-            .find_map(|child| match child.kind() {
-                rnix::SyntaxKind::NODE_IDENT => Some(child.text_trimmed()),
-                rnix::SyntaxKind::NODE_SELECT => {
-                    let parts = collect_select_path(&child.node);
-                    (!parts.is_empty()).then(|| parts.join("."))
-                }
-                _ => None,
-            })
+        self.called_function()?.variable_path()
     }
 
+    /// The expression in a function application's function position,
+    /// without the parentheses around it.
+    fn called_function(&self) -> Option<Self> {
+        let function = rnix::ast::Apply::cast(self.node.clone())?.lambda()?;
+        Some(self.expr_node(&function).without_parens())
+    }
+
+    /// The last component of the called function's path: `mkDerivation`
+    /// for `pkgs.stdenv.mkDerivation`. Rules recognize functions by it.
+    ///
+    /// Only that name counts, so whatever the path selects it from may need
+    /// evaluation (`(import <nixpkgs> { }).fetchgit`,
+    /// `nixpkgs.legacyPackages.${system}.fetchgit`); a select with an `or`
+    /// default calls either function and names none.
+    #[must_use]
+    pub fn apply_function_short_name(&self) -> Option<String> {
+        let function = self.called_function()?;
+        match rnix::ast::Expr::cast(function.node.clone())? {
+            rnix::ast::Expr::Ident(ident) => Some(ident.syntax().text().to_string()),
+            rnix::ast::Expr::Select(select) if select.or_token().is_none() => {
+                function.attr_name(&select.attrpath()?.attrs().last()?)
+            }
+            _ => None,
+        }
+    }
+
+    /// The argument of a function application, without the parentheses
+    /// around it.
+    fn applied_argument(&self) -> Option<Self> {
+        let argument = rnix::ast::Apply::cast(self.node.clone())?.argument()?;
+        Some(self.expr_node(&argument).without_parens())
+    }
+
+    /// The argument of a function application when it is an attribute set
+    /// (`f { ... }`, `f ({ ... })`).
     #[must_use]
     pub fn apply_argument(&self) -> Option<Self> {
-        if self.kind() != rnix::SyntaxKind::NODE_APPLY {
-            return None;
-        }
-        self.find_child(rnix::SyntaxKind::NODE_ATTR_SET)
+        self.applied_argument()
+            .filter(|arg| arg.kind() == rnix::SyntaxKind::NODE_ATTR_SET)
     }
 
-    /// Find the argument attrset of a function application, unwrapping
-    /// parenthesized lambda patterns.
-    ///
-    /// For `f { ... }` this returns the direct `NODE_ATTR_SET` child
-    /// (same as `apply_argument`). For `f (x: { ... })` it unwraps
-    /// the `NODE_PAREN` → `NODE_LAMBDA` → `NODE_ATTR_SET` layers.
+    /// The attribute set a function application passes: its argument
+    /// (`f { ... }`) or the body of its argument lambda (`f (x: { ... })`),
+    /// each without parentheses, with the lambda's parameter name.
     #[must_use]
-    pub fn apply_argument_attrset(&self) -> Option<Self> {
-        if self.kind() != rnix::SyntaxKind::NODE_APPLY {
-            return None;
+    pub fn apply_argument_set(&self) -> Option<ArgumentSet> {
+        let argument = self.applied_argument()?;
+        if argument.kind() == rnix::SyntaxKind::NODE_ATTR_SET {
+            return Some(ArgumentSet {
+                attr_set: argument,
+                lambda_param: None,
+            });
         }
-        // Try direct attrset child: f { ... }
-        if let Some(attr_set) = self.apply_argument() {
-            return Some(attr_set);
-        }
-        // Try parenthesized lambda: f (x: { ... })
-        let lambda = self
-            .find_child(rnix::SyntaxKind::NODE_PAREN)?
-            .find_child(rnix::SyntaxKind::NODE_LAMBDA)?;
-        lambda.find_child(rnix::SyntaxKind::NODE_ATTR_SET)
+        let lambda = rnix::ast::Lambda::cast(argument.node.clone())?;
+        let body = argument.expr_node(&lambda.body()?).without_parens();
+        let param_ident = match lambda.param()? {
+            rnix::ast::Param::IdentParam(param) => param.ident(),
+            rnix::ast::Param::Pattern(pattern) => pattern.pat_bind().and_then(|bind| bind.ident()),
+        };
+        (body.kind() == rnix::SyntaxKind::NODE_ATTR_SET).then(|| ArgumentSet {
+            attr_set: body,
+            lambda_param: param_ident.map(|ident| ident.syntax().text().to_string()),
+        })
     }
+}
 
-    /// If the argument to this function application is a parenthesized
-    /// lambda `(param: { ... })`, return the lambda parameter name.
-    /// Returns `None` if the argument is a direct attrset or if the
-    /// pattern doesn't match.
-    #[must_use]
-    pub fn apply_lambda_param(&self) -> Option<String> {
-        if self.kind() != rnix::SyntaxKind::NODE_APPLY {
-            return None;
-        }
-        // Only applies when there's no direct attrset child
-        if self.apply_argument().is_some() {
-            return None;
-        }
-        let lambda = self
-            .find_child(rnix::SyntaxKind::NODE_PAREN)?
-            .find_child(rnix::SyntaxKind::NODE_LAMBDA)?;
-        lambda
-            .find_child(rnix::SyntaxKind::NODE_IDENT_PARAM)
-            .map(|p| p.text_trimmed())
-    }
+/// The attribute set a function application passes (see
+/// [`NixNode::apply_argument_set`]).
+#[derive(Debug, Clone)]
+pub struct ArgumentSet {
+    pub attr_set: NixNode,
+    /// The parameter name when the set is the body of a lambda
+    /// (`finalAttrs` in `f (finalAttrs: { ... })`), which the set's
+    /// attributes may name.
+    pub lambda_param: Option<String>,
+}
+
+/// The path of an attribute.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AttrPath {
+    /// The segments, each named or a plain string.
+    Static(Vec<String>),
+    /// A segment is computed (`${x}`, or a string that interpolates), so
+    /// the key cannot be known without evaluation.
+    Computed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -657,65 +494,317 @@ pub struct TextRange {
     pub end: usize,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AttrType {
-    String,
-    Bool,
-    Int,
-    ListString,
-    ListInt,
+/// The variables an attribute set's values may name, by the name they are
+/// written with (`pname`, `finalAttrs.pname`).
+#[derive(Debug, Default)]
+pub struct Scope {
+    /// Variables any attribute may interpolate or name bare.
+    pub vars: HashMap<String, String>,
+    /// Variables naming the version (`version`, `finalAttrs.version`). Only
+    /// the attributes `parse_attrs` is told may name the version can use
+    /// them, since only those move with it; anywhere else a value that
+    /// names one cannot be read.
+    pub version_vars: HashMap<String, String>,
 }
 
-impl fmt::Display for AttrType {
+/// The value of one attribute, as far as it can be read without evaluating
+/// Nix.
+#[derive(Debug, Clone)]
+pub enum Attr {
+    Str(StrValue),
+    Bool(bool),
+    Int(usize),
+    /// A list, with each item read as an attribute's value is.
+    List(Vec<Self>),
+    Null,
+    /// A string that may name the version and interpolates variables of
+    /// the scope, as written, so it can be read at another version.
+    Template(NixNode),
+    /// A value that cannot be read without evaluating Nix: an expression,
+    /// a name the scope does not give, `inherit`, or `a.b = ...`.
+    Expression,
+}
+
+/// A string value and where it comes from.
+#[derive(Debug, Clone)]
+pub struct StrValue {
+    pub value: String,
+    pub origin: StrOrigin,
+}
+
+#[derive(Debug, Clone)]
+pub enum StrOrigin {
+    /// A string in the file, at this range, which an edit can replace:
+    /// plain, or interpolating variables of the scope.
+    Written(TextRange),
+    /// A variable of the scope, named bare (`rev = version;`).
+    Variable(String),
+}
+
+/// The attributes of an attribute set: each key it sets, with its value.
+#[derive(Debug, Default)]
+pub struct ParsedAttrs {
+    attrs: HashMap<String, Attr>,
+    /// Whether a key is computed (`${x} = ...;`): it may be any key, so no
+    /// key can be read as unset.
+    computed_key: bool,
+    /// The keys for which `null` reads as unset: those the fetcher takes
+    /// `null` as its default for.
+    nullable_keys: &'static [&'static str],
+}
+
+/// Why an attribute's value cannot be read as the type asked for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AttrError {
+    /// Its value, or with a computed key possibly the key itself, cannot be
+    /// read without evaluating Nix.
+    NotLiteral(String),
+    /// It is `null`, which the fetcher does not take as its default.
+    Null(String),
+    /// It is a literal of another type.
+    NotA { key: String, expected: &'static str },
+    /// It is unset, and the fetcher has no default for it.
+    Unset(String),
+}
+
+impl fmt::Display for AttrError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::String => write!(f, "string"),
-            Self::Bool => write!(f, "bool"),
-            Self::Int => write!(f, "int"),
-            Self::ListString => write!(f, "list of strings"),
-            Self::ListInt => write!(f, "list of ints"),
+            Self::NotLiteral(key) => write!(f, "{key} cannot be read without evaluating Nix"),
+            Self::Null(key) => write!(
+                f,
+                "{key} is null, which nixpkgs does not read as its default"
+            ),
+            Self::NotA { key, expected } => write!(f, "{key} is not a {expected}"),
+            Self::Unset(key) => write!(f, "{key} is not set"),
         }
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AttrSpec {
-    pub key: &'static str,
-    pub attr_type: AttrType,
-}
-
-#[derive(Debug, Default)]
-pub struct ParsedAttrs {
-    pub strings: HashMap<String, String>,
-    pub bools: HashMap<String, bool>,
-    pub ints: HashMap<String, i64>,
-    pub list_strings: HashMap<String, Vec<NixNode>>,
-    pub list_ints: HashMap<String, Vec<i64>>,
-    pub string_nodes: HashMap<String, NixNode>,
-    pub ident_resolved: HashMap<String, String>,
-    pub unknown_keys: Vec<String>,
-}
+impl std::error::Error for AttrError {}
 
 impl ParsedAttrs {
+    /// The value of `key`, when the set sets it; a `null` of a nullable key
+    /// reads as unset.
     #[must_use]
-    pub fn string_range(&self, key: &str) -> Option<TextRange> {
-        self.string_nodes.get(key).map(NixNode::text_range)
+    pub fn get(&self, key: &str) -> Option<&Attr> {
+        self.attrs
+            .get(key)
+            .filter(|attr| !(matches!(attr, Attr::Null) && self.nullable_keys.contains(&key)))
     }
 
+    /// Whether a key of the set is computed, so that it may set any key.
     #[must_use]
-    pub fn has_string(&self, key: &str) -> bool {
-        self.string_nodes.contains_key(key)
+    pub const fn has_computed_key(&self) -> bool {
+        self.computed_key
     }
 
+    /// Whether `key` is written as `null`, nullable or not.
     #[must_use]
-    pub fn pure_string_list(&self, key: &str) -> Option<Vec<String>> {
-        self.list_strings.get(key).and_then(|nodes| {
-            let mut result = Vec::with_capacity(nodes.len());
-            for n in nodes {
-                result.push(n.pure_string_content()?);
-            }
-            Some(result)
+    pub fn is_null(&self, key: &str) -> bool {
+        matches!(self.attrs.get(key), Some(Attr::Null))
+    }
+
+    /// `key` read as a string that must be set.
+    ///
+    /// # Errors
+    ///
+    /// When `key` is unset or set to anything else.
+    pub fn required_string(&self, key: &str) -> Result<&str, AttrError> {
+        self.string(key)?
+            .ok_or_else(|| AttrError::Unset(key.to_string()))
+    }
+
+    /// `key` read as a string: `None` when unset.
+    ///
+    /// # Errors
+    ///
+    /// When `key` is set to anything else.
+    pub fn string(&self, key: &str) -> Result<Option<&str>, AttrError> {
+        self.read(key, "string", |attr| match attr {
+            Attr::Str(value) => Some(value.value.as_str()),
+            _ => None,
         })
+    }
+
+    /// `key` read as a bool: `None` when unset.
+    ///
+    /// # Errors
+    ///
+    /// When `key` is set to anything else.
+    pub fn bool(&self, key: &str) -> Result<Option<bool>, AttrError> {
+        self.read(key, "bool", |attr| match attr {
+            Attr::Bool(value) => Some(*value),
+            _ => None,
+        })
+    }
+
+    /// `key` read as a non-negative int: `None` when unset.
+    ///
+    /// # Errors
+    ///
+    /// When `key` is set to anything else.
+    pub fn int(&self, key: &str) -> Result<Option<usize>, AttrError> {
+        self.read(key, "non-negative int", |attr| match attr {
+            Attr::Int(value) => Some(*value),
+            _ => None,
+        })
+    }
+
+    /// `key` read as a list of non-negative ints: `None` when unset.
+    ///
+    /// # Errors
+    ///
+    /// When `key` is set to anything else, a list with any other item
+    /// included.
+    pub fn int_list(&self, key: &str) -> Result<Option<Vec<usize>>, AttrError> {
+        self.list(key, "list of non-negative ints", |item| match item {
+            Attr::Int(value) => Some(*value),
+            _ => None,
+        })
+    }
+
+    /// `key` read as a list of plain strings: `None` when unset.
+    ///
+    /// # Errors
+    ///
+    /// When `key` is set to anything else, a list with any other item
+    /// included.
+    pub fn string_list(&self, key: &str) -> Result<Option<Vec<String>>, AttrError> {
+        self.list(key, "list of plain strings", |item| match item {
+            Attr::Str(value) => Some(value.value.clone()),
+            _ => None,
+        })
+    }
+
+    /// `key` read as a list of items each read as `expected` by `pick`.
+    fn list<T>(
+        &self,
+        key: &str,
+        expected: &'static str,
+        pick: impl Fn(&Attr) -> Option<T>,
+    ) -> Result<Option<Vec<T>>, AttrError> {
+        let items = self.read(key, expected, |attr| match attr {
+            Attr::List(items) => Some(items),
+            _ => None,
+        })?;
+        let Some(items) = items else {
+            return Ok(None);
+        };
+        items
+            .iter()
+            .map(|item| match item {
+                Attr::Expression | Attr::Template(_) => Err(AttrError::NotLiteral(key.to_string())),
+                item => pick(item).ok_or_else(|| AttrError::NotA {
+                    key: key.to_string(),
+                    expected,
+                }),
+            })
+            .collect::<Result<_, _>>()
+            .map(Some)
+    }
+
+    /// `key` when it is a string in the file, with its range: the value an
+    /// edit can replace.
+    #[must_use]
+    pub fn written(&self, key: &str) -> Option<(&str, TextRange)> {
+        match self.get(key)? {
+            Attr::Str(StrValue {
+                value,
+                origin: StrOrigin::Written(range),
+            }) => Some((value, *range)),
+            _ => None,
+        }
+    }
+
+    /// `key` read as `expected` by `pick`, which gives `None` for a value
+    /// of another type.
+    fn read<'a, T>(
+        &'a self,
+        key: &str,
+        expected: &'static str,
+        pick: impl FnOnce(&'a Attr) -> Option<T>,
+    ) -> Result<Option<T>, AttrError> {
+        match self.get(key) {
+            None if self.computed_key => Err(AttrError::NotLiteral(key.to_string())),
+            None => Ok(None),
+            Some(Attr::Null) => Err(AttrError::Null(key.to_string())),
+            Some(Attr::Expression | Attr::Template(_)) => {
+                Err(AttrError::NotLiteral(key.to_string()))
+            }
+            Some(attr) => pick(attr).map(Some).ok_or_else(|| AttrError::NotA {
+                key: key.to_string(),
+                expected,
+            }),
+        }
+    }
+}
+
+/// The value of `item` when it is a non-negative int literal. A negative
+/// number is an expression (`-` applied to a literal), not a literal.
+fn int_literal(item: &NixNode) -> Option<usize> {
+    (item.kind() == rnix::SyntaxKind::NODE_LITERAL)
+        .then(|| item.text_trimmed().parse().ok())
+        .flatten()
+}
+
+/// The value `node` has for an attribute: a variable of `scope` resolved,
+/// with the version variables only where `may_name_version`.
+fn read_value(node: &NixNode, scope: &Scope, may_name_version: bool) -> Attr {
+    use rnix::SyntaxKind::{NODE_IDENT, NODE_LIST, NODE_LITERAL, NODE_SELECT, NODE_STRING};
+    let variable = |name: String| {
+        let value = scope.vars.get(&name).or_else(|| {
+            may_name_version
+                .then(|| scope.version_vars.get(&name))
+                .flatten()
+        });
+        value.map_or(Attr::Expression, |value| {
+            Attr::Str(StrValue {
+                value: value.clone(),
+                origin: StrOrigin::Variable(name),
+            })
+        })
+    };
+    match node.kind() {
+        NODE_STRING => {
+            let written = |value| {
+                Attr::Str(StrValue {
+                    value,
+                    origin: StrOrigin::Written(node.text_range()),
+                })
+            };
+            if let Some(value) = node.pure_string_content() {
+                return written(value);
+            }
+            if may_name_version {
+                let all_vars: HashMap<String, String> = scope
+                    .vars
+                    .iter()
+                    .chain(&scope.version_vars)
+                    .map(|(name, value)| (name.clone(), value.clone()))
+                    .collect();
+                if node.interpolated_string_content(&all_vars).is_some() {
+                    Attr::Template(node.clone())
+                } else {
+                    Attr::Expression
+                }
+            } else {
+                node.interpolated_string_content(&scope.vars)
+                    .map_or(Attr::Expression, written)
+            }
+        }
+        NODE_IDENT if node.text_trimmed() == "true" => Attr::Bool(true),
+        NODE_IDENT if node.text_trimmed() == "false" => Attr::Bool(false),
+        NODE_IDENT if node.text_trimmed() == "null" => Attr::Null,
+        NODE_IDENT | NODE_SELECT => node.variable_path().map_or(Attr::Expression, variable),
+        NODE_LITERAL => int_literal(node).map_or(Attr::Expression, Attr::Int),
+        NODE_LIST => Attr::List(
+            node.children()
+                .iter()
+                .map(|item| read_value(&item.clone().without_parens(), scope, false))
+                .collect(),
+        ),
+        _ => Attr::Expression,
     }
 }
 
@@ -733,5 +822,25 @@ impl Iterator for NixNodeIterator {
             self.stack.push(child);
         }
         Some(node)
+    }
+}
+
+#[cfg(test)]
+impl ParsedAttrs {
+    /// The attributes of the attribute set `source`, read with no variables
+    /// in scope.
+    ///
+    /// # Panics
+    ///
+    /// When `source` is not an attribute set.
+    #[must_use]
+    pub fn of(source: &str) -> Self {
+        let root = NixFile::parse(source).unwrap().root_node();
+        let attr_set = root
+            .children()
+            .into_iter()
+            .find(|node| node.kind() == rnix::SyntaxKind::NODE_ATTR_SET)
+            .expect("an attribute set");
+        attr_set.parse_attrs(&Scope::default(), &[], &[])
     }
 }

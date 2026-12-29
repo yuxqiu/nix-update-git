@@ -4,7 +4,7 @@ expression: output_for_insta
 input_file: tests/snapshot/data/fetcher/yuxqiu_nix_update_git_fetchgit_hash.nix
 ---
 tests/snapshot/data/fetcher/yuxqiu_nix_update_git_fetchgit_hash.nix
-  [fetcher] github.com/yuxqiu/nix-update-git
+  github.com/yuxqiu/nix-update-git
     fetchgit.hash
     - ""
     + "sha256-XoU5agDsmgsUx4Nw5fRJHgz4zsMRwKy9C/MJvKyg2gg="

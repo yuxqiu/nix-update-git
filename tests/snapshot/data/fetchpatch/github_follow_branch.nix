@@ -1,4 +1,4 @@
-# redact: new range
+# redact: new
 # GitHub commit URL with # follow:branch main comment.
 # Tests that fetchpatch revision following works for GitHub commit URLs.
 # The # follow:branch main comment instructs the tool to query git ls-remote

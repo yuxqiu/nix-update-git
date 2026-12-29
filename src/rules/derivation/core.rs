@@ -1,65 +1,36 @@
 use crate::parser::NixNode;
+use crate::remote::Remote;
 use crate::rules::traits::{CheckResult, UpdateRule};
 
 use super::{extract, resolve};
 
+/// The rule for the derivation functions named `functions` (e.g.
+/// `buildGoModule` and `buildGoPackage`): their `version` moves to the
+/// newest tag of their `src`'s repository.
 pub struct DerivationRule {
-    rule_name: String,
-    func_names: Vec<String>,
+    functions: &'static [&'static str],
 }
 
 impl DerivationRule {
     #[must_use]
-    pub fn new(rule_name: &str, func_names: Vec<String>) -> Self {
-        Self {
-            rule_name: rule_name.to_string(),
-            func_names,
-        }
+    pub const fn new(functions: &'static [&'static str]) -> Self {
+        Self { functions }
     }
 }
 
 impl UpdateRule for DerivationRule {
-    fn name(&self) -> &str {
-        &self.rule_name
-    }
-
     fn matches(&self, node: &NixNode) -> bool {
         node.kind() == rnix::SyntaxKind::NODE_APPLY
     }
 
-    fn check(&self, node: &NixNode) -> CheckResult {
-        let Some(call) = extract::try_extract_call(&self.func_names, node) else {
-            return CheckResult::empty();
-        };
-
-        let target = call.fetcher_kind().display_target(call.fetcher_parsed());
-
-        let mut result = resolve::check_derivation_call(&self.rule_name, &call);
-
-        for group in &mut result.groups {
-            group.target.clone_from(&target);
+    fn check(&self, node: &NixNode, remote: &dyn Remote) -> CheckResult {
+        match extract::try_extract_call(self.functions, node) {
+            None => CheckResult::empty(),
+            Some(Err(problem)) => CheckResult::of_source(Err(problem), None),
+            Some(Ok(call)) => CheckResult::of_source(
+                resolve::check(remote, &call),
+                Some(call.src.source.repo.display_target()),
+            ),
         }
-
-        result
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use crate::rules::fetcher::is_commit_hash;
-
-    #[test]
-    fn test_is_commit_hash_valid() {
-        assert!(is_commit_hash("4f56fd184ef6020626492a6f954a486d54f8b7ba"));
-        assert!(is_commit_hash("0000000000000000000000000000000000000000"));
-    }
-
-    #[test]
-    fn test_is_commit_hash_invalid() {
-        assert!(!is_commit_hash("v1.0.0"));
-        assert!(!is_commit_hash("main"));
-        assert!(!is_commit_hash("short"));
-        assert!(!is_commit_hash("4f56fd184ef6020626492a6f954a486d54f8b7ba0"));
-        assert!(!is_commit_hash("4f56fd184ef6020626492a6f954a486d54f8b7b"));
     }
 }

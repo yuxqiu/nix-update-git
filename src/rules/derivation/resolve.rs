@@ -1,277 +1,348 @@
-//! Source-ref precedence resolution: given an extracted `DerivationCall`,
-//! decide the new version/ref/hash (if any) and produce the updates.
+//! What a newer tag means for a derivation: its new `version`, the new
+//! source ref when the ref is written out, and the hash of the source at
+//! the new ref.
 
-use std::collections::HashMap;
+use std::cmp::Ordering;
 
-use crate::parser::NixNode;
-use crate::rules::fetcher::{hashing::push_hash_updates, is_commit_hash, resolve_ref_for_prefetch};
-use crate::rules::traits::{CheckResult, CheckWarning, Update, UpdateGroup};
-use crate::utils::{GitFetcher, VersionDetector};
+use crate::remote::{Refs, Remote};
+use crate::rules::follow::VersionPolicy;
+use crate::rules::plan::{self, Plan, SourceAt};
+use crate::rules::traits::{Problem, Update};
+use crate::utils::VersionDetector;
 
-use super::extract::{DerivationCall, SourceRefValue};
-use super::hashing::compute_hash;
+use super::extract::{DerivationCall, SourceRef, VersionRef, WrittenKind};
 
-fn extract_version_from_interpolated_ref(
-    template_node: &NixNode,
-    resolved_ref: &str,
-    version_var: &str,
-    vars: &HashMap<String, String>,
-) -> Option<String> {
-    let (prefix, suffix) = template_node.interpolated_var_affixes(version_var, vars)?;
-    if !resolved_ref.starts_with(&prefix) || !resolved_ref.ends_with(&suffix) {
-        return None;
-    }
-    let middle = &resolved_ref[prefix.len()..resolved_ref.len() - suffix.len()];
-    if middle.is_empty() {
-        return None;
-    }
-    Some(middle.to_string())
+pub(super) fn check(remote: &dyn Remote, call: &DerivationCall) -> Result<Vec<Update>, Problem> {
+    let git_url = &call.src.source.repo.git_url;
+    let version = &call.version.value;
+    let change = match call.policy {
+        VersionPolicy::Pinned => call.source_ref.at_current(version),
+        VersionPolicy::Latest => match call.source_ref.version_query(version) {
+            Some(current) => {
+                let refs = plan::refs(remote, git_url)?;
+                call.source_ref.decide(version, &current, &refs)
+            }
+            None => call.source_ref.at_current(version),
+        },
+    };
+    plan_edits(call, &change)?.finish(remote)
 }
 
-pub(super) fn check_derivation_call(rule_name: &str, call: &DerivationCall) -> CheckResult {
-    if call.pinned() {
-        return CheckResult::empty();
-    }
+/// What happens to the source.
+enum Change {
+    /// Version and ref stay.
+    Stays,
+    /// The version stays; the empty ref is filled with this ref.
+    FillRef(String),
+    /// The version moves, and the source is then at `source_ref`.
+    Moves { version: String, source_ref: String },
+}
 
-    let Some(git_url) = call.fetcher_kind().git_url(call.fetcher_parsed()) else {
-        return CheckResult::empty();
-    };
-
-    let mut updates = Vec::new();
-    let mut warnings: Vec<CheckWarning> = Vec::new();
-    let mut effective_ref_changed = false;
-    let mut target_version = call.version_value().to_string();
-    let mut new_source_ref_text: Option<String> = None;
-
-    match call.source_ref_value() {
-        SourceRefValue::Pure(current_ref) if !current_ref.is_empty() => {
-            if !is_commit_hash(current_ref)
-                && VersionDetector::is_version(current_ref)
-                && current_ref == call.version_value()
-            {
-                match GitFetcher::get_latest_tag_matching(&git_url, Some(current_ref)) {
-                    Ok(Some(latest))
-                        if VersionDetector::compare(current_ref, &latest)
-                            == std::cmp::Ordering::Less =>
-                    {
-                        target_version.clone_from(&latest);
-                        new_source_ref_text = Some(latest);
-                    }
-                    Ok(_) => {}
-                    Err(e) => {
-                        warnings.push(CheckWarning::FollowResolutionFailed {
-                            git_url: git_url.clone(),
-                            source: e,
-                        });
-                        return CheckResult::with_warnings(warnings);
-                    }
-                }
-            } else if is_commit_hash(current_ref) {
-                match GitFetcher::get_latest_tag_matching(&git_url, Some(call.version_value())) {
-                    Ok(Some(latest))
-                        if VersionDetector::compare(call.version_value(), &latest)
-                            == std::cmp::Ordering::Less =>
-                    {
-                        target_version.clone_from(&latest);
-                        new_source_ref_text = GitFetcher::resolve_ref_to_sha(&git_url, &latest)
-                            .ok()
-                            .flatten();
-                    }
-                    Ok(_) => {}
-                    Err(e) => {
-                        warnings.push(CheckWarning::FollowResolutionFailed {
-                            git_url: git_url.clone(),
-                            source: e,
-                        });
-                        return CheckResult::with_warnings(warnings);
-                    }
-                }
+impl SourceRef {
+    /// The ref compared with the repository's tags when the derivation is
+    /// at `version`, or `None` when the ref does not follow the version.
+    /// That is where the source is, except that a commit or an empty ref
+    /// is compared as the version it stands for, and a fixed ref is not
+    /// compared at all.
+    fn version_query(&self, version: &str) -> Option<String> {
+        match self {
+            Self::Written(WrittenKind::Commit | WrittenKind::Empty, _) => Some(version.to_string()),
+            Self::Fixed(_) => None,
+            Self::Written(WrittenKind::Version, _) | Self::FromVersion(_) | Self::Missing => {
+                self.at(version)
             }
         }
-        SourceRefValue::Pure(current_ref) => {
-            match GitFetcher::get_latest_tag_matching(&git_url, Some(call.version_value())) {
-                Ok(Some(latest))
-                    if VersionDetector::compare(call.version_value(), &latest)
-                        == std::cmp::Ordering::Less =>
-                {
-                    target_version.clone_from(&latest);
-                    new_source_ref_text = Some(latest);
-                }
-                Ok(_) => {
-                    if current_ref.is_empty() {
-                        new_source_ref_text = Some(call.version_value().to_string());
-                    }
-                }
-                Err(e) => {
-                    warnings.push(CheckWarning::FollowResolutionFailed {
-                        git_url: git_url.clone(),
-                        source: e,
-                    });
-                    return CheckResult::with_warnings(warnings);
-                }
-            }
-        }
-        SourceRefValue::InterpolatedFromVersion {
-            template_node,
-            version_var,
-        } => {
-            let mut vars = call.extra_vars().clone();
-            vars.insert(version_var.clone(), call.version_value().to_string());
-            if let Some(resolved_ref) = template_node.interpolated_string_content(&vars) {
-                match GitFetcher::get_latest_tag_matching(&git_url, Some(&resolved_ref)) {
-                    Ok(Some(latest_ref))
-                        if VersionDetector::compare(&resolved_ref, &latest_ref)
-                            == std::cmp::Ordering::Less =>
-                    {
-                        if let Some(candidate_version) = extract_version_from_interpolated_ref(
-                            template_node,
-                            &latest_ref,
-                            version_var,
-                            call.extra_vars(),
-                        ) && VersionDetector::is_version(&candidate_version)
-                            && VersionDetector::compare(call.version_value(), &candidate_version)
-                                == std::cmp::Ordering::Less
-                        {
-                            target_version = candidate_version;
-                            effective_ref_changed = true;
-                        }
-                    }
-                    Ok(_) => {}
-                    Err(e) => {
-                        warnings.push(CheckWarning::FollowResolutionFailed {
-                            git_url: git_url.clone(),
-                            source: e,
-                        });
-                        return CheckResult::with_warnings(warnings);
-                    }
-                }
-            }
-        }
-        SourceRefValue::IdentFromVersion => {
-            match GitFetcher::get_latest_tag_matching(&git_url, Some(call.version_value())) {
-                Ok(Some(latest))
-                    if VersionDetector::compare(call.version_value(), &latest)
-                        == std::cmp::Ordering::Less =>
-                {
-                    target_version = latest;
-                    effective_ref_changed = true;
-                }
-                Ok(_) => {}
-                Err(e) => {
-                    warnings.push(CheckWarning::FollowResolutionFailed {
-                        git_url: git_url.clone(),
-                        source: e,
-                    });
-                    return CheckResult::with_warnings(warnings);
-                }
-            }
-        }
-        SourceRefValue::Missing => {}
     }
 
-    let version_updated =
-        VersionDetector::compare(call.version_value(), &target_version) == std::cmp::Ordering::Less;
-    if version_updated {
-        updates.push(Update::new(
-            format!("{}.version", rule_name),
-            format!("\"{}\"", target_version),
-            call.version_range(),
-        ));
+    /// The change when the version stays at `version`: an empty ref is
+    /// filled with it.
+    fn at_current(&self, version: &str) -> Change {
+        match self {
+            Self::Written(WrittenKind::Empty, _) => Change::FillRef(version.to_string()),
+            _ => Change::Stays,
+        }
     }
 
-    if let (Some(key), Some(range), Some(new_ref_text)) = (
-        call.source_ref_key().as_ref(),
-        call.source_ref_range(),
-        new_source_ref_text.as_ref(),
-    ) && let SourceRefValue::Pure(old_ref_text) = call.source_ref_value()
-        && old_ref_text != new_ref_text
-    {
-        updates.push(Update::new(
-            format!("{}.{}", call.fetcher_kind().name(), key),
-            format!("\"{}\"", new_ref_text),
-            range,
-        ));
-        effective_ref_changed = true;
-    }
-
-    let hash_empty = call
-        .fetcher_parsed()
-        .strings
-        .get("hash")
-        .is_some_and(String::is_empty)
-        || call
-            .fetcher_parsed()
-            .strings
-            .get("sha256")
-            .is_some_and(String::is_empty);
-    let should_refresh_hash =
-        call.fetcher_kind().needs_hash() && (hash_empty || effective_ref_changed);
-    let mut hash_failed = false;
-    if should_refresh_hash {
-        let rev_for_hash = new_source_ref_text.as_ref().map_or_else(
-            || match call.source_ref_value() {
-                SourceRefValue::Pure(reference) => resolve_ref_for_prefetch(&git_url, reference),
-                SourceRefValue::InterpolatedFromVersion {
-                    template_node,
-                    version_var,
-                } => {
-                    let mut vars = call.extra_vars().clone();
-                    vars.insert(version_var.clone(), target_version);
-                    template_node
-                        .interpolated_string_content(&vars)
-                        .and_then(|resolved| resolve_ref_for_prefetch(&git_url, &resolved))
-                }
-                SourceRefValue::IdentFromVersion => {
-                    resolve_ref_for_prefetch(&git_url, &target_version)
-                }
-                SourceRefValue::Missing => None,
+    /// What the newest tag newer than `current` (from
+    /// [`Self::version_query`]) means for a derivation at `version`.
+    fn decide(&self, version: &str, current: &str, refs: &Refs) -> Change {
+        let Some(newer) = refs.newer_tag(current) else {
+            return self.at_current(version);
+        };
+        match self {
+            Self::Written(WrittenKind::Version | WrittenKind::Empty, _)
+            | Self::FromVersion(VersionRef::Ident) => Change::Moves {
+                source_ref: newer.clone(),
+                version: newer,
             },
-            |new_ref_text| resolve_ref_for_prefetch(&git_url, new_ref_text),
-        );
-
-        if let Some(rev_for_hash) = rev_for_hash {
-            let result = compute_hash(&call.fetcher_kind(), call.fetcher_parsed(), &rev_for_hash);
-            match result {
-                Ok(nar_hash) => {
-                    push_hash_updates(
-                        call.fetcher_parsed(),
-                        call.fetcher_kind().name(),
-                        &nar_hash,
-                        &mut updates,
-                    );
-                }
-                Err(e) => {
-                    warnings.push(CheckWarning::HashPrefetchFailed {
-                        url: git_url,
-                        rev: rev_for_hash,
-                        source: e,
-                    });
-                    hash_failed = true;
-                }
+            Self::Written(WrittenKind::Commit, _) => {
+                refs.tag_sha(&newer)
+                    .map_or(Change::Stays, |sha| Change::Moves {
+                        source_ref: sha.to_string(),
+                        version: newer,
+                    })
             }
-        } else {
-            warnings.push(CheckWarning::HashPrefetchFailed {
-                url: git_url,
-                rev: String::new(),
-                source: anyhow::anyhow!("could not resolve ref for hash computation"),
-            });
-            hash_failed = true;
+            Self::FromVersion(VersionRef::Template(template)) => template
+                .version_in(&newer)
+                .filter(|candidate| {
+                    VersionDetector::is_version(candidate)
+                        && VersionDetector::compare(version, candidate) == Ordering::Less
+                })
+                .map_or(Change::Stays, |new_version| Change::Moves {
+                    version: new_version,
+                    source_ref: newer,
+                }),
+            Self::Fixed(_) | Self::Missing => Change::Stays,
         }
     }
 
-    if hash_failed {
-        return CheckResult::with_warnings(warnings);
+    /// The ref the source is at when the derivation is at `version`; `None`
+    /// when it names none.
+    fn at(&self, version: &str) -> Option<String> {
+        match self {
+            Self::Fixed(value) => Some(value.clone()),
+            Self::Written(_, written) => written.current().map(str::to_string),
+            Self::FromVersion(VersionRef::Template(template)) => template.ref_for(version),
+            Self::FromVersion(VersionRef::Ident) => Some(version.to_string()),
+            Self::Missing => None,
+        }
+    }
+}
+
+/// The edits for `change`: the version, a ref written out, and the hash when
+/// the source moved or the hash is empty.
+fn plan_edits(call: &DerivationCall, change: &Change) -> Result<Plan, Problem> {
+    let (new_version, new_ref) = match change {
+        Change::Stays => (None, None),
+        Change::FillRef(source_ref) => (None, Some(source_ref.as_str())),
+        Change::Moves {
+            version,
+            source_ref,
+        } => (Some(version), Some(source_ref.as_str())),
+    };
+    let current = call.source_ref.at(&call.version.value);
+    let moved_to = new_ref.filter(|&new_ref| current.as_deref() != Some(new_ref));
+    let mut edits = Vec::new();
+    if let Some(version) = new_version {
+        edits.push(call.version.edit(call.function, version));
+    }
+    if let (SourceRef::Written(_, written), Some(new_ref)) = (&call.source_ref, moved_to) {
+        edits.push(call.src.ref_edit(written, new_ref));
+    }
+    let at = moved_to.map_or_else(|| SourceAt::Current(current.as_deref()), SourceAt::Moved);
+    call.src.plan(edits, at)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::remote::HashRequest;
+    use crate::rules::derivation::extract::try_extract_call;
+    use crate::rules::plan::test_support::{FixedRemote, NEW_SRI, apply_node, edit, labels, refs};
+    use crate::rules::traits::Problem;
+    use crate::utils::TarballRoot;
+
+    /// The edits `check` makes to the `mkDerivation` in `source` when its
+    /// repository has `remote`'s refs.
+    fn check(source: &str, remote: &FixedRemote) -> Result<Vec<(String, String)>, Problem> {
+        let node = apply_node(source, "stdenv.mkDerivation");
+        let call = try_extract_call(&["mkDerivation"], &node).unwrap()?;
+        super::check(remote, &call).map(|edits| labels(&edits))
     }
 
-    if updates.is_empty() {
-        CheckResult {
-            groups: vec![],
-            warnings,
+    fn derivation(version: &str, src: &str) -> String {
+        format!(
+            r#"stdenv.mkDerivation rec {{
+  pname = "r";
+  version = "{version}";
+  src = fetchFromGitHub {{ owner = "o"; repo = "r"; {src} hash = "sha256-old"; }};
+}}"#
+        )
+    }
+
+    const OLD: &str = "1111111111111111111111111111111111111111";
+    const NEW: &str = "2222222222222222222222222222222222222222";
+
+    fn archive(rev: &str) -> HashRequest {
+        HashRequest::Tarball {
+            url: format!("https://github.com/o/r/archive/{rev}.tar.gz"),
+            root: TarballRoot::Stripped,
         }
-    } else {
-        CheckResult {
-            groups: vec![UpdateGroup::new(updates)],
-            warnings,
+    }
+
+    #[test]
+    fn a_ref_written_as_the_version_moves_with_it() {
+        let remote = FixedRemote::new(refs(&[("v1.0", OLD), ("v1.1", NEW)]));
+        let edits = check(&derivation("v1.0", r#"rev = "v1.0";"#), &remote).unwrap();
+        assert_eq!(
+            edits,
+            [
+                edit("mkDerivation.version", "v1.1"),
+                edit("fetchFromGitHub.rev", "v1.1"),
+                edit("fetchFromGitHub.hash", NEW_SRI),
+            ]
+        );
+        assert_eq!(remote.asked(), [archive("v1.1")]);
+    }
+
+    #[test]
+    fn a_commit_ref_moves_to_the_commit_of_the_newer_tag() {
+        let remote = FixedRemote::new(refs(&[("1.0", OLD), ("1.1", NEW)]));
+        let edits = check(&derivation("1.0", &format!(r#"rev = "{OLD}";"#)), &remote).unwrap();
+        assert_eq!(
+            edits,
+            [
+                edit("mkDerivation.version", "1.1"),
+                edit("fetchFromGitHub.rev", NEW),
+                edit("fetchFromGitHub.hash", NEW_SRI),
+            ]
+        );
+        assert_eq!(remote.asked(), [archive(NEW)]);
+    }
+
+    #[test]
+    fn an_interpolated_ref_moves_through_the_version_alone() {
+        let remote = FixedRemote::new(refs(&[("v1.0", OLD), ("v1.2", NEW)]));
+        let edits = check(&derivation("1.0", r#"rev = "v${version}";"#), &remote).unwrap();
+        assert_eq!(
+            edits,
+            [
+                edit("mkDerivation.version", "1.2"),
+                edit("fetchFromGitHub.hash", NEW_SRI)
+            ]
+        );
+        assert_eq!(remote.asked(), [archive("v1.2")]);
+    }
+
+    #[test]
+    fn an_interpolated_ref_without_the_version_does_not_follow_it() {
+        let remote = FixedRemote::new(refs(&[("r-stable", OLD), ("1.1", NEW)]));
+        let edits = check(&derivation("1.0", r#"rev = "${pname}-stable";"#), &remote).unwrap();
+        assert_eq!(edits, []);
+        assert_eq!(remote.asked(), []);
+    }
+
+    #[test]
+    fn an_empty_ref_is_filled_with_the_current_version() {
+        let remote = FixedRemote::new(refs(&[("1.0", OLD)]));
+        let edits = check(&derivation("1.0", r#"rev = "";"#), &remote).unwrap();
+        assert_eq!(
+            edits,
+            [
+                edit("fetchFromGitHub.rev", "1.0"),
+                edit("fetchFromGitHub.hash", NEW_SRI)
+            ]
+        );
+        assert_eq!(remote.asked(), [archive("1.0")]);
+    }
+
+    #[test]
+    fn a_branch_ref_is_left_alone() {
+        let remote = FixedRemote::new(refs(&[("1.1", NEW)]));
+        let edits = check(&derivation("1.0", r#"rev = "main";"#), &remote).unwrap();
+        assert_eq!(edits, []);
+    }
+
+    #[test]
+    fn a_pinned_derivation_keeps_its_version_and_fills_an_empty_hash() {
+        let remote = FixedRemote::new(refs(&[("v1.0", OLD), ("v1.1", NEW)]));
+        let source = r#"stdenv.mkDerivation rec { # pin
+  version = "v1.0";
+  src = fetchFromGitHub { owner = "o"; repo = "r"; rev = "v1.0"; hash = ""; };
+}"#;
+        let edits = check(source, &remote).unwrap();
+        assert_eq!(edits, [edit("fetchFromGitHub.hash", NEW_SRI)]);
+        assert_eq!(remote.asked(), [archive("v1.0")]);
+    }
+
+    #[test]
+    fn follow_on_a_derivation_src_is_a_problem() {
+        let source = r#"stdenv.mkDerivation rec {
+  version = "v1.0";
+  src = fetchFromGitHub { # follow:branch main
+    owner = "o"; repo = "r"; rev = "v1.0"; hash = "sha256-old"; };
+}"#;
+        assert!(matches!(
+            check(source, &FixedRemote::new(refs(&[]))),
+            Err(Problem::FollowUnsupported { .. })
+        ));
+    }
+
+    #[test]
+    fn a_pinned_derivation_fills_an_empty_ref_and_hash_at_its_version() {
+        let remote = FixedRemote::new(refs(&[("1.0", OLD), ("1.1", NEW)]));
+        let source = r#"stdenv.mkDerivation rec { # pin
+  version = "1.0";
+  src = fetchFromGitHub { owner = "o"; repo = "r"; rev = ""; hash = ""; };
+}"#;
+        let edits = check(source, &remote).unwrap();
+        assert_eq!(
+            edits,
+            [
+                edit("fetchFromGitHub.rev", "1.0"),
+                edit("fetchFromGitHub.hash", NEW_SRI)
+            ]
+        );
+        assert_eq!(remote.asked(), [archive("1.0")]);
+    }
+
+    #[test]
+    fn a_hash_that_is_no_string_literal_is_a_problem_when_the_version_moves() {
+        for hash in ["hash = srcHash;", "inherit hash;", "inherit (x) sha256;"] {
+            let remote = FixedRemote::new(refs(&[("v1.0", OLD), ("v1.1", NEW)]));
+            let source = format!(
+                r#"stdenv.mkDerivation rec {{
+  version = "v1.0";
+  srcHash = "sha256-old";
+  src = fetchFromGitHub {{ owner = "o"; repo = "r"; rev = "v1.0"; {hash} }};
+}}"#
+            );
+            let result = check(&source, &remote);
+            assert!(
+                matches!(result, Err(Problem::HashNotLiteral { .. })),
+                "{hash}: {result:?}"
+            );
+            assert_eq!(remote.asked(), [], "{hash}");
+        }
+    }
+
+    #[test]
+    fn a_hash_that_is_no_string_literal_is_left_alone_at_the_newest_version() {
+        let remote = FixedRemote::new(refs(&[("v1.0", OLD)]));
+        let source = r#"stdenv.mkDerivation rec {
+  version = "v1.0";
+  srcHash = "sha256-old";
+  src = fetchFromGitHub { owner = "o"; repo = "r"; rev = "v1.0"; hash = srcHash; };
+}"#;
+        assert_eq!(check(source, &remote).unwrap(), []);
+    }
+
+    #[test]
+    fn an_empty_hash_with_no_ref_is_a_problem() {
+        let source = r#"stdenv.mkDerivation rec {
+  version = "1.0";
+  src = fetchgit { url = "https://e.org/r"; hash = ""; };
+}"#;
+        assert!(matches!(
+            check(source, &FixedRemote::new(refs(&[]))),
+            Err(Problem::NothingToHash { .. })
+        ));
+    }
+
+    #[test]
+    fn the_ref_of_builtins_fetch_git_does_not_move_the_version() {
+        let remote = FixedRemote::new(refs(&[("1.0", OLD), ("1.1", NEW)]));
+        for src in [
+            r"ref = version;",
+            r#"ref = "1.0";"#,
+            r#"ref = "v${version}";"#,
+        ] {
+            let source = format!(
+                r#"stdenv.mkDerivation rec {{
+  version = "1.0";
+  src = builtins.fetchGit {{ url = "https://e.org/r"; {src} }};
+}}"#
+            );
+            assert_eq!(check(&source, &remote).unwrap(), [], "{src}");
         }
     }
 }

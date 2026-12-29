@@ -42,6 +42,7 @@ harness = false
 rnix = "0.11"
 rowan = "0.15"
 clap = { version = "4.5", features = ["derive"] }
+clap_complete = "4.5"
 anyhow = "1.0"
 versions = "7.0"
 walkdir = "2.5.0"
@@ -57,13 +58,13 @@ bstr = "1"
 globset = "0.4"
 regex = "1"
 semver = "1"
+percent-encoding = "2"
 anstream = "1.0"
 anstyle = "1.0"
-
-[features]
-network-tests = []
+serde = { workspace = true }
 
 [dev-dependencies]
+serde_json = "1"
 assert_cmd = "2.0"
 predicates = "3.0"
 insta = { version = "1", features = ["glob"] }

@@ -1,4 +1,5 @@
-# redact: new range
+# ignored: gitea.com answers archive downloads with HTTP 403 for any client (checked 2026-12-28); record again once it serves them
+# redact: new
 # Gitea archive URL with version tag, not pinned.
 # Tests that fetchTarball version updates work for Gitea archive URLs.
 # The ref (v0.261.6) looks like a version, so the tool queries

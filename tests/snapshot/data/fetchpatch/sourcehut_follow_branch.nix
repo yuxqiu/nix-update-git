@@ -1,4 +1,4 @@
-# redact: new range
+# redact: new
 # SourceHut commit URL with # follow:branch master comment.
 # Tests that fetchpatch revision following works for SourceHut commit URLs.
 # The git.sr.ht domain and ~owner prefix in the path trigger SourceHut-specific

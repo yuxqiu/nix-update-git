@@ -1,0 +1,16 @@
+{
+  "refs": {},
+  "hashes": [
+    {
+      "request": {
+        "kind": "tarball",
+        "url": "https://android.googlesource.com/platform/external/avb/+archive/android-12.0.0_r1.tar.gz",
+        "root": "kept"
+      },
+      "hash": {
+        "sri": "sha256-ne8pAJ1fT2BQP7FmQ9pEjHixCNtXdNHPBIATbf9oZeg=",
+        "nix32": "1s35d3zns4w00k7x2x2pvc4b2y4c8kd46rmi7x860kszkl02kvwx"
+      }
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-# redact: new range
+# redact: new
 # SourceHut archive URL with version tag, not pinned.
 # Tests that fetchTarball version updates work for SourceHut archive URLs.
 # The ref (1.9.3) looks like a version, so the tool queries

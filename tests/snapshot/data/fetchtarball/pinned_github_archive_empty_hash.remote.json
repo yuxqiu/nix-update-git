@@ -1,0 +1,16 @@
+{
+  "refs": {},
+  "hashes": [
+    {
+      "request": {
+        "kind": "tarball",
+        "url": "https://github.com/yuxqiu/nix-update-git/archive/v0.1.0.tar.gz",
+        "root": "stripped_if_one_directory"
+      },
+      "hash": {
+        "sri": "sha256-XoU5agDsmgsUx4Nw5fRJHgz4zsMRwKy9C/MJvKyg2gg=",
+        "nix32": "026sl2nbq2gk1fysrh0iqg7gh30y97sfaw43qwa0p6pc01m3k1ay"
+      }
+    }
+  ]
+}

@@ -1,309 +1,267 @@
-//! AST extraction: turning a `NODE_APPLY` into a `FetcherCall`, and
-//! recognizing when a fetcher call is owned by a derivation rule instead
-//! (so the fetcher rule should skip it).
+//! AST extraction: turning a `NODE_APPLY` into a `FetcherCall`, and placing
+//! a fetcher call at the `src` of a derivation call.
+//!
+//! The `src` of a derivation an enabled rule moves (the rule of its
+//! function is enabled and its `version` is version-shaped) moves with that
+//! version: a git fetcher there is the derivation rule's, and a URL fetcher
+//! there is read here and moves the version with its URL. The `src` of any
+//! other derivation call is read here as pinned: an empty hash is filled
+//! where the source is, and its ref or URL never moves.
 
-use crate::parser::{NixNode, ParsedAttrs};
-use crate::rules::derivation::OWNED_FUNC_NAMES;
+use crate::parser::{NixNode, Scope};
+use crate::rules::derivation::{self, DerivationVersion, MovingSrc};
+use crate::rules::derivation_functions;
+use crate::rules::follow::{RefPolicy, VersionPolicy};
+use crate::rules::traits::Problem;
 
-use super::interpolate::{InterpolationSpec, parse_fetcher_attrset};
+use super::attrs::{GitCall, UrlCall, read_git_call, read_url_call};
 use super::kind::FetcherKind;
 
-/// Only ever constructed by `try_extract_call` — fields are private so
-/// nothing downstream can assemble one from arbitrary parts and skip the
-/// validation `try_extract_call` does (operational-key interpolation
-/// checks, pin/follow-comment resolution, ...).
-pub(super) struct FetcherCall {
-    kind: FetcherKind,
-    parsed: ParsedAttrs,
-    pinned: bool,
-    follow: Option<String>,
+/// A fetcher call this rule reads, and what the comments on the call (and
+/// on the derivation it is the `src` of) allow it to do.
+pub(super) enum FetcherCall {
+    Git(GitCall, RefPolicy),
+    Url(UrlCall, Placement),
 }
 
 impl FetcherCall {
-    pub(super) const fn kind(&self) -> FetcherKind {
-        self.kind
-    }
-
-    pub(super) const fn parsed(&self) -> &ParsedAttrs {
-        &self.parsed
-    }
-
-    pub(super) const fn pinned(&self) -> bool {
-        self.pinned
-    }
-
-    pub(super) fn follow(&self) -> Option<&str> {
-        self.follow.as_deref()
+    /// The repository or URL the diff shows the call's edits under.
+    pub(super) fn display_target(&self) -> String {
+        match self {
+            Self::Git(call, _) => call.source.repo.display_target(),
+            Self::Url(call, _) => call.source.display_target(),
+        }
     }
 }
 
-pub(super) fn try_extract_call(node: &NixNode) -> Option<FetcherCall> {
-    let func_name = node.apply_function_name()?;
-    let kind = FetcherKind::from_name(&func_name)?;
+/// Where a URL fetcher call is, and so what moves its URL.
+pub(super) enum Placement {
+    /// Not the `src` of a derivation an enabled rule moves: the URL moves as
+    /// the comments say (it is pinned at the `src` of any other derivation).
+    Standalone(RefPolicy),
+    /// The `src` of a derivation an enabled rule moves: the URL moves to the
+    /// newest tag together with the derivation's `version`, unless pinned.
+    SrcOf(SrcOf, VersionPolicy),
+}
+
+/// The derivation call a URL fetcher call is the `src` of.
+pub(super) struct SrcOf {
+    /// The function's short name, e.g. `mkDerivation`.
+    pub(super) function: &'static str,
+    pub(super) version: DerivationVersion,
+}
+
+/// The fetcher call `node` is, or `None` when it is no call this rule
+/// reads: not a known fetcher, a source that needs evaluation to read (see
+/// `attrs::read_git_call` and `attrs::read_url_call`), or a git fetcher at
+/// the `src` of a derivation an enabled rule moves (`enabled` lists the
+/// functions of the enabled derivation rules). A source that cannot be
+/// read, an invalid `# follow:`, or a `# follow:` at the `src` of a
+/// derivation call, is a problem.
+pub(super) fn try_extract_call(
+    node: &NixNode,
+    enabled: &[&'static str],
+) -> Option<Result<FetcherCall, Problem>> {
+    let kind = FetcherKind::from_name(&node.apply_function_short_name()?)?;
     let arg = node.apply_argument()?;
-
-    if arg.kind() != rnix::SyntaxKind::NODE_ATTR_SET {
-        return None;
+    let site = Site::of(node, enabled);
+    match (kind, site) {
+        (FetcherKind::Git(_), Site::MovingSrc(..)) => None,
+        (FetcherKind::Url(fetcher), Site::MovingSrc(owner, version)) => {
+            Some(read_url_call(fetcher, &arg).transpose()?.and_then(|call| {
+                let policy = RefPolicy::read_without_follow(
+                    &[&arg, node, &owner.attr_set, &owner.call],
+                    &derivation::src_description(kind.name(), owner.function),
+                )?;
+                let src_of = SrcOf {
+                    function: owner.function,
+                    version,
+                };
+                Ok(FetcherCall::Url(call, Placement::SrcOf(src_of, policy)))
+            }))
+        }
+        (kind, Site::Standalone) => read_standalone(kind, &arg, || RefPolicy::read(&[&arg, node])),
+        (kind, Site::PinnedSrc(owner)) => read_standalone(kind, &arg, || {
+            RefPolicy::read_without_follow(
+                &[&arg, node, &owner.attr_set, &owner.call],
+                &derivation::pinned_src_description(kind.name(), owner.function),
+            )
+            .map(|_| RefPolicy::Version(VersionPolicy::Pinned))
+        }),
     }
-
-    let op_keys = kind.operational_keys();
-    let Ok(attrs) = parse_fetcher_attrset(kind, &arg, &InterpolationSpec::none()) else {
-        return None;
-    };
-
-    if attrs
-        .interpolated_unresolved
-        .iter()
-        .any(|k| op_keys.contains(&k.as_str()))
-    {
-        return None;
-    }
-
-    let pinned = arg.has_pin_comment() || node.has_pin_comment();
-    let follow = arg.follow_comment().or_else(|| node.follow_comment());
-
-    Some(FetcherCall {
-        kind,
-        parsed: attrs.parsed,
-        pinned,
-        follow,
-    })
 }
 
-/// Whether `node` (a fetcher call) is the `src =` attribute inside a
-/// derivation-wrapper function (`mkDerivation`, `buildRustPackage`, ...),
-/// in which case the corresponding derivation rule owns it, not the
-/// fetcher rule.
-pub(super) fn is_src_of_owned_call(node: &NixNode) -> bool {
-    let Some(mut current) = node.parent() else {
-        return false;
+/// The call of `kind` with argument `arg`, whose ref or URL moves as
+/// `policy` reads it from the comments.
+fn read_standalone(
+    kind: FetcherKind,
+    arg: &NixNode,
+    policy: impl FnOnce() -> Result<RefPolicy, Problem>,
+) -> Option<Result<FetcherCall, Problem>> {
+    let call = match kind {
+        FetcherKind::Git(fetcher) => read_git_call(fetcher, arg, &Scope::default())
+            .transpose()?
+            .and_then(|call| Ok(FetcherCall::Git(call, policy()?))),
+        FetcherKind::Url(fetcher) => read_url_call(fetcher, arg)
+            .transpose()?
+            .and_then(|call| Ok(FetcherCall::Url(call, Placement::Standalone(policy()?)))),
     };
+    Some(call)
+}
 
-    while current.kind() == rnix::SyntaxKind::NODE_PAREN {
-        current = match current.parent() {
-            Some(p) => p,
-            None => return false,
+/// Where a fetcher call sits.
+enum Site {
+    /// Not the `src` of a derivation call.
+    Standalone,
+    /// The `src` of a derivation an enabled rule moves, at this `version`.
+    MovingSrc(OwningDerivation, DerivationVersion),
+    /// The `src` of a derivation no enabled rule moves.
+    PinnedSrc(OwningDerivation),
+}
+
+impl Site {
+    /// Where the fetcher call `node` sits, when the derivation rules for
+    /// `enabled` run.
+    fn of(node: &NixNode, enabled: &[&'static str]) -> Self {
+        let Some(owner) = OwningDerivation::of(node) else {
+            return Self::Standalone;
         };
+        match MovingSrc::of(&owner.call, enabled) {
+            Some(moving) => Self::MovingSrc(owner, moving.version),
+            None => Self::PinnedSrc(owner),
+        }
     }
+}
 
-    if current.kind() != rnix::SyntaxKind::NODE_ATTRPATH_VALUE {
-        return false;
-    }
-    let segments = current.attrpath_segments();
-    if segments.len() != 1 || segments[0] != "src" {
-        return false;
-    }
+/// A call of a function a derivation rule reads, and its argument.
+struct OwningDerivation {
+    call: NixNode,
+    attr_set: NixNode,
+    function: &'static str,
+}
 
-    let Some(attr_set) = current.parent() else {
-        return false;
-    };
-    if attr_set.kind() != rnix::SyntaxKind::NODE_ATTR_SET {
-        return false;
+impl OwningDerivation {
+    /// The derivation call whose `src` (see [`derivation::src_call`]) the
+    /// fetcher call `node` is: a call of a function some derivation rule
+    /// reads (`mkDerivation`, `buildRustPackage`, ...), whether or not that
+    /// rule is enabled.
+    fn of(node: &NixNode) -> Option<Self> {
+        let mut call = node.parent()?;
+        while call.kind() != rnix::SyntaxKind::NODE_APPLY {
+            call = call.parent()?;
+        }
+        let attr_set = call.apply_argument_set()?.attr_set;
+        (derivation::src_call(&attr_set).as_ref() == Some(node)).then_some(())?;
+        let name = call.apply_function_short_name()?;
+        let function = derivation_functions().find(|&function| function == name)?;
+        Some(Self {
+            call,
+            attr_set,
+            function,
+        })
     }
-
-    let Some(mut apply_node) = attr_set.parent() else {
-        return false;
-    };
-    if apply_node.kind() == rnix::SyntaxKind::NODE_LAMBDA {
-        apply_node = match apply_node.parent() {
-            Some(p) => p,
-            None => return false,
-        };
-    }
-    if apply_node.kind() == rnix::SyntaxKind::NODE_PAREN {
-        apply_node = match apply_node.parent() {
-            Some(p) => p,
-            None => return false,
-        };
-    }
-    if apply_node.kind() != rnix::SyntaxKind::NODE_APPLY {
-        return false;
-    }
-
-    let Some(func_name) = apply_node.apply_function_name() else {
-        return false;
-    };
-    let short_name = func_name.rsplit('.').next().unwrap_or(&func_name);
-    OWNED_FUNC_NAMES.contains(&short_name)
 }
 
 #[cfg(test)]
 mod tests {
+    use super::try_extract_call;
     use crate::parser::NixFile;
+    use crate::rules::traits::Problem;
 
-    fn parse_root(content: &str) -> crate::parser::NixNode {
-        NixFile::parse(content).unwrap().root_node()
+    /// What `try_extract_call` reads from the first call of `name` in
+    /// `content`.
+    fn extract(content: &str, name: &str) -> Option<Result<super::FetcherCall, Problem>> {
+        let root = NixFile::parse(content).unwrap().root_node();
+        let node = root
+            .traverse()
+            .find(|node| {
+                node.kind() == rnix::SyntaxKind::NODE_APPLY
+                    && node.apply_function_name().as_deref() == Some(name)
+            })
+            .unwrap();
+        try_extract_call(&node, &["mkDerivation", "buildRustPackage"])
     }
 
-    fn find_fetcher_apply(
-        root: &crate::parser::NixNode,
-        name: &str,
-    ) -> Option<crate::parser::NixNode> {
-        root.traverse().find(|node| {
-            node.kind() == rnix::SyntaxKind::NODE_APPLY
-                && node.apply_function_name().as_deref() == Some(name)
-        })
-    }
-
-    #[test]
-    fn test_is_src_of_mk_derivation_returns_true() {
-        let content = r#"
-stdenv.mkDerivation rec {
-  name = "foo-${version}";
-  version = "v1.0.0";
-  src = fetchgit {
-    url = "https://example.com/repo";
-    rev = "0000000000000000000000000000000000000000";
-    sha256 = "0nmyp5yrzl9dbq85wyiimsj9fklb8637a1936nw7zzvlnzkgh28n";
-  };
-}
-"#;
-        let root = parse_root(content);
-        let fetcher_node = find_fetcher_apply(&root, "fetchgit").unwrap();
-        assert!(super::is_src_of_owned_call(&fetcher_node));
-    }
-
-    #[test]
-    fn test_standalone_fetcher_returns_false() {
-        let content = r#"
-{
-  src = fetchgit {
+    const FETCHGIT: &str = r#"fetchgit {
     url = "https://example.com/repo";
     rev = "v1.0.0";
     hash = "sha256-AAA=";
-  };
-}
-"#;
-        let root = parse_root(content);
-        let fetcher_node = find_fetcher_apply(&root, "fetchgit").unwrap();
-        assert!(!super::is_src_of_owned_call(&fetcher_node));
+  }"#;
+
+    #[test]
+    fn a_git_fetcher_at_a_derivation_src_is_left_to_the_derivation_rules() {
+        for derivation in [
+            format!("stdenv.mkDerivation rec {{ version = \"1.0.0\"; src = {FETCHGIT}; }}"),
+            format!("pkgs.stdenv.mkDerivation {{ version = \"1.0.0\"; src = ({FETCHGIT}); }}"),
+            format!(
+                "rustPlatform.buildRustPackage rec {{ version = \"1.0.0\"; src = {FETCHGIT}; }}"
+            ),
+            format!(
+                "stdenv.mkDerivation (finalAttrs: {{ version = \"1.0.0\"; src = {FETCHGIT}; }})"
+            ),
+        ] {
+            assert!(extract(&derivation, "fetchgit").is_none(), "{derivation}");
+        }
     }
 
     #[test]
-    fn test_pkgs_dot_stdenv_dot_mk_derivation_returns_true() {
-        let content = r#"
-pkgs.stdenv.mkDerivation rec {
-  name = "foo-${version}";
-  version = "v1.0.0";
-  src = fetchgit {
-    url = "https://example.com/repo";
-    rev = "0000000000000000000000000000000000000000";
-    sha256 = "0nmyp5yrzl9dbq85wyiimsj9fklb8637a1936nw7zzvlnzkgh28n";
-  };
-}
-"#;
-        let root = parse_root(content);
-        let fetcher_node = find_fetcher_apply(&root, "fetchgit").unwrap();
-        assert!(super::is_src_of_owned_call(&fetcher_node));
+    fn a_git_fetcher_elsewhere_is_read() {
+        for content in [
+            format!("{{ src = {FETCHGIT}; }}"),
+            format!("stdenv.mkDerivation rec {{ version = \"1.0.0\"; patches = {FETCHGIT}; }}"),
+            format!("someOtherFunc rec {{ version = \"1.0.0\"; src = {FETCHGIT}; }}"),
+        ] {
+            assert!(
+                matches!(extract(&content, "fetchgit"), Some(Ok(_))),
+                "{content}"
+            );
+        }
     }
 
     #[test]
-    fn test_fetcher_non_src_attr_returns_false() {
-        let content = r#"
-stdenv.mkDerivation rec {
-  name = "foo-${version}";
-  version = "v1.0.0";
-  patches = fetchgit {
-    url = "https://example.com/repo";
-    rev = "v1.0.0";
-    hash = "sha256-AAA=";
-  };
-}
-"#;
-        let root = parse_root(content);
-        let fetcher_node = find_fetcher_apply(&root, "fetchgit").unwrap();
-        assert!(!super::is_src_of_owned_call(&fetcher_node));
+    fn an_interpolated_attribute_the_fetcher_takes_leaves_the_call_alone() {
+        let content = r#"{ src = fetchgit { url = "https://example.com/${name}"; rev = "v1.0.0"; hash = "sha256-AAA="; }; }"#;
+        assert!(extract(content, "fetchgit").is_none());
     }
 
     #[test]
-    fn test_fetcher_in_non_mk_derivation_returns_false() {
-        let content = r#"
-someOtherFunc rec {
-  name = "foo-${version}";
-  version = "v1.0.0";
-  src = fetchgit {
-    url = "https://example.com/repo";
-    rev = "v1.0.0";
-    hash = "sha256-AAA=";
-  };
-}
-"#;
-        let root = parse_root(content);
-        let fetcher_node = find_fetcher_apply(&root, "fetchgit").unwrap();
-        assert!(!super::is_src_of_owned_call(&fetcher_node));
+    fn an_interpolated_attribute_the_fetcher_does_not_take_is_ignored() {
+        let content = r#"{ src = fetchgit { url = "https://example.com/repo"; rev = "v1.0.0"; hash = "sha256-AAA="; name = "foo-${version}"; }; }"#;
+        let Some(Ok(call)) = extract(content, "fetchgit") else {
+            panic!("expected a call");
+        };
+        let super::FetcherCall::Git(call, _) = call else {
+            panic!("expected a git call");
+        };
+        assert_eq!(call.parsed.string("rev"), Ok(Some("v1.0.0")));
     }
 
     #[test]
-    fn test_is_src_of_build_rust_package_returns_true() {
-        let content = r#"
-rustPlatform.buildRustPackage rec {
-  pname = "foo";
-  version = "1.0.0";
-  src = fetchgit {
-    url = "https://example.com/repo";
-    rev = "0000000000000000000000000000000000000000";
-    sha256 = "0nmyp5yrzl9dbq85wyiimsj9fklb8637a1936nw7zzvlnzkgh28n";
-  };
-  cargoHash = "";
-}
-"#;
-        let root = parse_root(content);
-        let fetcher_node = find_fetcher_apply(&root, "fetchgit").unwrap();
-        assert!(super::is_src_of_owned_call(&fetcher_node));
+    fn a_url_fetcher_at_a_derivation_src_carries_the_derivation_version() {
+        let content = r#"stdenv.mkDerivation rec {
+  version = "1.0";
+  src = fetchTarball { url = "https://github.com/o/r/archive/v1.0.tar.gz"; sha256 = ""; };
+}"#;
+        let Some(Ok(call)) = extract(content, "fetchTarball") else {
+            panic!("expected a call");
+        };
+        let super::FetcherCall::Url(_, super::Placement::SrcOf(src_of, _)) = call else {
+            panic!("expected the src of a derivation");
+        };
+        assert_eq!(src_of.function, "mkDerivation");
+        assert_eq!(src_of.version.value, "1.0");
     }
 
     #[test]
-    fn test_is_src_of_lambda_wrapped_mk_derivation_returns_true() {
-        let content = r#"
-stdenv.mkDerivation (finalAttrs: {
-  version = "v1.0.0";
-  src = fetchgit {
-    url = "https://example.com/repo";
-    rev = "0000000000000000000000000000000000000000";
-    sha256 = "0nmyp5yrzl9dbq85wyiimsj9fklb8637a1936nw7zzvlnzkgh28n";
-  };
-})
-"#;
-        let root = parse_root(content);
-        let fetcher_node = find_fetcher_apply(&root, "fetchgit").unwrap();
-        assert!(super::is_src_of_owned_call(&fetcher_node));
-    }
-
-    #[test]
-    fn test_fetcher_skips_interpolated_operational_key() {
-        let content = r#"
-{
-  src = fetchgit {
-    url = "https://example.com/${name}";
-    rev = "v1.0.0";
-    hash = "sha256-AAA=";
-  };
-}
-"#;
-        let root = parse_root(content);
-        let fetcher_node = find_fetcher_apply(&root, "fetchgit").unwrap();
-        assert!(super::try_extract_call(&fetcher_node).is_none());
-    }
-
-    #[test]
-    fn test_fetcher_allows_unknown_interpolated_key() {
-        let content = r#"
-{
-  src = fetchgit {
-    url = "https://example.com/repo";
-    rev = "v1.0.0";
-    hash = "sha256-AAA=";
-    name = "foo-${version}";
-  };
-}
-"#;
-        let root = parse_root(content);
-        let fetcher_node = find_fetcher_apply(&root, "fetchgit").unwrap();
-        let call = super::try_extract_call(&fetcher_node);
-        assert!(call.is_some());
-        assert_eq!(
-            call.unwrap().parsed.strings.get("rev"),
-            Some(&"v1.0.0".to_string())
-        );
+    fn follow_on_a_url_fetcher_at_a_derivation_src_is_a_problem() {
+        let content = r#"stdenv.mkDerivation rec {
+  version = "1.0";
+  src = fetchTarball { # follow:branch main
+    url = "https://github.com/o/r/archive/v1.0.tar.gz"; sha256 = ""; };
+}"#;
+        assert!(matches!(
+            extract(content, "fetchTarball"),
+            Some(Err(Problem::FollowUnsupported { .. }))
+        ));
     }
 }

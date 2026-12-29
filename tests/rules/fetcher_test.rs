@@ -1,6 +1,5 @@
-use super::common::TestRepo;
-use assert_cmd::Command;
-use std::fs;
+use super::common::{TestFile, TestRepo};
+use predicates::str::{contains, is_empty};
 use tempfile::tempdir;
 
 #[test]
@@ -18,15 +17,9 @@ fn test_fetcher_fetchgit_detects_update() {
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg(nix_path.to_str().unwrap());
-    cmd.assert()
-        .success()
-        .stdout(predicates::str::contains("fetchgit.rev"));
+    file.check().success().stdout(contains("fetchgit.rev"));
 }
 
 #[test]
@@ -44,15 +37,9 @@ fn test_fetcher_tag_attribute_update() {
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--update").arg(nix_path.to_str().unwrap());
-    cmd.assert().success();
-
-    let updated = fs::read_to_string(&nix_path).unwrap();
+    let updated = file.updated();
     assert!(
         updated.contains("v2.0.0"),
         "File should contain v2.0.0 after update, got: {}",
@@ -81,20 +68,15 @@ fn test_fetcher_fetchgit_tag_and_rev_prefers_tag() {
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg(nix_path.to_str().unwrap());
-    cmd.assert()
-        .success()
-        .stdout(predicates::str::contains("fetchgit.tag"));
+    file.check().success().stdout(contains("fetchgit.tag"));
 }
 
 #[test]
-fn test_fetcher_builtins_fetch_git_follow_branch_updates_ref() {
+fn test_fetcher_builtins_fetch_git_follow_branch_updates_rev() {
     let repo = TestRepo::new(&["v1.0.0"]);
+    let old_sha = repo.head_sha();
     repo.add_commit("commit after tag");
 
     let head_sha = repo.head_sha();
@@ -103,30 +85,23 @@ fn test_fetcher_builtins_fetch_git_follow_branch_updates_ref() {
         r#"{{
   src = builtins.fetchGit {{ # follow:branch master
     url = "{}";
-    ref = "v1.0.0";
+    ref = "master";
+    rev = "{old_sha}";
   }};
 }}"#,
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--update").arg(nix_path.to_str().unwrap());
-    cmd.assert().success();
-
-    let updated = fs::read_to_string(&nix_path).unwrap();
+    let updated = file.updated();
     assert!(
-        updated.contains(&head_sha),
-        "File should contain the new HEAD SHA after update, got: {}",
-        updated
+        updated.contains(&format!("rev = \"{head_sha}\"")),
+        "rev should hold the new HEAD SHA after update, got: {updated}"
     );
     assert!(
-        !updated.contains("\"v1.0.0\""),
-        "builtins.fetchGit#follow should update ref, got: {}",
-        updated
+        updated.contains("ref = \"master\""),
+        "ref should stay the branch, got: {updated}"
     );
 }
 
@@ -148,15 +123,9 @@ fn test_fetcher_fetchgit_follow_branch_updates_rev() {
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--update").arg(nix_path.to_str().unwrap());
-    cmd.assert().success();
-
-    let updated = fs::read_to_string(&nix_path).unwrap();
+    let updated = file.updated();
     assert!(
         updated.contains(&head_sha),
         "File should contain the new HEAD SHA after update, got: {}",
@@ -174,15 +143,9 @@ fn test_github_fetch_from_github_pinned() {
     hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
   };
 }"#;
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, nix_content).unwrap();
+    let file = TestFile::new("test.nix", nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--verbose").arg(nix_path.to_str().unwrap());
-    cmd.assert()
-        .success()
-        .stdout(predicates::str::contains("No updates found"));
+    file.check().success().stdout(is_empty());
 }
 
 #[test]
@@ -200,15 +163,9 @@ fn test_fetcher_pinned() {
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--verbose").arg(nix_path.to_str().unwrap());
-    cmd.assert()
-        .success()
-        .stdout(predicates::str::contains("No updates found"));
+    file.check().success().stdout(is_empty());
 }
 
 #[test]
@@ -228,15 +185,9 @@ fn test_fetcher_commit_hash_no_update() {
         sha
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--verbose").arg(nix_path.to_str().unwrap());
-    cmd.assert()
-        .success()
-        .stdout(predicates::str::contains("No updates found"));
+    file.check().success().stdout(is_empty());
 }
 
 #[test]
@@ -249,19 +200,14 @@ fn test_fetcher_non_version_ref_no_update() {
     hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
   };
 }"#;
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, nix_content).unwrap();
+    let file = TestFile::new("test.nix", nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--verbose").arg(nix_path.to_str().unwrap());
-    cmd.assert()
-        .success()
-        .stdout(predicates::str::contains("No updates found"));
+    file.check().success().stdout(is_empty());
 }
 
 #[test]
-fn test_fetcher_builtins_fetch_git() {
+fn test_fetcher_builtins_fetch_git_leaves_its_ref_alone() {
+    // `ref` names a branch: Nix reads it as `refs/heads/<ref>`.
     let repo = TestRepo::new(&["v1.0.0", "v2.0.0"]);
 
     let nix_content = format!(
@@ -274,15 +220,9 @@ fn test_fetcher_builtins_fetch_git() {
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg(nix_path.to_str().unwrap());
-    cmd.assert()
-        .success()
-        .stdout(predicates::str::contains("builtins.fetchGit.ref"));
+    file.check().success().stdout(is_empty());
 }
 
 #[test]
@@ -300,15 +240,9 @@ fn test_fetcher_update_mode() {
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--update").arg(nix_path.to_str().unwrap());
-    cmd.assert().success();
-
-    let updated = fs::read_to_string(&nix_path).unwrap();
+    let updated = file.updated();
     assert!(
         updated.contains("v2.0.0"),
         "File should contain v2.0.0 after update, got: {}",
@@ -331,15 +265,9 @@ fn test_fetcher_sha256_attribute() {
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--verbose").arg(nix_path.to_str().unwrap());
-    cmd.assert()
-        .success()
-        .stdout(predicates::str::contains("fetchgit.rev"));
+    file.check().success().stdout(contains("fetchgit.rev"));
 }
 
 #[test]
@@ -361,25 +289,9 @@ fn test_fetcher_follow_branch_comment() {
         old_sha
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--verbose").arg(nix_path.to_str().unwrap());
-    let output = cmd.output().unwrap();
-    assert!(
-        output.status.success(),
-        "Command failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(
-        stdout.contains("fetchgit.rev"),
-        "Expected to detect update for follow:branch master, got stdout: {}, stderr: {}",
-        stdout,
-        String::from_utf8_lossy(&output.stderr)
-    );
+    file.check().success().stdout(contains("fetchgit.rev"));
 }
 
 #[test]
@@ -397,15 +309,9 @@ fn test_fetcher_pkgs_dotted_name() {
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg(nix_path.to_str().unwrap());
-    cmd.assert()
-        .success()
-        .stdout(predicates::str::contains("fetchgit.rev"));
+    file.check().success().stdout(contains("fetchgit.rev"));
 }
 
 #[test]
@@ -423,16 +329,12 @@ fn test_fetcher_empty_hash_filled_on_version_update() {
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg(nix_path.to_str().unwrap());
-    cmd.assert()
+    file.check()
         .success()
-        .stdout(predicates::str::contains("fetchgit.hash"))
-        .stdout(predicates::str::contains("fetchgit.rev"));
+        .stdout(contains("fetchgit.hash"))
+        .stdout(contains("fetchgit.rev"));
 }
 
 #[test]
@@ -452,21 +354,10 @@ fn test_fetcher_pinned_empty_hash_attempted() {
         sha
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg(nix_path.to_str().unwrap());
-    let output = cmd.output().unwrap();
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(output.status.success(), "Command should succeed");
-    assert!(
-        String::from_utf8_lossy(&output.stdout).contains("fetchgit.hash"),
-        "Pinned call with empty hash should attempt to fill it, got stdout: {}, stderr: {}",
-        String::from_utf8_lossy(&output.stdout),
-        stderr
-    );
+    // A pinned call with an empty hash still has its hash filled.
+    file.check().success().stdout(contains("fetchgit.hash"));
 }
 
 #[test]
@@ -484,40 +375,33 @@ fn test_fetcher_pinned_nonempty_hash_not_updated() {
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--verbose").arg(nix_path.to_str().unwrap());
-    cmd.assert()
-        .success()
-        .stdout(predicates::str::contains("No updates found"));
+    file.check().success().stdout(is_empty());
 }
 
 #[test]
 fn test_fetcher_builtins_fetch_git_dotted() {
-    let repo = TestRepo::new(&["v1.0.0", "v2.0.0"]);
+    let repo = TestRepo::new(&["v1.0.0"]);
+    let old_sha = repo.head_sha();
+    repo.add_commit("commit after tag");
 
     let nix_content = format!(
         r#"{{
-  src = builtins.fetchGit {{
+  src = builtins.fetchGit {{ # follow:branch master
     url = "{}";
-    ref = "v1.0.0";
+    ref = "master";
+    rev = "{old_sha}";
   }};
 }}"#,
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg(nix_path.to_str().unwrap());
-    cmd.assert()
+    file.check()
         .success()
-        .stdout(predicates::str::contains("builtins.fetchGit.ref"));
+        .stdout(contains("builtins.fetchGit.rev"));
 }
 
 #[test]
@@ -531,15 +415,9 @@ fn test_fetcher_skips_interpolated_url() {
     hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
   };
 }"#;
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, nix_content).unwrap();
+    let file = TestFile::new("test.nix", nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--verbose").arg(nix_path.to_str().unwrap());
-    cmd.assert()
-        .success()
-        .stdout(predicates::str::contains("No updates found"));
+    file.check().success().stdout(is_empty());
 }
 
 #[test]
@@ -553,15 +431,9 @@ fn test_fetcher_skips_interpolated_rev() {
     hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
   };
 }"#;
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, nix_content).unwrap();
+    let file = TestFile::new("test.nix", nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--verbose").arg(nix_path.to_str().unwrap());
-    cmd.assert()
-        .success()
-        .stdout(predicates::str::contains("No updates found"));
+    file.check().success().stdout(is_empty());
 }
 
 #[test]
@@ -582,43 +454,35 @@ fn test_fetcher_fetchpatch_follow_branch_updates_url() {
   }) ];
 }"#;
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, nix_content).unwrap();
+    let file = TestFile::new("test.nix", nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--verbose").arg(nix_path.to_str().unwrap());
     // The command should succeed without panicking. Since the GitHub
     // repo doesn't exist, git ls-remote will fail and the tool will
     // report an error, but it should not crash.
-    let output = cmd.output().unwrap();
     // We can't assert specific updates since the GitHub repo doesn't
     // exist, but we verify the code path doesn't panic.
-    let _ = output;
+    let _ = file.check();
 }
 
 #[test]
 fn test_fetcher_fetchpatch_empty_hash_filled() {
-    // fetchpatch with an empty hash should attempt to fill it.
+    // fetchpatch with an empty hash should attempt to fill it. `# pin` keeps
+    // the URL where it is, so the only request is the hash.
     let nix_content = r#"{
-  patches = [ (fetchpatch {
+  patches = [ (fetchpatch { # pin
     url = "https://github.com/owner/nonexistent-repo/commit/abc123.patch";
     hash = "";
   }) ];
 }"#;
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, nix_content).unwrap();
+    let file = TestFile::new("test.nix", nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--verbose").arg(nix_path.to_str().unwrap());
     // The hash prefetch fails since the URL doesn't exist: the run reports
     // it and exits 1 (a panic would exit 101).
-    cmd.assert()
+    file.check()
         .failure()
         .code(1)
-        .stderr(predicates::str::contains("Error: could not prefetch hash"));
+        .stderr(contains(": could not prefetch hash"));
 }
 
 #[test]
@@ -632,15 +496,9 @@ fn test_fetcher_fetchpatch_non_empty_hash_no_update() {
   }) ];
 }"#;
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, nix_content).unwrap();
+    let file = TestFile::new("test.nix", nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--verbose").arg(nix_path.to_str().unwrap());
-    cmd.assert()
-        .success()
-        .stdout(predicates::str::contains("No updates found"));
+    file.check().success().stdout(is_empty());
 }
 
 #[test]
@@ -652,15 +510,9 @@ fn test_fetcher_fetchpatch_pinned_no_version_update() {
   }) ];
 }"#;
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, nix_content).unwrap();
+    let file = TestFile::new("test.nix", nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--verbose").arg(nix_path.to_str().unwrap());
-    cmd.assert()
-        .success()
-        .stdout(predicates::str::contains("No updates found"));
+    file.check().success().stdout(is_empty());
 }
 
 #[test]
@@ -676,16 +528,9 @@ fn test_fetcher_fetchpatch_pinned_ignores_follow() {
   }) ];
 }"#;
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, nix_content).unwrap();
+    let file = TestFile::new("test.nix", nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--verbose").arg(nix_path.to_str().unwrap());
-    cmd.assert()
-        .success()
-        .stdout(predicates::str::contains("No updates found"))
-        .stderr(predicates::str::is_empty());
+    file.check().success().stdout(is_empty()).stderr(is_empty());
 }
 
 #[test]
@@ -701,18 +546,14 @@ fn test_fetcher_fetchpatch_follow_branch_with_sha_url() {
   }) ];
 }"#;
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, nix_content).unwrap();
+    let file = TestFile::new("test.nix", nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--verbose").arg(nix_path.to_str().unwrap());
     // The GitHub repo doesn't exist, so git ls-remote fails: the run
     // reports it and exits 1 (a panic would exit 101).
-    cmd.assert()
+    file.check()
         .failure()
         .code(1)
-        .stderr(predicates::str::contains("Error: could not resolve follow"));
+        .stderr(contains(": could not list the refs of"));
 }
 
 #[test]
@@ -726,15 +567,9 @@ fn test_fetcher_fetchpatch_compare_url_no_update_with_non_version_head() {
   }) ];
 }"#;
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, nix_content).unwrap();
+    let file = TestFile::new("test.nix", nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--verbose").arg(nix_path.to_str().unwrap());
-    cmd.assert()
-        .success()
-        .stdout(predicates::str::contains("No updates found"));
+    file.check().success().stdout(is_empty());
 }
 
 /// A source whose repository can't be reached fails the run (exit 1, the
@@ -744,6 +579,7 @@ fn test_fetcher_fetchpatch_compare_url_no_update_with_non_version_head() {
 #[test]
 fn test_fetcher_unreachable_repository_fails_the_run() {
     let repo = TestRepo::new(&["v1.0.0"]);
+    let old_sha = repo.head_sha();
     repo.add_commit("commit after tag");
     let head_sha = repo.head_sha();
 
@@ -754,32 +590,54 @@ fn test_fetcher_unreachable_repository_fails_the_run() {
         r#"{{
   reachable = builtins.fetchGit {{ # follow:branch master
     url = "{}";
-    ref = "v1.0.0";
+    ref = "master";
+    rev = "{old_sha}";
   }};
   unreachable = builtins.fetchGit {{ # follow:branch master
     url = "{}";
-    ref = "v1.0.0";
+    ref = "master";
+    rev = "{old_sha}";
   }};
 }}"#,
         repo.path_str(),
         missing_repo.display()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--update").arg(nix_path.to_str().unwrap());
-    cmd.assert()
+    file.update()
         .failure()
         .code(1)
-        .stdout(predicates::str::contains(head_sha.as_str()))
-        .stderr(predicates::str::contains(format!(
-            "Error: could not resolve follow for {}",
+        .stdout(contains(head_sha.as_str()))
+        .stderr(contains(format!(
+            ": could not list the refs of {}",
             missing_repo.display()
         )));
 
-    let updated = fs::read_to_string(&nix_path).unwrap();
-    assert_eq!(updated, nix_content, "a failed run must not write the file");
+    assert_eq!(
+        file.read(),
+        nix_content,
+        "a failed run must not write the file"
+    );
+}
+
+/// A `# follow:` the tool recognizes but cannot carry out fails the run
+/// rather than doing nothing.
+#[test]
+fn test_fetcher_follow_on_unrecognized_url_fails_the_run() {
+    let nix_content = r#"{
+  src = fetchTarball { # follow:branch main
+    url = "https://example.org/dist/r.tar.gz";
+    sha256 = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+  };
+}"#;
+
+    let file = TestFile::new("test.nix", nix_content);
+
+    file.check()
+        .failure()
+        .code(1)
+        .stderr(contains(
+            ": cannot follow https://example.org/dist/r.tar.gz: not a commit, compare or archive URL of a known forge",
+        ));
 }

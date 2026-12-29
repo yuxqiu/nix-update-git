@@ -1,50 +1,38 @@
-use anyhow::{Context, Result};
+use crate::parser::{AttrError, ParsedAttrs};
 
-use crate::parser::{AttrSpec, AttrType, ParsedAttrs};
-use std::sync::LazyLock;
-
-use super::Forge;
+use super::{ArchiveRev, Forge, Repo};
 
 pub struct RepoOrCz;
 
-const EXTRA_ATTRS: &[AttrSpec] = &[AttrSpec {
-    key: "repo",
-    attr_type: AttrType::String,
-}];
-
-static ATTR_SPEC: LazyLock<Vec<AttrSpec>> = LazyLock::new(|| super::compose_attr_spec(EXTRA_ATTRS));
-
 impl Forge for RepoOrCz {
-    fn id(&self) -> &'static str {
-        "repoorcz"
-    }
-
     fn nixpkgs_fn_name(&self) -> &'static str {
         "fetchFromRepoOrCz"
     }
 
-    fn attr_spec(&self) -> &'static [AttrSpec] {
-        &ATTR_SPEC
+    fn nullable_keys(&self) -> &'static [&'static str] {
+        // `pkgs/build-support/fetchrepoorcz/default.nix` requires `rev` and
+        // passes the call's other attributes to `fetchzip`, which reads none
+        // of them as null.
+        &[]
     }
 
-    fn git_url(&self, parsed: &ParsedAttrs) -> Option<String> {
-        let repo = parsed.strings.get("repo")?;
-        Some(format!("https://repo.or.cz/{}.git", repo))
+    fn repo(&self, parsed: &ParsedAttrs) -> Result<Repo, AttrError> {
+        let repo = parsed.required_string("repo")?;
+        Ok(Repo::at(format!("https://repo.or.cz/{repo}.git")))
     }
 
-    fn display_target(&self, parsed: &ParsedAttrs) -> Option<String> {
-        let repo = parsed.strings.get("repo")?;
-        Some(format!("repo.or.cz/{}.git", repo))
+    /// `https://repo.or.cz/{repo}.git/snapshot/{rev}.tar.gz`: the fetcher
+    /// takes only a `rev` (`pkgs/build-support/fetchrepoorcz/default.nix`).
+    fn archive_url(&self, base: &str, rev: ArchiveRev<'_>) -> String {
+        format!("{base}/snapshot/{}.tar.gz", rev.name())
     }
 
-    fn archive_url(&self, parsed: &ParsedAttrs, rev: &str) -> Result<String> {
-        let repo = parsed
-            .strings
-            .get("repo")
-            .context("missing 'repo' parameter for fetchFromRepoOrCz")?;
-        Ok(format!(
-            "https://repo.or.cz/{}.git/snapshot/{}.tar.gz",
-            repo, rev
-        ))
+    fn download_rule(&self) -> &'static super::DownloadRule {
+        // `pkgs/build-support/fetchrepoorcz/default.nix` always uses `fetchzip`.
+        &super::DownloadRule {
+            strip_root: true,
+            archive_overrides: &[],
+            checkout: None,
+        }
     }
 }

@@ -1,4 +1,4 @@
-# redact: new range
+# redact: new
 # Pinned fetchpatch with downloadToTemp option.
 # Tests that fetchpatch still computes the hash when downloadToTemp is true.
 # downloadToTemp only changes where the downloaded file is placed in the build,

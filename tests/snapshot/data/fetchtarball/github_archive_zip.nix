@@ -1,5 +1,5 @@
 # ignored
-# redact: new range
+# redact: new
 # GitHub archive URL with .zip extension, not pinned.
 # Tests that fetchTarball handles .zip archive URLs (not just .tar.gz).
 # The ref (v0.1.0) looks like a version, so the tool queries

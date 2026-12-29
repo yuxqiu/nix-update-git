@@ -1,65 +1,119 @@
-use anyhow::{Context, Result};
+use crate::parser::{AttrError, ParsedAttrs};
+use crate::remote::NewRef;
 
-use crate::parser::{AttrSpec, AttrType, ParsedAttrs};
-use std::sync::LazyLock;
-
-use super::Forge;
+use super::{ArchiveRev, Forge, Repo, WebForge, WebRef, WebShape, web_url};
 
 pub struct Bitbucket;
 
-const EXTRA_ATTRS: &[AttrSpec] = &[
-    AttrSpec {
-        key: "owner",
-        attr_type: AttrType::String,
-    },
-    AttrSpec {
-        key: "repo",
-        attr_type: AttrType::String,
-    },
-];
-
-static ATTR_SPEC: LazyLock<Vec<AttrSpec>> = LazyLock::new(|| super::compose_attr_spec(EXTRA_ATTRS));
-
 impl Forge for Bitbucket {
-    fn id(&self) -> &'static str {
-        "bitbucket"
-    }
-
     fn nixpkgs_fn_name(&self) -> &'static str {
         "fetchFromBitbucket"
     }
 
-    fn attr_spec(&self) -> &'static [AttrSpec] {
-        &ATTR_SPEC
+    fn nullable_keys(&self) -> &'static [&'static str] {
+        // `pkgs/build-support/fetchbitbucket/default.nix`: `tag ? null`, `rev ?
+        // null`; `leaveDotGit` only selects a checkout when `true`, and a
+        // `null` one reaches `fetchgit` through `passthruAttrs`, which reads
+        // it as its default; `branchName` and `nonConeMode` reach `fetchgit`
+        // as written.
+        &["tag", "rev", "leaveDotGit", "branchName", "nonConeMode"]
     }
 
-    fn git_url(&self, parsed: &ParsedAttrs) -> Option<String> {
-        let owner = parsed.strings.get("owner")?;
-        let repo = parsed.strings.get("repo")?;
-        Some(format!("https://bitbucket.org/{}/{}", owner, repo))
+    fn repo(&self, parsed: &ParsedAttrs) -> Result<Repo, AttrError> {
+        let owner = parsed.required_string("owner")?;
+        let repo = parsed.required_string("repo")?;
+        Ok(Repo::at(format!("https://bitbucket.org/{owner}/{repo}")))
     }
 
-    fn display_target(&self, parsed: &ParsedAttrs) -> Option<String> {
-        let owner = parsed.strings.get("owner")?;
-        let repo = parsed.strings.get("repo")?;
-        Some(format!("bitbucket.org/{}/{}", owner, repo))
+    /// `{baseUrl}/get/{revWithTag}.tar.gz`, the tag URL-escaped
+    /// (`pkgs/build-support/fetchbitbucket/default.nix`: `revWithTag`).
+    fn archive_url(&self, base: &str, rev: ArchiveRev<'_>) -> String {
+        let rev = match rev {
+            ArchiveRev::Tag(tag) => ArchiveRev::Tag(&escape_url(tag)).with_tag_ref(),
+            ArchiveRev::Rev(rev) => rev.to_string(),
+        };
+        format!("{base}/get/{rev}.tar.gz")
     }
 
-    fn archive_url(&self, parsed: &ParsedAttrs, rev: &str) -> Result<String> {
-        let owner = parsed
-            .strings
-            .get("owner")
-            .context("missing 'owner' parameter for fetchFromBitbucket")?;
-        let repo = parsed
-            .strings
-            .get("repo")
-            .context("missing 'repo' parameter for fetchFromBitbucket")?;
-        Ok(format!(
-            "https://bitbucket.org/{}/{}/get/{}.tar.gz",
-            owner,
-            repo,
-            super::tag_or_rev(parsed, rev)
-        ))
+    fn download_rule(&self) -> &'static super::DownloadRule {
+        // `pkgs/build-support/fetchbitbucket/default.nix`: `useFetchGit`; `fetchSubmodules ? false`;
+        // `leaveDotGit ? false` passed to `fetchgit`, and `sparseCheckout ?
+        // lib.optional (rootDir != "") rootDir`, which is `fetchgit`'s own
+        // default.
+        use super::{CheckoutRule, CheckoutSelector, DownloadRule};
+        &DownloadRule {
+            strip_root: true,
+            archive_overrides: &[],
+            checkout: Some(CheckoutRule {
+                selectors: &[
+                    CheckoutSelector::FetchSubmodules,
+                    CheckoutSelector::LeaveDotGit,
+                    CheckoutSelector::DeepClone,
+                    CheckoutSelector::ForceFetchGit,
+                    CheckoutSelector::FetchLfs,
+                    CheckoutSelector::RootDir,
+                    CheckoutSelector::SparseCheckout,
+                ],
+                unset: super::UnsetCheckoutArgs {
+                    leave_dot_git: Some(false),
+                    sparse_checkout: None,
+                    fetch_submodules: false,
+                },
+            }),
+        }
+    }
+}
+
+/// `value` as nixpkgs' `lib.strings.escapeURL` gives it: every ASCII
+/// character other than `A-Z a-z 0-9 - _ . ~` percent-encoded, the rest
+/// kept (`lib/strings.nix`).
+fn escape_url(value: &str) -> String {
+    value
+        .chars()
+        .map(|c| {
+            if c.is_ascii() && !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '~')) {
+                format!("%{:02X}", u32::from(c))
+            } else {
+                c.to_string()
+            }
+        })
+        .collect()
+}
+
+impl WebForge for Bitbucket {
+    fn claims_web_url(&self, domain: &str, _path: &str) -> bool {
+        domain == "bitbucket.org"
+    }
+
+    /// Commits are `{owner}/{repo}/commits/{sha}` with no extension;
+    /// archives are `{owner}/{repo}/get/[refs/tags/]{ref}.tar.gz`.
+    fn parse_web_path(&self, path: &str) -> Option<(String, WebRef)> {
+        let segments: Vec<&str> = path.split('/').collect();
+        match segments[..] {
+            [owner, repo, "commits", sha, ..] if !sha.is_empty() => Some((
+                format!("{owner}/{repo}"),
+                WebRef {
+                    shape: WebShape::Commit,
+                    current: sha.to_string(),
+                    suffix: String::new(),
+                },
+            )),
+            [_, _, "get", _, ..] => web_url::parse_archive(path, "/get/"),
+            _ => None,
+        }
+    }
+
+    fn web_path(&self, project: &str, web_ref: &WebRef, new_ref: &NewRef) -> String {
+        let WebRef { shape, suffix, .. } = web_ref;
+        let name = new_ref.name();
+        match shape {
+            WebShape::Commit => format!("{project}/commits/{name}{suffix}"),
+            // `parse_web_path` reads no compare URL on Bitbucket.
+            WebShape::Compare { .. } => unreachable!("a Bitbucket web URL is no compare range"),
+            WebShape::Archive(form) => {
+                format!("{project}/get/{}{name}{suffix}", form.prefix(new_ref))
+            }
+        }
     }
 }
 
@@ -67,29 +121,22 @@ impl Forge for Bitbucket {
 mod tests {
     use super::*;
 
-    fn attrs(pairs: &[(&str, &str)]) -> ParsedAttrs {
-        let mut parsed = ParsedAttrs::default();
-        for (k, v) in pairs {
-            parsed.strings.insert(k.to_string(), v.to_string());
-        }
-        parsed
-    }
-
     #[test]
     fn test_archive_url_uses_bare_rev_without_tag() {
-        let parsed = attrs(&[("owner", "foo"), ("repo", "bar")]);
         assert_eq!(
-            Bitbucket.archive_url(&parsed, "abc123").unwrap(),
+            Bitbucket.archive_url("https://bitbucket.org/foo/bar", ArchiveRev::Rev("abc123")),
             "https://bitbucket.org/foo/bar/get/abc123.tar.gz"
         );
     }
 
     #[test]
-    fn test_archive_url_uses_refs_tags_path_with_tag() {
-        let parsed = attrs(&[("owner", "foo"), ("repo", "bar"), ("tag", "v1.0.0")]);
+    fn test_archive_url_names_an_escaped_tag_by_its_ref() {
         assert_eq!(
-            Bitbucket.archive_url(&parsed, "v1.0.0").unwrap(),
-            "https://bitbucket.org/foo/bar/get/refs/tags/v1.0.0.tar.gz"
+            Bitbucket.archive_url(
+                "https://bitbucket.org/foo/bar",
+                ArchiveRev::Tag("v1.0 rc/1")
+            ),
+            "https://bitbucket.org/foo/bar/get/refs/tags/v1.0%20rc%2F1.tar.gz"
         );
     }
 }

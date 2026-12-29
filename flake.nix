@@ -51,8 +51,6 @@
               --prefix PATH : ${pkgs.lib.makeBinPath (runtimeDepsFor pkgs)}
           '';
 
-          cargoTestFlags = [ "--no-default-features" ];
-
           meta = with pkgs.lib; {
             description = "Update git references in Nix flake files and Nix expressions";
             homepage = "https://github.com/yuxqiu/nix-update-git";

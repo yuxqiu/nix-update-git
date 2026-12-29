@@ -1,0 +1,16 @@
+{
+  "refs": {},
+  "hashes": [
+    {
+      "request": {
+        "kind": "tarball",
+        "url": "https://gitlab.com/procps-ng/procps/-/archive/v4.0.3/procps-v4.0.3.tar.gz",
+        "root": "stripped_if_one_directory"
+      },
+      "hash": {
+        "sri": "sha256-GVWLPd9wr3e94kEEJKmOk2ghXAFIB+BiSrK6Qzyr+uk=",
+        "nix32": "1sgsmcy47fmj99if01s805f22s4kislj8121waypgbvhvwyqnm8r"
+      }
+    }
+  ]
+}

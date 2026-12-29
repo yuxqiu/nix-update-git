@@ -1,142 +1,62 @@
-use anyhow::{Context, Result};
+use crate::parser::{AttrError, ParsedAttrs};
 
-use crate::parser::{AttrSpec, AttrType, ParsedAttrs};
-use std::sync::LazyLock;
-
-use super::{FlakeForge, Forge, ensure_tilde};
+use super::{ArchiveRev, Forge, Repo, WebForge};
 
 pub struct SourceHut;
 
-const EXTRA_ATTRS: &[AttrSpec] = &[
-    AttrSpec {
-        key: "owner",
-        attr_type: AttrType::String,
-    },
-    AttrSpec {
-        key: "repo",
-        attr_type: AttrType::String,
-    },
-    AttrSpec {
-        key: "domain",
-        attr_type: AttrType::String,
-    },
-    AttrSpec {
-        key: "vc",
-        attr_type: AttrType::String,
-    },
-];
-
-static ATTR_SPEC: LazyLock<Vec<AttrSpec>> = LazyLock::new(|| super::compose_attr_spec(EXTRA_ATTRS));
-
 impl Forge for SourceHut {
-    fn id(&self) -> &'static str {
-        "sourcehut"
-    }
-
     fn nixpkgs_fn_name(&self) -> &'static str {
         "fetchFromSourcehut"
     }
 
-    fn attr_spec(&self) -> &'static [AttrSpec] {
-        &ATTR_SPEC
+    fn nullable_keys(&self) -> &'static [&'static str] {
+        // `pkgs/build-support/fetchsourcehut/default.nix` passes the call's
+        // other attributes on to `fetchgit` as written.
+        super::FETCHGIT_NULLABLE
     }
 
-    fn git_url(&self, parsed: &ParsedAttrs) -> Option<String> {
-        let owner = parsed.strings.get("owner")?;
-        let owner = ensure_tilde(owner);
-        let repo = parsed.strings.get("repo")?;
-        let domain = parsed
-            .strings
-            .get("domain")
-            .map_or("sr.ht", std::string::String::as_str);
-        let vc = parsed
-            .strings
-            .get("vc")
-            .map_or("git", std::string::String::as_str);
-        Some(format!("https://{}.{}/{}/{}", vc, domain, owner, repo))
+    /// `vc ? "git"` (`pkgs/build-support/fetchsourcehut/default.nix`);
+    /// `vc = "hg"` fetches a Mercurial repository with `fetchhg`.
+    fn fetches_git(&self, parsed: &ParsedAttrs) -> Result<bool, AttrError> {
+        Ok(parsed.string("vc")?.is_none_or(|vc| vc == "git"))
     }
 
-    fn display_target(&self, parsed: &ParsedAttrs) -> Option<String> {
-        let owner = parsed.strings.get("owner")?;
-        let owner = ensure_tilde(owner);
-        let repo = parsed.strings.get("repo")?;
-        let domain = parsed
-            .strings
-            .get("domain")
-            .map_or("sr.ht", std::string::String::as_str);
-        let vc = parsed
-            .strings
-            .get("vc")
-            .map_or("git", std::string::String::as_str);
-        Some(format!("{}.{}/{}/{}", vc, domain, owner, repo))
+    /// `https://git.{domain}/{owner}/{repo}`, `owner` as written
+    /// (`pkgs/build-support/fetchsourcehut/default.nix`: `domain ? "sr.ht"`,
+    /// `urlFor`).
+    fn repo(&self, parsed: &ParsedAttrs) -> Result<Repo, AttrError> {
+        let owner = parsed.required_string("owner")?;
+        let repo = parsed.required_string("repo")?;
+        let domain = parsed.string("domain")?.unwrap_or("sr.ht");
+        Ok(Repo::at(format!("https://git.{domain}/{owner}/{repo}")))
     }
 
-    fn archive_url(&self, parsed: &ParsedAttrs, rev: &str) -> Result<String> {
-        let owner = parsed
-            .strings
-            .get("owner")
-            .context("missing 'owner' parameter for fetchFromSourcehut")?;
-        let owner = ensure_tilde(owner);
-        let repo = parsed
-            .strings
-            .get("repo")
-            .context("missing 'repo' parameter for fetchFromSourcehut")?;
-        let domain = parsed
-            .strings
-            .get("domain")
-            .map_or("sr.ht", std::string::String::as_str);
-        let vc = parsed
-            .strings
-            .get("vc")
-            .map_or("git", std::string::String::as_str);
-        Ok(format!(
-            "https://{}.{}/{}/{}/archive/{}.tar.gz",
-            vc, domain, owner, repo, rev
-        ))
+    /// `{baseUrl}/archive/{tag or rev}.tar.gz`, the tag bare
+    /// (`pkgs/build-support/fetchsourcehut/default.nix`: `rev'`).
+    fn archive_url(&self, base: &str, rev: ArchiveRev<'_>) -> String {
+        format!("{base}/archive/{}.tar.gz", rev.name())
+    }
+
+    fn download_rule(&self) -> &'static super::DownloadRule {
+        // `pkgs/build-support/fetchsourcehut/default.nix`: `fetcher = if
+        // fetchSubmodules then vc else "zip"`; the call's other attributes
+        // reach `fetchgit` as written.
+        // The `zip` case sets `postFetch` after the call's attributes
+        // (empty for git).
+        use super::{CheckoutRule, CheckoutSelector, DownloadRule};
+        &DownloadRule {
+            strip_root: true,
+            archive_overrides: &["postFetch"],
+            checkout: Some(CheckoutRule {
+                selectors: &[CheckoutSelector::FetchSubmodules],
+                unset: super::UnsetCheckoutArgs::WITHOUT_SUBMODULES,
+            }),
+        }
     }
 }
 
-impl FlakeForge for SourceHut {
-    fn flake_scheme(&self) -> &'static str {
-        "sourcehut"
-    }
-
-    fn remote_url_for_flake(&self, owner: &str, repo: &str) -> String {
-        let owner = ensure_tilde(owner);
-        format!("https://git.sr.ht/{}/{}", owner, repo)
-    }
-
-    fn display_for_flake(&self, owner: &str, repo: &str) -> String {
-        let owner = ensure_tilde(owner);
-        format!("git.sr.ht/{}/{}", owner, repo)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_remote_url_for_flake_adds_tilde_once() {
-        assert_eq!(
-            SourceHut.remote_url_for_flake("sirhc", "repo"),
-            "https://git.sr.ht/~sirhc/repo"
-        );
-    }
-
-    #[test]
-    fn test_remote_url_for_flake_does_not_double_tilde() {
-        assert_eq!(
-            SourceHut.remote_url_for_flake("~sirhc", "repo"),
-            "https://git.sr.ht/~sirhc/repo"
-        );
-    }
-
-    #[test]
-    fn test_display_for_flake_matches_remote_url_shape() {
-        assert_eq!(
-            SourceHut.display_for_flake("~sirhc", "repo"),
-            "git.sr.ht/~sirhc/repo"
-        );
+impl WebForge for SourceHut {
+    fn claims_web_url(&self, domain: &str, path: &str) -> bool {
+        domain.ends_with(".sr.ht") && path.starts_with('~')
     }
 }

@@ -4,8 +4,8 @@ expression: output_for_insta
 input_file: tests/snapshot/data/update-nix-fetchgit/upstream_version_shared_with_rev.nix
 ---
 tests/snapshot/data/update-nix-fetchgit/upstream_version_shared_with_rev.nix
-  [mk-derivation] github.com/expipiplus1/update-nix-fetchgit
-    mk-derivation.version
+  github.com/expipiplus1/update-nix-fetchgit
+    mkDerivation.version
     - "v0.2.1"
     + <redacted>
     fetchFromGitHub.rev

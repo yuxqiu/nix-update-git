@@ -4,7 +4,7 @@ expression: output_for_insta
 input_file: tests/snapshot/data/fetcher/gitea_act_hash.nix
 ---
 tests/snapshot/data/fetcher/gitea_act_hash.nix
-  [fetcher] gitea.com/gitea/act
+  gitea.com/gitea/act
     fetchFromGitea.hash
     - ""
     + "sha256-wnERl1BSVqjpIdFR7J0zpmC16SH+RcR6lb4YexltM7M="

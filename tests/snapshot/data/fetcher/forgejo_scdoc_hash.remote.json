@@ -1,0 +1,16 @@
+{
+  "refs": {},
+  "hashes": [
+    {
+      "request": {
+        "kind": "tarball",
+        "url": "https://codeberg.org/ddevault/scdoc/archive/1.11.2.tar.gz",
+        "root": "stripped"
+      },
+      "hash": {
+        "sri": "sha256-2NVC+1in1Yt6/XGcHXP+V4AAz8xW/hSq9ctF/Frdgh0=",
+        "nix32": "07c2vmdgqifbynm19zjnrk7h102pzrriv73izmx8pmd7b3xl5mfq"
+      }
+    }
+  ]
+}

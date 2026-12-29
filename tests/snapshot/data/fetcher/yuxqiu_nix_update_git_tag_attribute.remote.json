@@ -1,0 +1,119 @@
+{
+  "refs": {
+    "https://github.com/yuxqiu/nix-update-git": [
+      {
+        "kind": "branch",
+        "name": "main",
+        "sha": "7c9012dadd7dac24f96f935b2f23b505b00a1f1c"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.1.0",
+        "sha": "62b5c0c67eb8cae8b3a694b3e418c5b72f49cb8b"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.1.1",
+        "sha": "02a95dab5d849fd92af722c606686b807f9aecf5"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.2.0",
+        "sha": "359ce5d445ebfdfae1c4af92ca65b88638435606"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.2.1",
+        "sha": "08cb6d2e6b3b848d4316b4c4adebc3d77e4b0e22"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.2.2",
+        "sha": "a9f52dcf63aac144523e4a06441359f13623b224"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.3.0",
+        "sha": "7f92f78d1347749e2920dd7e7a1e440b768faca0"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.3.1",
+        "sha": "3b2572e5f5199b6b449d37fafcc3dd570ee0417c"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.4.0",
+        "sha": "cb802d5dfb0cb60f0e3d494946ca2f6df0bf269b"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.4.1",
+        "sha": "cd1dd5a402d8548929b2bc50b8f505521c2c4063"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.5.0",
+        "sha": "7e2aa250605112cdedbc76f41cda0eb84184788a"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.5.1",
+        "sha": "94342777f31fb9ef60104475518995a621f52c14"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.5.2",
+        "sha": "de7eca93b9994cc56fd246a25fe3b5015a63526a"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.6.0",
+        "sha": "fdcaa589189a3c6277b8feed8edaff14b76a777b"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.6.1",
+        "sha": "82cd13607c3df5922c032d0275714d2ad0a869fa"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.6.2",
+        "sha": "b2c35a8439b94f684bcc862c9d3438330c3d849b"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.6.3",
+        "sha": "a7ff896160a7c95f35b31b08ec0e2ae8987a8ab6"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.6.4",
+        "sha": "b17374c4c1285584abefd1cfde9d0403155b97b0"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.7.0",
+        "sha": "9d6b8ee4d453b8484e234c287f4349efadedeccf"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.7.1",
+        "sha": "7c9012dadd7dac24f96f935b2f23b505b00a1f1c"
+      }
+    ]
+  },
+  "hashes": [
+    {
+      "request": {
+        "kind": "tarball",
+        "url": "https://github.com/yuxqiu/nix-update-git/archive/refs/tags/v0.7.1.tar.gz",
+        "root": "stripped"
+      },
+      "hash": {
+        "sri": "sha256-2aE6xJOwRbiaLiftwsTj/z627JipnsRQuc0/3N6mcdE=",
+        "nix32": "1lbilvgdqgydp58c97m9k3nbcgpzwg2c5v975sdbhidhjg23m8fr"
+      }
+    }
+  ]
+}

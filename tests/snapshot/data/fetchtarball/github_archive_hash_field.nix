@@ -1,4 +1,4 @@
-# redact: new range
+# redact: new
 # GitHub archive URL using hash field instead of sha256, not pinned.
 # Tests that fetchTarball handles the hash field (SRI format) instead of sha256.
 # The ref (v0.1.0) looks like a version, so the tool queries

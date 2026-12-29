@@ -1,217 +1,338 @@
 mod interactive;
-mod patch;
 
-use std::fs;
+use std::collections::HashSet;
+use std::fs::{self, OpenOptions};
+use std::io::{self, Read, Seek, Write};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 
-use anyhow::Result;
-use clap::Parser;
+use anyhow::{Context, Result, bail};
+use clap::{CommandFactory, Parser};
 use nix_update_git::checker::{FileResult, check_file};
-use nix_update_git::cli::ColorMode;
-use nix_update_git::presentation::{FileDiff, render};
-use nix_update_git::rules::{CheckWarning, Update, build_registry};
+use nix_update_git::cli::{Cli, ColorMode, Command, Selection};
+use nix_update_git::patch;
+use nix_update_git::presentation::{FileDiff, render, sanitize};
+use nix_update_git::remote::LiveRemote;
+use nix_update_git::rules::{Update, build_registry};
 use rayon::prelude::*;
 use walkdir::WalkDir;
 
-/// Resolves `--color` against `NO_COLOR`/`CLICOLOR`/`CLICOLOR_FORCE`/CI/TTY
-/// detection (via `anstream`), the same convention `git`/`ripgrep` use.
-/// `Auto` defers entirely to that detection; `Always`/`Never` force it.
-fn resolve_color(mode: ColorMode) -> bool {
+/// What a run does with the updates it finds.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    /// Print the diff.
+    Check,
+    /// Print the diff and write every update.
+    Update,
+    /// Ask about each change and write the accepted ones.
+    UpdateInteractively,
+}
+
+/// Whether `stream` gets color under `mode`: `Auto` follows
+/// `NO_COLOR`/`CLICOLOR`/`CLICOLOR_FORCE` and terminal detection (via
+/// `anstream`), the convention `git` and `ripgrep` use.
+fn use_color(mode: ColorMode, stream: &impl anstream::stream::RawStream) -> bool {
     match mode {
-        ColorMode::Always => anstream::ColorChoice::Always.write_global(),
-        ColorMode::Never => anstream::ColorChoice::Never.write_global(),
-        ColorMode::Auto => {}
+        ColorMode::Always => true,
+        ColorMode::Never => false,
+        ColorMode::Auto => matches!(
+            anstream::AutoStream::choice(stream),
+            anstream::ColorChoice::Always | anstream::ColorChoice::AlwaysAnsi
+        ),
     }
-    matches!(
-        anstream::AutoStream::choice(&std::io::stdout()),
-        anstream::ColorChoice::Always | anstream::ColorChoice::AlwaysAnsi
-    )
 }
 
-fn expand_inputs(inputs: Vec<PathBuf>) -> Vec<PathBuf> {
-    let mut result = Vec::new();
-
-    for input in inputs {
-        if input.is_file() {
-            if input.extension().is_some_and(|ext| ext == "nix") {
-                result.push(input);
-            }
-        } else if input.is_dir() {
-            result.extend(
-                WalkDir::new(input)
-                    .follow_links(false)
-                    .into_iter()
-                    .filter_map(std::result::Result::ok)
-                    .filter(|e| e.file_type().is_file())
-                    .filter(|e| e.path().extension().is_some_and(|ext| ext == "nix"))
-                    .map(walkdir::DirEntry::into_path),
-            );
+/// The files a run reads: each named file whatever its extension, and every
+/// `*.nix` file under each named directory. A file reached more than once
+/// (named twice, named and inside a named directory, or through another
+/// symlink or hard link) is read once, in the order it was first reached:
+/// writing it twice would write the second change over the first.
+fn collect_files(paths: &[PathBuf]) -> Result<Vec<PathBuf>> {
+    let mut files = Vec::new();
+    let mut seen = HashSet::new();
+    let mut add = |file: PathBuf| -> Result<()> {
+        let metadata = fs::metadata(&file)
+            .with_context(|| format!("{}: could not resolve", file.display()))?;
+        if seen.insert((metadata.dev(), metadata.ino())) {
+            files.push(file);
         }
-    }
-
-    result
-}
-
-/// Prints each problem, as an error when it fails the run
-/// ([`CheckWarning::fails_run`]); returns whether any did.
-fn print_warnings(warnings: &[CheckWarning]) -> bool {
-    let mut fails_run = false;
-    for warning in warnings {
-        if warning.fails_run() {
-            eprintln!("Error: {warning}");
-            fails_run = true;
+        Ok(())
+    };
+    for path in paths {
+        let metadata = fs::metadata(path).with_context(|| format!("{}", path.display()))?;
+        if metadata.is_file() {
+            add(path.clone())?;
+        } else if metadata.is_dir() {
+            for entry in WalkDir::new(path).follow_links(false) {
+                let entry = entry.with_context(|| format!("{}: could not list", path.display()))?;
+                if entry.file_type().is_file()
+                    && entry.path().extension().is_some_and(|ext| ext == "nix")
+                {
+                    add(entry.into_path())?;
+                }
+            }
         } else {
-            eprintln!("Warning: {warning}");
+            bail!("{}: not a file or directory", path.display());
         }
     }
-    fails_run
-}
-
-/// Result of trying to apply one file's accepted updates.
-enum ApplyOutcome {
-    /// Nothing to do for this file (no accepted updates).
-    NoUpdates,
-    /// Written successfully.
-    Applied,
-    /// Write failed; the error is already reported to stderr.
-    Failed,
-}
-
-/// Applies `updates` to `path` (if non-empty).
-///
-/// Deliberately silent on success: in `--update` mode the diff already
-/// printed above (or the interactive prompt just answered) says exactly
-/// what changed in this file, so a per-file "Applied N update(s)" line
-/// would only repeat that — and, with one printed per file, made it hard to
-/// tell where one file's report ended and the next began. Callers count
-/// `Applied` outcomes and print a single summary at the end of the run
-/// instead. Failure is still reported here, per-file: unlike a successful
-/// write, it's new information the diff couldn't have shown.
-fn apply_and_report(path: &Path, content: &str, updates: &[Update]) -> ApplyOutcome {
-    if updates.is_empty() {
-        return ApplyOutcome::NoUpdates;
-    }
-    let new_content = patch::apply_updates(content, updates, path);
-    match fs::write(path, &new_content) {
-        Ok(()) => ApplyOutcome::Applied,
-        Err(e) => {
-            eprintln!("Error writing {}: {}", path.display(), e);
-            ApplyOutcome::Failed
-        }
-    }
-}
-
-/// `--update --interactive`: prompt hunk-by-hunk, then apply only the
-/// accepted updates. Returns `(had_errors, files_updated)`.
-fn run_interactive(file_results: &[FileResult], color: bool) -> (bool, usize) {
-    let diffs: Vec<FileDiff> = file_results.iter().map(FileDiff::from_result).collect();
-    let selections = interactive::select(&diffs, color);
-    let mut had_errors = false;
-    let mut files_updated = 0;
-    for (fr, to_apply) in file_results.iter().zip(selections) {
-        match apply_and_report(&fr.file_path, &fr.content, &to_apply) {
-            ApplyOutcome::Applied => files_updated += 1,
-            ApplyOutcome::Failed => had_errors = true,
-            ApplyOutcome::NoUpdates => {}
-        }
-    }
-    (had_errors, files_updated)
-}
-
-/// Default (non-interactive) mode: render each file's diff, and apply every
-/// update when `apply` is set. Returns `(had_errors, files_updated)`.
-fn run_default(
-    file_results: &[FileResult],
-    cli: &nix_update_git::cli::Cli,
-    color: bool,
-    apply: bool,
-) -> (bool, usize) {
-    let mut had_errors = false;
-    let mut files_updated = 0;
-    for fr in file_results {
-        let diff = FileDiff::from_result(fr);
-        match render(&diff, cli.verbose, color) {
-            Some(text) => println!("{text}"),
-            None if cli.verbose => println!("{}: No updates found", fr.file_path.display()),
-            None => {}
-        }
-
-        if apply {
-            let to_apply = fr.all_updates();
-            match apply_and_report(&fr.file_path, &fr.content, &to_apply) {
-                ApplyOutcome::Applied => files_updated += 1,
-                ApplyOutcome::Failed => had_errors = true,
-                ApplyOutcome::NoUpdates => {}
-            }
-        }
-    }
-    (had_errors, files_updated)
-}
-
-fn main() -> Result<()> {
-    let cli = nix_update_git::cli::Cli::parse();
-
-    if cli.files_or_directories.is_empty() {
-        anyhow::bail!("No files specified. Use --help for usage information.");
-    }
-
-    if cli.check && cli.update {
-        anyhow::bail!("--check and --update are mutually exclusive.");
-    }
-
-    let files = expand_inputs(cli.files_or_directories.clone());
-
     if files.is_empty() {
-        anyhow::bail!("No .nix files found in the provided inputs.");
+        bail!("no .nix files found in the given paths");
     }
+    Ok(files)
+}
 
-    rayon::ThreadPoolBuilder::new()
-        .num_threads(cli.jobs)
-        .build_global()?;
+/// Checks every file and prints every problem. Returns the results of the
+/// files that could be read, and whether any problem was found.
+fn check_files(selection: &Selection) -> Result<(Vec<FileResult>, bool)> {
+    let files = collect_files(&selection.paths)?;
+    let registry = build_registry(&selection.rule);
+    let remote = LiveRemote::default();
+    let results: Vec<Result<FileResult>> = files
+        .par_iter()
+        .map(|p| check_file(p, &registry, &remote))
+        .collect();
 
-    let registry = build_registry(&cli.rules);
-
-    let results: Vec<_> = files.par_iter().map(|p| check_file(p, &registry)).collect();
-
-    let mut had_errors = false;
-    let mut file_results: Vec<FileResult> = Vec::new();
-
+    let mut file_results = Vec::new();
+    let mut found_problem = false;
     for result in results {
         match result {
-            Ok(fr) => file_results.push(fr),
+            Ok(fr) => {
+                for problem in &fr.problems {
+                    report_error(format!("{}: {problem}", fr.file_path.display()));
+                    found_problem = true;
+                }
+                file_results.push(fr);
+            }
             Err(e) => {
-                eprintln!("{e}");
-                had_errors = true;
+                report_error(format!("{e:#}"));
+                found_problem = true;
             }
         }
     }
+    Ok((file_results, found_problem))
+}
 
-    for fr in &file_results {
-        had_errors |= print_warnings(&fr.warnings);
+/// Writes each file's new content. Every new content is computed first
+/// (overlapping edits abort before any write), then every target is opened
+/// and read again (a file that cannot be opened, or that changed since it
+/// was checked, aborts before any write), and only then is each file
+/// truncated and rewritten in place, through the handle already open. Writing in place keeps the file's inode, owner,
+/// permissions, links and, for a symlink, the link itself. A write that
+/// still fails (a full disk, an I/O error) can leave that file truncated or
+/// partly written: the error says so and names the files already written.
+fn write_files(edits: Vec<(&Path, &str, Vec<Update>)>) -> Result<usize> {
+    let mut contents = Vec::new();
+    for (path, content, updates) in edits {
+        if !updates.is_empty() {
+            let new_content = patch::apply_updates(content, &updates)
+                .with_context(|| format!("{}", path.display()))?;
+            contents.push((path, content, new_content));
+        }
+    }
+    let mut opened = contents
+        .iter()
+        .map(|(path, checked, content)| {
+            let mut file = OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(path)
+                .with_context(|| format!("{}: could not write", path.display()))?;
+            // The size from the metadata, then that many bytes: a device
+            // (size 0) is never read without end.
+            let mut current = Vec::new();
+            let size = file
+                .metadata()
+                .and_then(|metadata| {
+                    (&mut file).take(metadata.len()).read_to_end(&mut current)?;
+                    Ok(metadata.len())
+                })
+                .with_context(|| format!("{}: could not read it again", path.display()))?;
+            if size != checked.len() as u64 || current != checked.as_bytes() {
+                bail!(
+                    "{}: changed since it was checked; no file was written, run again",
+                    path.display()
+                );
+            }
+            Ok((*path, file, content))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    for (index, (path, file, content)) in opened.iter_mut().enumerate() {
+        if let Err(error) = file
+            .rewind()
+            .and_then(|()| file.set_len(0))
+            .and_then(|()| file.write_all(content.as_bytes()))
+        {
+            let written: Vec<String> = contents[..index]
+                .iter()
+                .map(|(path, _, _)| path.display().to_string())
+                .collect();
+            let written = if written.is_empty() {
+                "no other file was written".to_string()
+            } else {
+                format!("already written: {}", written.join(", "))
+            };
+            let path = path.display();
+            bail!("{path}: could not write: {error}; {path} may be partially written; {written}");
+        }
+    }
+    Ok(contents.len())
+}
+
+/// Runs `check` or `update`. Problems are printed as they are found; the
+/// exit code says whether there were any.
+fn run(selection: &Selection, mode: Mode, color: ColorMode) -> Result<ExitCode> {
+    let (file_results, found_problem) = check_files(selection)?;
+    let diffs: Vec<FileDiff> = file_results.iter().map(FileDiff::from_result).collect();
+
+    if found_problem || mode != Mode::UpdateInteractively {
+        let color = use_color(color, &io::stdout());
+        for diff in &diffs {
+            if let Some(text) = render(diff, color) {
+                println!("{text}");
+            }
+        }
+    }
+    // As with `nix flake update`, a run with a problem writes nothing.
+    if found_problem {
+        if mode != Mode::Check {
+            eprintln!("Error: no file was written because of the errors above.");
+        }
+        return Ok(ExitCode::FAILURE);
     }
 
-    let color = resolve_color(cli.color);
-    // As with `nix flake update`, a run with a problem writes nothing: the
-    // diffs still show what did resolve.
-    let (run_had_errors, files_updated) = if had_errors {
-        run_default(&file_results, &cli, color, false)
-    } else if cli.update && cli.interactive {
-        run_interactive(&file_results, color)
-    } else {
-        run_default(&file_results, &cli, color, cli.update)
+    let selected: Vec<Vec<Update>> = match mode {
+        Mode::Check => return Ok(ExitCode::SUCCESS),
+        Mode::Update => file_results.iter().map(FileResult::all_updates).collect(),
+        Mode::UpdateInteractively => interactive::select(&diffs, use_color(color, &io::stderr()))
+            .context("interactive prompt failed")?,
     };
-    if had_errors && cli.update {
-        eprintln!("Error: no file was written because of the errors above.");
+    let edits = file_results
+        .iter()
+        .zip(selected)
+        .map(|(fr, updates)| (fr.file_path.as_path(), fr.content.as_str(), updates))
+        .collect();
+    let written = write_files(edits)?;
+    if written > 0 {
+        eprintln!("Updated {written} file(s).");
     }
-    had_errors |= run_had_errors;
+    Ok(ExitCode::SUCCESS)
+}
 
-    if files_updated > 0 {
-        println!("Updated {files_updated} file(s).");
+/// Prints an error, its text sanitized: it can carry text from the checked
+/// files, their paths and remotes (URLs, refs, `git` output).
+fn report_error(message: impl std::fmt::Display) {
+    eprintln!("Error: {}", sanitize(&message.to_string()));
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let result = match &cli.command {
+        Command::Check(selection) => run(selection, Mode::Check, cli.color),
+        Command::Update {
+            selection,
+            interactive,
+        } => {
+            let mode = if *interactive {
+                Mode::UpdateInteractively
+            } else {
+                Mode::Update
+            };
+            run(selection, mode, cli.color)
+        }
+        Command::Completions { shell } => {
+            clap_complete::generate(
+                *shell,
+                &mut Cli::command(),
+                "nix-update-git",
+                &mut io::stdout(),
+            );
+            Ok(ExitCode::SUCCESS)
+        }
+    };
+    match result {
+        Ok(code) => code,
+        Err(e) => {
+            report_error(format!("{e:#}"));
+            ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nix_update_git::parser::TextRange;
+
+    fn replace_start(content: &str) -> Vec<Update> {
+        vec![Update::string_literal(
+            "o",
+            "k",
+            content,
+            TextRange { start: 0, end: 0 },
+        )]
     }
 
-    if had_errors {
-        std::process::exit(1);
+    // `/dev/full` exists only on Linux.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_failed_write_names_the_files_already_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let written = dir.path().join("written.nix");
+        fs::write(&written, "{ }").unwrap();
+        // `/dev/full` opens for writing and has size 0, but cannot be
+        // truncated or written.
+        let full = Path::new("/dev/full");
+        let error = write_files(vec![
+            (written.as_path(), "{ }", replace_start("a")),
+            (full, "", replace_start("b")),
+        ])
+        .unwrap_err();
+        let message = format!("{error:#}");
+        assert!(
+            message.starts_with("/dev/full: could not write: "),
+            "{message}"
+        );
+        assert!(
+            message.contains("/dev/full may be partially written; already written: "),
+            "{message}"
+        );
+        assert!(message.contains("written.nix"), "{message}");
+        assert_eq!(fs::read_to_string(&written).unwrap(), "\"a\"{ }");
     }
 
-    Ok(())
+    #[test]
+    fn a_file_changed_since_it_was_checked_stops_every_write() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = dir.path().join("first.nix");
+        let changed = dir.path().join("changed.nix");
+        fs::write(&first, "{ }").unwrap();
+        fs::write(&changed, "{ x = 1; }").unwrap();
+        let error = write_files(vec![
+            (first.as_path(), "{ }", replace_start("a")),
+            (changed.as_path(), "{ }", replace_start("b")),
+        ])
+        .unwrap_err();
+        assert!(
+            format!("{error:#}").contains("changed.nix: changed since it was checked"),
+            "{error:#}"
+        );
+        assert_eq!(fs::read_to_string(&first).unwrap(), "{ }");
+        assert_eq!(fs::read_to_string(&changed).unwrap(), "{ x = 1; }");
+    }
+
+    #[test]
+    fn a_shorter_new_content_leaves_no_old_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("f.nix");
+        fs::write(&path, "abcdef").unwrap();
+        let shorten = vec![Update::string_literal(
+            "f",
+            "k",
+            "x",
+            TextRange { start: 0, end: 6 },
+        )];
+        write_files(vec![(path.as_path(), "abcdef", shorten)]).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "\"x\"");
+    }
 }

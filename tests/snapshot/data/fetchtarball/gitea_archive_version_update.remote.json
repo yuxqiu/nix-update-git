@@ -1,0 +1,257 @@
+{
+  "refs": {
+    "https://gitea.com/gitea/act": [
+      {
+        "kind": "branch",
+        "name": "ci-enhancements",
+        "sha": "7e092df6f0614b6b081e25c30bb1cd5920080c0b"
+      },
+      {
+        "kind": "branch",
+        "name": "fix-yaml-with-prefixed-newline",
+        "sha": "dda9c013a6d4bcb2afa5ab590d0d894dbdfb095e"
+      },
+      {
+        "kind": "branch",
+        "name": "main",
+        "sha": "15dd63a839b4936bbb920f9dc5a7a2e8ff5b01be"
+      },
+      {
+        "kind": "branch",
+        "name": "nektos/master",
+        "sha": "e3da912e2b487e25cc46cb3ed845428b47e2acb6"
+      },
+      {
+        "kind": "tag",
+        "name": "nektos/v0.2.33",
+        "sha": "a9298d936c5265461dd8f6322961232b08fc6d12"
+      },
+      {
+        "kind": "tag",
+        "name": "nektos/v0.2.34",
+        "sha": "7754ba7fcf3f80b76bb4d7cf1edbe5935c8a6bdc"
+      },
+      {
+        "kind": "tag",
+        "name": "nektos/v0.2.43",
+        "sha": "09de42f067404a2f9dd904f3620812bf40a562bb"
+      },
+      {
+        "kind": "tag",
+        "name": "nektos/v0.2.45",
+        "sha": "f1df2ca5d6b315935cf9bb0d2a989175adf4e894"
+      },
+      {
+        "kind": "tag",
+        "name": "nektos/v0.2.49",
+        "sha": "d5d854854651c151ecd914bb6e2e370e0057929a"
+      },
+      {
+        "kind": "tag",
+        "name": "nektos/v0.2.57",
+        "sha": "4fae81efe4cdd9e09e7ef8e874a2d63b1ed98524"
+      },
+      {
+        "kind": "tag",
+        "name": "nektos/v0.2.60",
+        "sha": "d3c8664d3d6acb855ae5418f6d02930c98bf877e"
+      },
+      {
+        "kind": "tag",
+        "name": "nektos/v0.2.61",
+        "sha": "361b7e9f1abe9081edf594aa35dede4eab972c70"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.2.51",
+        "sha": "bd3de1a27bf74db45b5d169ef6845f72ae0f8df0"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.2.59",
+        "sha": "e6fec7324e5f34bce7f5071d2cd96a60a2af94f7"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.233.4",
+        "sha": "c6b8548d35ab4a5fc0f4478ef9f001ee4fbda16f"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.233.5",
+        "sha": "4cacc14d22447358f1d34b4ef556fe1fd9cb9dd0"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.234.0",
+        "sha": "7920109e895138b6db7825f80241bc17192e07ad"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.234.1",
+        "sha": "0a37a03f2eb6f18cb77a0b21882172ae5a903219"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.234.2",
+        "sha": "dca7801682f96b8ddfa1052704654ab9459ba437"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.243.0",
+        "sha": "1dda0aec69cbd3c935a1424e6b8410d56c66d774"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.243.1",
+        "sha": "a8298365fe6923f436c7ed1c5a312f6746562095"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.243.2",
+        "sha": "5e76853b55ab6297090450dccaade27d80870bbd"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.243.3",
+        "sha": "6a876c4f995e200e39e5e425c94b4dbf4479870e"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.243.4",
+        "sha": "0c1f2edb996a87ee17dcf3cfa7259c04be02abd7"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.245.0",
+        "sha": "229dbaf1532c7de89875153186e225b457307a03"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.245.1",
+        "sha": "a94a01bff2576fcf9fefaf879ea09c11e383cdab"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.245.2",
+        "sha": "a94498b482758d8519ca001b2d9e507afd50df11"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.246.0",
+        "sha": "8c56bd3aa5a68666e5200873ee4684d23acd62a6"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.246.1",
+        "sha": "eb1998789344537e8ee35525420ce661dd5edb05"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.246.2",
+        "sha": "cdc6d4bc6a386ad68996cd4e51df4284740b988f"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.249.0",
+        "sha": "22d91e3ac3740bb00e8ec044026f028f811cfb61"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.251.1",
+        "sha": "15045b4fc0f33dfc6ab27b6398195d2c2e3f26ce"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.259.0",
+        "sha": "e6fec7324e5f34bce7f5071d2cd96a60a2af94f7"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.259.1",
+        "sha": "82a3640cf853a2e69f51fa30d77ecfb80b15ef11"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.259.2",
+        "sha": "8ba56a0363aa321f857b3032eacab63ed94e0173"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.260.0",
+        "sha": "0054a45d1babab3105a0ed1a912e7edaa8fe8ec6"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.260.1",
+        "sha": "655f57856336aa31174144416d77c232b4a31731"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.260.2",
+        "sha": "a79d81989f66d9669400d859bd7c7a0d1a8dc60d"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.261.0",
+        "sha": "3fa1dba92bd4ecaa95d12685c333a822be2270a6"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.261.1",
+        "sha": "517d11c67126bd97c88e2faabda0832fff482258"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.261.10",
+        "sha": "3232358e712b050a77d7f557d50f323c4cdba016"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.261.2",
+        "sha": "38e7e9e939a91449bc5ef36cfebdd98197a33680"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.261.3",
+        "sha": "6cdf1e5788dbfa8fe9787a07178c28b64837a61f"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.261.4",
+        "sha": "5da4954b6578b55d7266ae0de4cb4e6eba0a8710"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.261.5",
+        "sha": "65c232c4a5a40e59e257ab5d956b32585f0405d7"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.261.6",
+        "sha": "9924aea78631d3e4e24a0eefb522e0aab1e7f4ab"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.261.7",
+        "sha": "91852faf934e3436fe427d70017b9a630d1421df"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.261.8",
+        "sha": "10368fb4583ba8f90837b84f5c1a3181f1b55625"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.261.9",
+        "sha": "2e98baa34a98a150095961243601c45e405cd200"
+      },
+      {
+        "kind": "tag",
+        "name": "v0.262.0",
+        "sha": "15dd63a839b4936bbb920f9dc5a7a2e8ff5b01be"
+      }
+    ]
+  },
+  "hashes": []
+}

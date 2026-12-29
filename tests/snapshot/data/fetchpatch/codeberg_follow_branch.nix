@@ -1,4 +1,5 @@
-# redact: new range
+# ignored: codeberg.org timed out when recording (2026-12-28); record again when it answers
+# redact: new
 # Codeberg commit URL with # follow:branch master comment.
 # Tests that fetchpatch revision following works for Codeberg (Gitea-compatible)
 # commit URLs. The /commit/ path pattern triggers Gitea-specific URL parsing.

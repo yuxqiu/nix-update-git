@@ -1,4 +1,4 @@
-# redact: new range
+# redact: new
 # GitHub compare URL with # follow:branch main comment.
 # Tests that fetchpatch revision following works for GitHub compare URLs.
 # When # follow:branch main is present on a compare URL, the tool queries

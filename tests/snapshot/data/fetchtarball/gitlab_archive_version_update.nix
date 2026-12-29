@@ -1,4 +1,4 @@
-# redact: new range
+# redact: new
 # GitLab archive URL with version tag, not pinned.
 # Tests that fetchTarball version updates work for GitLab archive URLs.
 # The /-/archive/ path pattern triggers GitLab-specific URL parsing.

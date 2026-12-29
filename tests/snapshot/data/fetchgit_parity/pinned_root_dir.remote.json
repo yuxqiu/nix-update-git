@@ -1,0 +1,26 @@
+{
+  "refs": {},
+  "hashes": [
+    {
+      "request": {
+        "kind": "git",
+        "url": "https://github.com/expipiplus1/update-nix-fetchgit",
+        "rev": "v0.2.1",
+        "fetch_submodules": true,
+        "deep_clone": false,
+        "leave_dot_git": null,
+        "fetch_lfs": false,
+        "branch_name": null,
+        "root_dir": "src",
+        "sparse_checkout": [
+          "src"
+        ],
+        "non_cone_mode": true
+      },
+      "hash": {
+        "sri": "sha256-gH5M/jW6F+mwCo3+e2VhdDu0o1GvGFLHOBWcB+b1aPY=",
+        "nix32": "1xk8ypk0g70m733m465ga6iv8fvlc5jppzld1aqfj5xs6pz4qzl0"
+      }
+    }
+  ]
+}

@@ -1,14 +1,19 @@
 use std::io::{self, Write};
 
-use nix_update_git::presentation::{FileDiff, Hunk, new_line, old_line};
+use nix_update_git::presentation::{FileDiff, Hunk, render_changes};
 use nix_update_git::rules::Update;
 
 /// Walks every hunk across all files in order, prompting `[y,n,a,q,?]` for
 /// each — the same vocabulary as `git add -p`. Returns one `Vec<Update>` per
 /// input `FileDiff`, in the same order, containing only the accepted
 /// updates for that file. `- `/`+ ` lines are colored red/green when `color`
-/// is `true`.
-pub fn select(diffs: &[FileDiff], color: bool) -> Vec<Vec<Update>> {
+/// is `true`. The hunks and prompts go to stderr, so stdout stays the diff.
+///
+/// # Errors
+///
+/// Fails when the prompt cannot be written to stderr or the answer read
+/// from stdin (such as a line that is not UTF-8).
+pub fn select(diffs: &[FileDiff], color: bool) -> io::Result<Vec<Vec<Update>>> {
     let mut result: Vec<Vec<Update>> = diffs.iter().map(|_| Vec::new()).collect();
 
     let hunks: Vec<(usize, &Hunk)> = diffs
@@ -30,20 +35,16 @@ pub fn select(diffs: &[FileDiff], color: bool) -> Vec<Vec<Update>> {
             .as_deref()
             .map(|t| format!(": {t}"))
             .unwrap_or_default();
-        println!(
+        eprintln!(
             "Hunk {}/{} — {}{}",
             n + 1,
             total,
-            diffs[file_idx].path.display(),
+            diffs[file_idx].path,
             target
         );
-        for change in &hunk.changes {
-            println!("    {}", change.field);
-            println!("    {}", old_line(&format!("- {}", change.old), color));
-            println!("    {}", new_line(&format!("+ {}", change.new), color));
-        }
+        eprint!("{}", render_changes(hunk, color));
 
-        match prompt() {
+        match prompt()? {
             Answer::Yes => result[file_idx].extend(hunk.updates.clone()),
             Answer::No => {}
             Answer::All => {
@@ -54,7 +55,7 @@ pub fn select(diffs: &[FileDiff], color: bool) -> Vec<Vec<Update>> {
         }
     }
 
-    result
+    Ok(result)
 }
 
 enum Answer {
@@ -74,25 +75,24 @@ fn parse_answer(input: &str) -> Option<Answer> {
     }
 }
 
-fn prompt() -> Answer {
+fn prompt() -> io::Result<Answer> {
     loop {
-        print!("Apply this hunk? [y,n,a,q,?] ");
-        io::stdout().flush().ok();
+        eprint!("Apply this hunk? [y,n,a,q,?] ");
+        io::stderr().flush()?;
         let mut input = String::new();
         // `read_line` returning 0 bytes means stdin hit EOF (e.g. a
         // non-interactive invocation): quit rather than looping forever
         // re-interpreting an empty read as "skip this hunk".
-        let bytes_read = io::stdin().read_line(&mut input).unwrap_or(0);
-        if bytes_read == 0 {
-            return Answer::Quit;
+        if io::stdin().read_line(&mut input)? == 0 {
+            return Ok(Answer::Quit);
         }
         if let Some(answer) = parse_answer(&input) {
-            return answer;
+            return Ok(answer);
         }
-        println!("y - apply this hunk");
-        println!("n - skip this hunk");
-        println!("a - apply this hunk and all remaining hunks");
-        println!("q - quit; apply nothing further");
+        eprintln!("y - apply this hunk");
+        eprintln!("n - skip this hunk");
+        eprintln!("a - apply this hunk and all remaining hunks");
+        eprintln!("q - quit; apply nothing further");
     }
 }
 

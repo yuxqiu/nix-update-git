@@ -1,4 +1,5 @@
-# redact: new range
+# ignored: codeberg.org timed out when recording (2026-12-28); record again when it answers
+# redact: new
 # Codeberg archive URL with version tag, not pinned.
 # Tests that fetchTarball version updates work for Codeberg archive URLs.
 # The ref (1.9.3) looks like a version, so the tool queries

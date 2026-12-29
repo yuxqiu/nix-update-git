@@ -1,4 +1,4 @@
-# redact: new range
+# redact: new
 # GitLab commit URL with # follow:branch master comment.
 # Tests that fetchpatch revision following works for GitLab commit URLs.
 # The /-/commit/ path pattern triggers GitLab-specific URL parsing.

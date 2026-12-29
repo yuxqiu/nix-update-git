@@ -1,71 +1,39 @@
-use std::path::Path;
+use crate::rules::Update;
+use anyhow::{Result, bail};
 
-use nix_update_git::rules::Update;
+/// Splices `updates` into `content`. Two edits of one byte range mean two
+/// rules claimed the same text, a bug in nix-update-git.
+///
+/// # Errors
+///
+/// Returns an error naming both edits when two of `updates` overlap.
+pub fn apply_updates(content: &str, updates: &[Update]) -> Result<String> {
+    let mut sorted: Vec<&Update> = updates.iter().collect();
+    sorted.sort_by_key(|u| u.range().start);
 
-pub fn apply_updates(content: &str, updates: &[Update], file_path: &Path) -> String {
-    let mut sorted_updates: Vec<&Update> = updates.iter().collect();
-    sorted_updates.sort_by_key(|u| u.range.start);
-
-    let mut valid_updates: Vec<&Update> = Vec::new();
-    let mut had_overlaps = false;
-
-    for update in &sorted_updates {
-        if let Some(last) = valid_updates.last()
-            && update.range.start < last.range.end
-        {
-            had_overlaps = true;
-            let old1 = &content[last.range.start..last.range.end];
-            let old2 = &content[update.range.start..update.range.end];
-            eprintln!(
-                "Warning: overlapping update ranges detected in {}:",
-                file_path.display()
+    for pair in sorted.windows(2) {
+        let (first, second) = (pair[0], pair[1]);
+        if second.range().start < first.range().end {
+            bail!(
+                "the edits of {} (bytes {}..{}) and {} (bytes {}..{}) overlap. \
+                 This is a bug in nix-update-git v{}-{}: please report it at \
+                 https://github.com/yuxqiu/nix-update-git/issues with the file",
+                first.field(),
+                first.range().start,
+                first.range().end,
+                second.field(),
+                second.range().start,
+                second.range().end,
+                env!("CARGO_PKG_VERSION"),
+                env!("GIT_HASH"),
             );
-            eprintln!(
-                "  update '{}' at bytes {}..{} ({} -> {}) overlaps with update '{}' at bytes {}..{} ({} -> {})",
-                last.field,
-                last.range.start,
-                last.range.end,
-                old1,
-                last.replacement,
-                update.field,
-                update.range.start,
-                update.range.end,
-                old2,
-                update.replacement,
-            );
-            continue;
         }
-        valid_updates.push(update);
     }
 
     let mut result = content.to_string();
-    for update in valid_updates.into_iter().rev() {
-        let start = update.range.start;
-        let end = update.range.end;
-        if start >= result.len() || end > result.len() || start >= end {
-            eprintln!(
-                "Warning: skipping update with invalid range {}..{} (file length {})",
-                start,
-                end,
-                result.len()
-            );
-            continue;
-        }
-        result.replace_range(start..end, &update.replacement);
+    for update in sorted.into_iter().rev() {
+        let range = update.range();
+        result.replace_range(range.start..range.end, update.replacement());
     }
-
-    if had_overlaps {
-        eprintln!(
-            "Warning: some updates in {} were skipped due to overlapping ranges.",
-            file_path.display()
-        );
-        eprintln!(
-            r"  This is likely a bug in nix-update-git (v{}-{}). Please report it at
-  https://github.com/yuxqiu/nix-update-git/issues — include the version, the file(s) involved, and the warnings above.",
-            env!("CARGO_PKG_VERSION"),
-            env!("GIT_HASH")
-        );
-    }
-
-    result
+    Ok(result)
 }

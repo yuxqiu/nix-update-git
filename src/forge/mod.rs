@@ -2,9 +2,10 @@
 //! Bitbucket, `RepoOrCz`, Gitiles).
 //!
 //! Each forge is one small `Forge` impl registered in `FORGES`. Adding a new
-//! forge means adding one file and one line here — nothing in
-//! `rules/fetcher/{kind,mod,tarball}.rs` or `rules/flake_input.rs` needs to
-//! change, since those all dispatch through this trait generically.
+//! forge means adding one file and one line here — the rules dispatch
+//! through this trait generically. A forge whose commit, compare and archive
+//! web URLs `fetchpatch` and `fetchTarball` name also implements `WebForge`
+//! (`web_url.rs`, registered in `WEB_FORGES`).
 //!
 //! The rule for what's a forge: does the nixpkgs fetcher function name
 //! follow the `fetchFrom<Name>` convention (`fetchFromGitHub`,
@@ -23,134 +24,280 @@ mod gitiles;
 mod gitlab;
 mod repoorcz;
 mod sourcehut;
+pub mod web_url;
 
-use anyhow::Result;
+use crate::parser::{AttrError, ParsedAttrs};
+use crate::remote::RefKind;
+pub use web_url::{ArchiveRef, WebForge, WebRef, WebShape, WebUrl};
 
-use crate::parser::{AttrSpec, AttrType, ParsedAttrs};
-
-/// Attribute keys shared by every forge's fetcher call (`fetchFromGitHub`,
-/// `fetchFromGitLab`, ...).
-///
-/// Everything except the keys that identify *which* repo
-/// (owner/repo/domain-ish), which each forge composes in via
-/// `compose_attr_spec()`.
-pub const COMMON_GIT_ATTRS: &[AttrSpec] = &[
-    AttrSpec {
-        key: "tag",
-        attr_type: AttrType::String,
-    },
-    AttrSpec {
-        key: "rev",
-        attr_type: AttrType::String,
-    },
-    AttrSpec {
-        key: "ref",
-        attr_type: AttrType::String,
-    },
-    AttrSpec {
-        key: "hash",
-        attr_type: AttrType::String,
-    },
-    AttrSpec {
-        key: "sha256",
-        attr_type: AttrType::String,
-    },
-    AttrSpec {
-        key: "fetchSubmodules",
-        attr_type: AttrType::Bool,
-    },
-    AttrSpec {
-        key: "deepClone",
-        attr_type: AttrType::Bool,
-    },
-    AttrSpec {
-        key: "leaveDotGit",
-        attr_type: AttrType::Bool,
-    },
-    AttrSpec {
-        key: "fetchLFS",
-        attr_type: AttrType::Bool,
-    },
-    AttrSpec {
-        key: "branchName",
-        attr_type: AttrType::String,
-    },
-    AttrSpec {
-        key: "rootDir",
-        attr_type: AttrType::String,
-    },
-    AttrSpec {
-        key: "sparseCheckout",
-        attr_type: AttrType::ListString,
-    },
-    AttrSpec {
-        key: "forceFetchGit",
-        attr_type: AttrType::Bool,
-    },
-];
-
-/// A git hosting forge reachable through a `fetchFromX`-style nixpkgs
-/// fetcher (or, for `Gitiles`, a `url`-keyed equivalent — see the module
-/// doc for why it's still a `Forge`).
+/// A git hosting forge reachable through a `fetchFrom<Name>` nixpkgs
+/// fetcher.
 pub trait Forge: Sync {
-    /// Stable identifier, used for equality/debug and dispatch.
-    fn id(&self) -> &'static str;
-
     /// The nixpkgs fetcher function name this forge is invoked through,
     /// e.g. `"fetchFromGitHub"`.
     fn nixpkgs_fn_name(&self) -> &'static str;
 
-    /// HTTPS remote URL for `git ls-remote`, resolved from parsed
-    /// fetcher/derivation attrs.
-    fn git_url(&self, parsed: &ParsedAttrs) -> Option<String>;
+    /// The attributes for which this forge's nixpkgs
+    /// fetcher takes `null` as its default, itself or by passing them on to
+    /// `fetchgit`. Each forge cites its nixpkgs fetcher.
+    fn nullable_keys(&self) -> &'static [&'static str];
 
-    /// Same information without the scheme — what's shown to the user.
-    fn display_target(&self, parsed: &ParsedAttrs) -> Option<String>;
-
-    /// Tarball/archive download URL for a given rev (used by the `Tarball`
-    /// hash strategy).
+    /// Whether a call with attributes `parsed` fetches a git repository. A
+    /// call that does not is not a source this tool updates, like a call of
+    /// a fetcher it does not know.
     ///
     /// # Errors
     ///
-    /// Returns an error if `parsed` is missing an attribute required to
-    /// build the URL (e.g. `owner`/`repo`).
-    fn archive_url(&self, parsed: &ParsedAttrs, rev: &str) -> Result<String>;
+    /// When the attribute that tells cannot be read.
+    fn fetches_git(&self, _parsed: &ParsedAttrs) -> Result<bool, AttrError> {
+        Ok(true)
+    }
 
-    /// Full attribute schema: `COMMON_GIT_ATTRS` plus this forge's own
-    /// (owner/repo/domain-ish keys). Not a default method: each impl caches
-    /// its own composed spec in a `LazyLock` (via `compose_attr_spec`) so
-    /// this stays a zero-allocation `&'static` lookup rather than
-    /// reassembling the `Vec` on every call.
-    fn attr_spec(&self) -> &'static [AttrSpec];
+    /// The repository a call with attributes `parsed` names, built from its
+    /// location attributes as nixpkgs builds it.
+    ///
+    /// # Errors
+    ///
+    /// When a location attribute the URL needs is unset or not a string
+    /// (`AttrError::NotLiteral` when it needs evaluation).
+    fn repo(&self, parsed: &ParsedAttrs) -> Result<Repo, AttrError>;
+
+    /// The URL of the archive `fetchzip` downloads of a repository whose
+    /// [`Repo::archive_base`] is `base`, at `rev`, as nixpkgs builds it.
+    fn archive_url(&self, base: &str, rev: ArchiveRev<'_>) -> String;
+
+    /// How this forge's nixpkgs fetcher chooses between downloading the
+    /// archive and checking the repository out. Each forge cites its
+    /// nixpkgs fetcher.
+    fn download_rule(&self) -> &'static DownloadRule;
 }
 
-/// Composes `COMMON_GIT_ATTRS` with a forge's own attrs.
-///
-/// Each `Forge` impl calls this once, inside a `static ATTR_SPEC:
-/// LazyLock<Vec<AttrSpec>>`, to implement `attr_spec()` — see any forge
-/// module for the pattern.
-#[must_use]
-pub fn compose_attr_spec(extra: &'static [AttrSpec]) -> Vec<AttrSpec> {
-    COMMON_GIT_ATTRS.iter().chain(extra).cloned().collect()
+/// Where a git fetcher's repository is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Repo {
+    /// The URL `git ls-remote` and `nix-prefetch-git` read it from.
+    pub git_url: String,
+    /// What the forge's archive URL is built on: `git_url`, except for
+    /// GitLab, whose archive is served by its API.
+    pub archive_base: String,
 }
 
-/// A `Forge` that also supports the `scheme:owner/repo` flake input
-/// shorthand (`github:owner/repo`, `gitlab:owner/repo`, ...).
+impl Repo {
+    /// The repository at `git_url`, archived under the same URL.
+    #[must_use]
+    pub fn at(git_url: String) -> Self {
+        Self {
+            archive_base: git_url.clone(),
+            git_url,
+        }
+    }
+
+    /// How the diff shows the repository: its URL without the scheme.
+    #[must_use]
+    pub fn display_target(&self) -> String {
+        strip_url_scheme(&self.git_url).to_string()
+    }
+}
+
+/// The ref an archive is downloaded at, and the attribute that names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArchiveRev<'a> {
+    Tag(&'a str),
+    Rev(&'a str),
+}
+
+impl<'a> ArchiveRev<'a> {
+    /// The ref as nixpkgs' `getRevWithTag` gives it: `refs/tags/<tag>` for a
+    /// tag, else the rev (`pkgs/build-support/fetchgit/default.nix`).
+    #[must_use]
+    pub fn with_tag_ref(self) -> String {
+        match self {
+            Self::Tag(tag) => format!("{}{tag}", RefKind::Tag.namespace()),
+            Self::Rev(rev) => rev.to_string(),
+        }
+    }
+
+    /// The tag or rev itself.
+    #[must_use]
+    pub const fn name(self) -> &'a str {
+        match self {
+            Self::Tag(name) | Self::Rev(name) => name,
+        }
+    }
+}
+
+/// An attribute that can make a forge fetcher check the repository out
+/// instead of downloading the forge's archive.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CheckoutSelector {
+    ForceFetchGit,
+    FetchSubmodules,
+    LeaveDotGit,
+    DeepClone,
+    FetchLfs,
+    /// A non-empty `rootDir`.
+    RootDir,
+    /// A non-empty `sparseCheckout`.
+    SparseCheckout,
+    /// A non-empty `postCheckout`.
+    PostCheckout,
+}
+
+impl CheckoutSelector {
+    /// The attribute this selector reads.
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::ForceFetchGit => "forceFetchGit",
+            Self::FetchSubmodules => "fetchSubmodules",
+            Self::LeaveDotGit => "leaveDotGit",
+            Self::DeepClone => "deepClone",
+            Self::FetchLfs => "fetchLFS",
+            Self::RootDir => "rootDir",
+            Self::PostCheckout => "postCheckout",
+            Self::SparseCheckout => "sparseCheckout",
+        }
+    }
+
+    /// Whether the call sets this attribute to other than its default.
+    ///
+    /// # Errors
+    ///
+    /// When the attribute cannot be read.
+    pub fn is_set(self, parsed: &ParsedAttrs) -> Result<bool, AttrError> {
+        let key = self.key();
+        Ok(match self {
+            Self::ForceFetchGit
+            | Self::FetchSubmodules
+            | Self::LeaveDotGit
+            | Self::DeepClone
+            | Self::FetchLfs => parsed.bool(key)? == Some(true),
+            Self::RootDir | Self::PostCheckout => {
+                parsed.string(key)?.is_some_and(|value| !value.is_empty())
+            }
+            Self::SparseCheckout => parsed
+                .string_list(key)?
+                .is_some_and(|dirs| !dirs.is_empty()),
+        })
+    }
+}
+
+/// How a forge's nixpkgs fetcher downloads: `fetchzip` on its archive, or
+/// `fetchgit` when the call sets an attribute that selects a checkout.
+#[derive(Debug)]
+pub struct DownloadRule {
+    /// The `stripRoot` `fetchzip` unpacks the archive with when the call
+    /// sets none.
+    pub strip_root: bool,
+    /// The attributes the fetcher replaces with its own value before
+    /// downloading the archive, so that what the call sets for them does
+    /// not change the hash.
+    pub archive_overrides: &'static [&'static str],
+    /// When the fetcher checks the repository out instead; `None` when it
+    /// always downloads the archive.
+    pub checkout: Option<CheckoutRule>,
+}
+
+/// When a fetcher checks a repository out: the call sets one of
+/// `selectors`; `fetchgit` is then given `unset` for the attributes the
+/// call does not set.
+#[derive(Debug)]
+pub struct CheckoutRule {
+    pub selectors: &'static [CheckoutSelector],
+    pub unset: UnsetCheckoutArgs,
+}
+
+/// What a fetcher checks a repository out with for attributes the call
+/// does not set; `None`: nothing is given, so `fetchgit`'s own default
+/// applies.
+#[derive(Debug, Clone, Copy)]
+pub struct UnsetCheckoutArgs {
+    pub leave_dot_git: Option<bool>,
+    pub sparse_checkout: Option<&'static [&'static str]>,
+    pub fetch_submodules: bool,
+}
+
+impl UnsetCheckoutArgs {
+    /// `fetchgit`'s own defaults (`pkgs/build-support/fetchgit/default.nix`:
+    /// `fetchSubmodules ? true`).
+    pub const FETCHGIT: Self = Self {
+        leave_dot_git: None,
+        sparse_checkout: None,
+        fetch_submodules: true,
+    };
+
+    /// `fetchgit`'s defaults but without submodules, as a `fetchFrom*` that
+    /// passes the call's other attributes on as written gives them
+    /// (`pkgs/build-support/fetchgithub/default.nix`: `fetchSubmodules =
+    /// false; # This differs from fetchgit's default`;
+    /// `pkgs/build-support/fetchsourcehut/default.nix`: `fetchSubmodules ?
+    /// false`).
+    pub const WITHOUT_SUBMODULES: Self = Self {
+        fetch_submodules: false,
+        ..Self::FETCHGIT
+    };
+}
+
+/// `fetchFromGitHub`'s rule, shared by the forges built on it.
 ///
-/// A separate trait rather than optional `Forge` methods: only some forges
-/// support this, and callers that need it (`flake_input.rs`) should hold a
-/// `&dyn FlakeForge` so the methods are provably callable — no runtime
-/// check, no panic path for forges that don't support it.
-pub trait FlakeForge: Forge {
-    /// The scheme itself, e.g. `"github"` for `github:owner/repo`.
-    fn flake_scheme(&self) -> &'static str;
+/// Every attribute of `fetchZipDefaults` selects a checkout, and
+/// `leaveDotGit` and `sparseCheckout` are passed on as `null` when unset;
+/// the archive is unpacked with its root stripped, and `extension =
+/// "tar.gz"` is set after the call's attributes
+/// (`pkgs/build-support/fetchgithub/default.nix`, `fetchZipDefaults`,
+/// `fetchZipNullableArgs`).
+pub const GITHUB_DOWNLOAD: DownloadRule = DownloadRule {
+    strip_root: true,
+    archive_overrides: &["extension"],
+    checkout: Some(CheckoutRule {
+        selectors: &[
+            CheckoutSelector::ForceFetchGit,
+            CheckoutSelector::FetchSubmodules,
+            CheckoutSelector::LeaveDotGit,
+            CheckoutSelector::DeepClone,
+            CheckoutSelector::FetchLfs,
+            CheckoutSelector::RootDir,
+            CheckoutSelector::SparseCheckout,
+            CheckoutSelector::PostCheckout,
+        ],
+        unset: UnsetCheckoutArgs::WITHOUT_SUBMODULES,
+    }),
+};
 
-    /// HTTPS remote URL for the flake shorthand, which carries no
-    /// domain-override attrs (unlike `Forge::git_url`).
-    fn remote_url_for_flake(&self, owner: &str, repo: &str) -> String;
+/// The attributes of `fetchgit` that take `null` as their default, and so
+/// of a forge that passes them on as written.
+///
+/// `pkgs/build-support/fetchgit/default.nix`: `tag ? null`, `rev ? null`,
+/// `leaveDotGit ? null`, `sparseCheckout ? null`, `nonConeMode ? null`,
+/// `branchName ? null`.
+pub const FETCHGIT_NULLABLE: &[&str] = &[
+    "tag",
+    "rev",
+    "leaveDotGit",
+    "sparseCheckout",
+    "nonConeMode",
+    "branchName",
+];
 
-    /// Same, for display.
-    fn display_for_flake(&self, owner: &str, repo: &str) -> String;
+/// The nullable attributes of `fetchFromGitHub` and the forges that call it.
+///
+/// `leaveDotGit` and `sparseCheckout` are `fetchZipNullableArgs`, and the
+/// others of `FETCHGIT_NULLABLE` reach `fetchgit` as written
+/// (`pkgs/build-support/fetchgithub/default.nix`).
+pub const GITHUB_NULLABLE: &[&str] = FETCHGIT_NULLABLE;
+
+/// The repository URL `fetchFromGitHub` builds: `https://{githubBase}/{owner}/{repo}`.
+fn github_url(base: &str, parsed: &ParsedAttrs) -> Result<Repo, AttrError> {
+    let owner = parsed.required_string("owner")?;
+    let repo = parsed.required_string("repo")?;
+    Ok(Repo::at(format!("https://{base}/{owner}/{repo}")))
+}
+
+/// The archive URL `fetchFromGitHub` builds: `{baseUrl}/archive/{rev}.tar.gz`,
+/// with `rev` from `getRevWithTag`
+/// (`pkgs/build-support/fetchgithub/default.nix`).
+fn github_archive_url(base: &str, rev: ArchiveRev<'_>) -> String {
+    format!("{base}/archive/{}.tar.gz", rev.with_tag_ref())
 }
 
 /// All registered forges. Adding one means implementing `Forge` in its own
@@ -167,28 +314,25 @@ pub const FORGES: &[&dyn Forge] = &[
     &gitiles::Gitiles,
 ];
 
-/// The subset of `FORGES` that also implement `FlakeForge`. `flake_input.rs`
-/// iterates this (not `FORGES`) to recognize `scheme:owner/repo` shorthand.
-pub const FLAKE_FORGES: &[&dyn FlakeForge] =
-    &[&github::GitHub, &gitlab::GitLab, &sourcehut::SourceHut];
+/// The forges whose web URLs (`WebUrl`) are recognized.
+///
+/// Their claims are tried in this order: `SourceHut` and GitLab by path shape, Bitbucket and GitHub
+/// by domain, and Gitea last, for any other host (Forgejo and Codeberg
+/// share its URL shapes).
+pub const WEB_FORGES: &[&dyn WebForge] = &[
+    &sourcehut::SourceHut,
+    &gitlab::GitLab,
+    &bitbucket::Bitbucket,
+    &github::GitHub,
+    &gitea::Gitea,
+];
 
 pub fn find_by_fn_name(name: &str) -> Option<&'static dyn Forge> {
     FORGES.iter().copied().find(|f| f.nixpkgs_fn_name() == name)
 }
 
-/// Normalizes an owner for forges (currently only `SourceHut`) that require a
-/// `~` prefix, adding it if missing.
-pub(crate) fn ensure_tilde(owner: &str) -> String {
-    if owner.starts_with('~') {
-        owner.to_string()
-    } else {
-        format!("~{}", owner)
-    }
-}
-
-/// Strips a known URL scheme prefix, for forges/kinds that display a raw
-/// `url` attribute as-is rather than reformatting it (Gitiles, and the
-/// non-forge `fetchgit`/`builtins.fetchGit` kinds).
+/// Strips a known URL scheme prefix: how a repository or URL is shown in
+/// the diff.
 pub(crate) fn strip_url_scheme(url: &str) -> &str {
     url.strip_prefix("https://")
         .or_else(|| url.strip_prefix("http://"))
@@ -197,34 +341,11 @@ pub(crate) fn strip_url_scheme(url: &str) -> &str {
         .unwrap_or(url)
 }
 
-/// The path segment identifying `rev` in an archive URL: `refs/tags/<rev>`
-/// when the call pins by `tag` (some hosts require the full ref path for
-/// tag archives), otherwise the bare `rev`.
-pub(crate) fn tag_or_rev(parsed: &ParsedAttrs, rev: &str) -> String {
-    if parsed.strings.contains_key("tag") {
-        format!("refs/tags/{}", rev)
-    } else {
-        rev.to_string()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::collections::HashSet;
 
     use super::*;
-
-    /// `FetcherKind`'s `PartialEq` compares forges by `id()` string, and
-    /// `find_by_fn_name`/`find_by_scheme`-style lookups return the first
-    /// match — both silently misbehave if two registered forges share an
-    /// id or fetcher/scheme name (a copy-pasted new forge forgetting to
-    /// change one of these would compile fine and fail silently). Assert
-    /// uniqueness explicitly so that shows up as a test failure instead.
-    #[test]
-    fn test_forge_ids_are_unique() {
-        let ids: HashSet<&str> = FORGES.iter().map(|f| f.id()).collect();
-        assert_eq!(ids.len(), FORGES.len(), "duplicate Forge::id() in FORGES");
-    }
 
     #[test]
     fn test_forge_fn_names_are_unique() {
@@ -234,30 +355,5 @@ mod tests {
             FORGES.len(),
             "duplicate Forge::nixpkgs_fn_name() in FORGES"
         );
-    }
-
-    #[test]
-    fn test_flake_forge_schemes_are_unique() {
-        let schemes: HashSet<&str> = FLAKE_FORGES.iter().map(|f| f.flake_scheme()).collect();
-        assert_eq!(
-            schemes.len(),
-            FLAKE_FORGES.len(),
-            "duplicate FlakeForge::flake_scheme() in FLAKE_FORGES"
-        );
-    }
-
-    #[test]
-    fn test_tag_or_rev_uses_bare_rev_without_tag_key() {
-        let parsed = ParsedAttrs::default();
-        assert_eq!(tag_or_rev(&parsed, "v1.0.0"), "v1.0.0");
-    }
-
-    #[test]
-    fn test_tag_or_rev_uses_refs_tags_path_with_tag_key() {
-        let mut parsed = ParsedAttrs::default();
-        parsed
-            .strings
-            .insert("tag".to_string(), "v1.0.0".to_string());
-        assert_eq!(tag_or_rev(&parsed, "v1.0.0"), "refs/tags/v1.0.0");
     }
 }

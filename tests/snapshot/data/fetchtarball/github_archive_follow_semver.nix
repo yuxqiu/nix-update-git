@@ -1,9 +1,9 @@
-# redact: new range
+# redact: new
 # GitHub archive URL with # follow:semver ^0.1 comment.
 # Tests that fetchTarball semver following works for GitHub archive URLs.
 # The # follow:semver ^0.1 comment instructs the tool to find the latest
 # semver-compatible tag and replace the ref in the URL.
-# Since the matching tag changes over time, `new` and `range` are redacted.
+# Since the matching tag changes over time, `new` is redacted.
 {
   src = fetchTarball {
     # follow:semver ^0.1

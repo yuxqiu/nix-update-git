@@ -1,7 +1,5 @@
-use super::common::TestRepo;
-use assert_cmd::Command;
-use std::fs;
-use tempfile::tempdir;
+use super::common::{TestFile, TestRepo};
+use predicates::str::{contains, is_empty};
 
 #[test]
 fn test_build_vim_plugin_detects_version_and_rev_update() {
@@ -24,15 +22,11 @@ fn test_build_vim_plugin_detects_version_and_rev_update() {
         sha
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg(nix_path.to_str().unwrap());
-    cmd.assert()
+    file.check()
         .success()
-        .stdout(predicates::str::contains("build-vim-plugin.version"));
+        .stdout(contains("buildVimPlugin.version"));
 }
 
 #[test]
@@ -54,15 +48,9 @@ fn test_build_vim_plugin_no_update_when_version_is_latest() {
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--verbose").arg(nix_path.to_str().unwrap());
-    cmd.assert()
-        .success()
-        .stdout(predicates::str::contains("No updates found"));
+    file.check().success().stdout(is_empty());
 }
 
 #[test]
@@ -84,16 +72,12 @@ fn test_build_vim_plugin_updates_when_rev_matches_version() {
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg(nix_path.to_str().unwrap());
-    cmd.assert()
+    file.check()
         .success()
-        .stdout(predicates::str::contains("build-vim-plugin.version"))
-        .stdout(predicates::str::contains("fetchgit.rev"));
+        .stdout(contains("buildVimPlugin.version"))
+        .stdout(contains("fetchgit.rev"));
 }
 
 #[test]
@@ -115,15 +99,9 @@ fn test_build_vim_plugin_update_applies() {
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--update").arg(nix_path.to_str().unwrap());
-    cmd.assert().success();
-
-    let updated = fs::read_to_string(&nix_path).unwrap();
+    let updated = file.updated();
     assert!(
         updated.contains("v2.0.0"),
         "File should contain v2.0.0 after update, got: {}",
@@ -152,15 +130,9 @@ fn test_build_vim_plugin_pinned() {
         sha
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--verbose").arg(nix_path.to_str().unwrap());
-    cmd.assert()
-        .success()
-        .stdout(predicates::str::contains("No updates found"));
+    file.check().success().stdout(is_empty());
 }
 
 #[test]
@@ -184,14 +156,10 @@ fn test_build_vim_plugin_enabled_by_default() {
         sha
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    // No --rules flag: build-vim-plugin should be on by default.
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg(nix_path.to_str().unwrap());
-    cmd.assert()
+    // No --rule flag: build-vim-plugin should be on by default.
+    file.check()
         .success()
-        .stdout(predicates::str::contains("build-vim-plugin.version"));
+        .stdout(contains("buildVimPlugin.version"));
 }

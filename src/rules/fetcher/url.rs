@@ -1,0 +1,501 @@
+//! URL fetchers (`fetchpatch`, `fetchTarball`): a forge web URL whose ref
+//! moves to a newer tag or to what a `# follow:` directive picks, and the
+//! hash of what the URL serves. The two differ only in what is hashed.
+
+use crate::forge::WebUrl;
+use crate::parser::ParsedAttrs;
+use crate::remote::{HashRequest, NewRef, Remote};
+use crate::rules::follow::{RefPolicy, VersionPolicy};
+use crate::rules::plan::{self, HashFields, Plan, SourceAt};
+use crate::rules::traits::{Problem, Update};
+use crate::utils::PatchOptions;
+use crate::utils::TarballRoot;
+
+use super::attrs::{UrlCall, UrlSource};
+use super::extract::{Placement, SrcOf};
+use super::kind::{FetcherKind, UrlFetcher};
+use super::unreproducible::{Unreproducible, require_default};
+
+pub(super) fn check(
+    remote: &dyn Remote,
+    call: &UrlCall,
+    placement: &Placement,
+) -> Result<Vec<Update>, Problem> {
+    let UrlCall {
+        source: UrlSource { fetcher, url },
+        parsed,
+    } = call;
+    let fetcher = *fetcher;
+    let src_policy;
+    let (policy, src_of) = match placement {
+        Placement::Standalone(policy) => (policy, None),
+        Placement::SrcOf(src_of, policy) => {
+            src_policy = RefPolicy::Version(*policy);
+            (&src_policy, Some(src_of))
+        }
+    };
+    let web = WebUrl::parse(url);
+    let moved = match moving_web_url(policy, web.as_ref(), url)? {
+        Some(web) => {
+            let git_url = web.git_remote_url();
+            let refs = plan::refs(remote, &git_url)?;
+            policy
+                .next_ref(web.current_ref(), &refs, &git_url)?
+                .map(|new_ref| (web, new_ref))
+        }
+        None => None,
+    };
+    let mut edits = Vec::new();
+    if let (Some(src_of), Some((web, new_ref))) = (src_of, &moved) {
+        edits.push(version_edit(src_of, url, web, new_ref)?);
+    }
+    let new_url = moved.map(|(web, new_ref)| web.replace_ref(&new_ref));
+    decide(edits, parsed, fetcher, url, new_url.as_deref())?.finish(remote)
+}
+
+/// The edit moving the version of the derivation `src_of` with its URL,
+/// from `web`'s ref to `new_ref`. A version that does not name the URL's
+/// ref is a problem: the source would move without it.
+fn version_edit(
+    src_of: &SrcOf,
+    url: &str,
+    web: &WebUrl,
+    new_ref: &NewRef,
+) -> Result<Update, Problem> {
+    src_of
+        .version
+        .after_move(web.current_ref(), new_ref.name())
+        .map(|new_version| src_of.version.edit(src_of.function, &new_version))
+        .ok_or_else(|| Problem::SrcMovesWithoutVersion {
+            url: url.to_string(),
+            new_url: web.replace_ref(new_ref),
+            function: src_of.function.to_string(),
+        })
+}
+
+/// The web URL whose ref may move under `policy`, or `None` when nothing
+/// moves: the call is pinned, or the URL names no version. A `# follow:`
+/// on a URL that is no known forge's web URL is a problem.
+fn moving_web_url<'a>(
+    policy: &RefPolicy,
+    web: Option<&'a WebUrl>,
+    url: &str,
+) -> Result<Option<&'a WebUrl>, Problem> {
+    match policy {
+        RefPolicy::Version(VersionPolicy::Pinned) => Ok(None),
+        RefPolicy::Follow(_) => web.map(Some).ok_or_else(|| Problem::FollowUnrecognizedUrl {
+            url: url.to_string(),
+        }),
+        RefPolicy::Version(VersionPolicy::Latest) => Ok(web.filter(|web| web.is_version_ref())),
+    }
+}
+
+/// The edits once the URL has moved to `new_url` (or stayed): `edits`, the
+/// URL, and the hash when it went stale or is empty. A patch whose hash is
+/// needed but cannot be computed here is `Problem::HashNotReproducible`.
+fn decide(
+    mut edits: Vec<Update>,
+    parsed: &ParsedAttrs,
+    fetcher: UrlFetcher,
+    url: &str,
+    new_url: Option<&str>,
+) -> Result<Plan, Problem> {
+    let kind = FetcherKind::Url(fetcher);
+    if let Some(new_url) = new_url {
+        let (_, range) = parsed
+            .written("url")
+            .ok_or_else(|| Problem::UrlListNotRewritable {
+                url: url.to_string(),
+                new_url: new_url.to_string(),
+            })?;
+        edits.push(Update::string_literal(kind.name(), "url", new_url, range));
+    }
+    let current = (!url.is_empty()).then_some(url);
+    let at = new_url.map_or(SourceAt::Current(current), SourceAt::Moved);
+    Plan::new(edits, HashFields::of(kind, parsed), url, at, |at| {
+        let at = at.to_string();
+        match fetcher {
+            UrlFetcher::FetchTarball => Ok(HashRequest::Tarball {
+                url: at,
+                root: TarballRoot::StrippedIfOneDirectory,
+            }),
+            UrlFetcher::FetchPatch => patch_options(parsed)
+                .map(|options| HashRequest::Patch { url: at, options })
+                .map_err(|reason| Problem::HashNotReproducible {
+                    url: url.to_string(),
+                    reason,
+                }),
+        }
+    })
+}
+
+/// The options `fetchpatch` applies to the patch, after checking the
+/// attributes that change what it hashes in a way this tool does not
+/// reproduce.
+// nixpkgs `pkgs/build-support/fetchurl/default.nix`: `postFetch ? ""`,
+// `curlOpts ? ""`, `curlOptsList ? [ ]`, `netrcPhase ? null`,
+// `netrcImpureEnvVars ? [ ]`, `recursiveHash ? false`, `executable ? false`
+// (either makes `outputHashMode` recursive), `showURLs ? false`;
+// `fetchpatch/default.nix`: `decode ? "cat"`, `stripLen ? 0`, `revert ?
+// false`. `HashFields` refuses `sha1`, `sha512` and `outputHashAlgo`.
+fn patch_options(parsed: &ParsedAttrs) -> Result<PatchOptions, Unreproducible> {
+    require_default(parsed, "postFetch", ParsedAttrs::string, &"")?;
+    require_default(parsed, "curlOpts", ParsedAttrs::string, &"")?;
+    require_default(
+        parsed,
+        "curlOptsList",
+        ParsedAttrs::string_list,
+        &Vec::new(),
+    )?;
+    if parsed.string("netrcPhase")?.is_some() {
+        return Err(Unreproducible::Sets("netrcPhase"));
+    }
+    require_default(
+        parsed,
+        "netrcImpureEnvVars",
+        ParsedAttrs::string_list,
+        &Vec::new(),
+    )?;
+    require_default(parsed, "recursiveHash", ParsedAttrs::bool, &false)?;
+    require_default(parsed, "executable", ParsedAttrs::bool, &false)?;
+    require_default(parsed, "showURLs", ParsedAttrs::bool, &false)?;
+
+    if let Some(decode) = parsed.string("decode")?
+        && decode != "cat"
+    {
+        return Err(Unreproducible::Decode(decode.to_string()));
+    }
+    Ok(PatchOptions {
+        strip_len: parsed.int("stripLen")?.unwrap_or(0),
+        relative: parsed.string("relative")?.map(str::to_string),
+        extra_prefix: parsed.string("extraPrefix")?.map(str::to_string),
+        excludes: parsed.string_list("excludes")?.unwrap_or_default(),
+        includes: parsed.string_list("includes")?.unwrap_or_default(),
+        hunks: parsed.int_list("hunks")?.unwrap_or_default(),
+        revert: parsed.bool("revert")?.unwrap_or(false),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::parser::AttrError;
+    use crate::rules::fetcher::extract::{FetcherCall, try_extract_call};
+    use crate::rules::plan::test_support::{
+        FixedRemote, NEW_NIX32, NEW_SRI, apply_node, edit, labels, refs,
+    };
+
+    /// The edits `check` makes to the first call of `name` in `source` when
+    /// its repository has `remote`'s refs.
+    fn check(
+        source: &str,
+        name: &str,
+        remote: &FixedRemote,
+    ) -> Result<Vec<(String, String)>, Problem> {
+        let call = try_extract_call(&apply_node(source, name), &["mkDerivation"]).unwrap()?;
+        let FetcherCall::Url(call, placement) = &call else {
+            panic!("{name} is not a URL fetcher");
+        };
+        super::check(remote, call, placement).map(|edits| labels(&edits))
+    }
+
+    const SHA: &str = "1111111111111111111111111111111111111111";
+    const COMMIT_URL: &str =
+        "https://github.com/o/r/commit/0000000000000000000000000000000000000000.patch";
+
+    fn new_commit_url() -> String {
+        format!("https://github.com/o/r/commit/{}.patch", "a".repeat(40))
+    }
+
+    #[test]
+    fn a_newer_tag_moves_an_archive_url_and_rehashes_the_tarball() {
+        let remote = FixedRemote::new(refs(&[("v1.0.0", SHA), ("v1.2.0", SHA)]));
+        let edits = check(
+            r#"fetchTarball { url = "https://github.com/o/r/archive/v1.0.0.tar.gz"; sha256 = "old"; }"#,
+            "fetchTarball",
+            &remote,
+        )
+        .unwrap();
+        let new_url = "https://github.com/o/r/archive/v1.2.0.tar.gz";
+        assert_eq!(
+            edits,
+            [
+                edit("fetchTarball.url", new_url),
+                edit("fetchTarball.sha256", NEW_NIX32)
+            ]
+        );
+        assert_eq!(
+            remote.asked(),
+            [HashRequest::Tarball {
+                url: new_url.to_string(),
+                root: TarballRoot::StrippedIfOneDirectory
+            }]
+        );
+    }
+
+    #[test]
+    fn an_archive_naming_its_ref_as_a_tag_keeps_doing_so_for_a_newer_tag() {
+        let remote = FixedRemote::new(refs(&[("v1.0.0", SHA), ("v1.2.0", SHA)]));
+        let edits = check(
+            r#"fetchTarball { url = "https://github.com/o/r/archive/refs/tags/v1.0.0.tar.gz"; sha256 = "old"; }"#,
+            "fetchTarball",
+            &remote,
+        )
+        .unwrap();
+        assert_eq!(
+            edits[0],
+            edit(
+                "fetchTarball.url",
+                "https://github.com/o/r/archive/refs/tags/v1.2.0.tar.gz"
+            )
+        );
+    }
+
+    #[test]
+    fn follow_writes_the_commit_of_an_archive_naming_a_tag_bare() {
+        let remote = FixedRemote::new(refs(&[]));
+        let edits = check(
+            r#"fetchTarball { # follow:branch main
+                url = "https://github.com/o/r/archive/refs/tags/v1.0.0.tar.gz"; sha256 = "old"; }"#,
+            "fetchTarball",
+            &remote,
+        )
+        .unwrap();
+        let new_url = format!("https://github.com/o/r/archive/{}.tar.gz", "a".repeat(40));
+        assert_eq!(
+            edits,
+            [
+                edit("fetchTarball.url", &new_url),
+                edit("fetchTarball.sha256", NEW_NIX32)
+            ]
+        );
+        assert_eq!(
+            remote.asked(),
+            [HashRequest::Tarball {
+                url: new_url,
+                root: TarballRoot::StrippedIfOneDirectory
+            }]
+        );
+    }
+
+    #[test]
+    fn follow_moves_a_commit_url_and_rehashes_the_patch() {
+        let remote = FixedRemote::new(refs(&[]));
+        let edits = check(
+            &format!(
+                r#"fetchpatch {{ # follow:branch main
+                    url = "{COMMIT_URL}"; hash = "sha256-old"; stripLen = 1; }}"#
+            ),
+            "fetchpatch",
+            &remote,
+        )
+        .unwrap();
+        assert_eq!(
+            edits,
+            [
+                edit("fetchpatch.url", &new_commit_url()),
+                edit("fetchpatch.hash", NEW_SRI)
+            ]
+        );
+        assert!(matches!(
+            &remote.asked()[..],
+            [HashRequest::Patch { url, options }] if *url == new_commit_url() && options.strip_len == 1
+        ));
+    }
+
+    fn not_a(key: &str, expected: &'static str) -> Unreproducible {
+        Unreproducible::Unreadable(AttrError::NotA {
+            key: key.to_string(),
+            expected,
+        })
+    }
+
+    #[test]
+    fn a_moved_patch_whose_hash_cannot_be_computed_is_a_problem() {
+        for (attribute, reason) in [
+            (r#"postFetch = "rm x";"#, Unreproducible::Sets("postFetch")),
+            (
+                r#"curlOptsList = [ "${x}" ];"#,
+                Unreproducible::Unreadable(AttrError::NotLiteral("curlOptsList".to_string())),
+            ),
+            ("showURLs = true;", Unreproducible::Sets("showURLs")),
+            (
+                r#"decode = "base64 -d";"#,
+                Unreproducible::Decode("base64 -d".to_string()),
+            ),
+            (
+                "excludes = [ 5 ];",
+                not_a("excludes", "list of plain strings"),
+            ),
+            (
+                "inherit postFetch;",
+                Unreproducible::Unreadable(AttrError::NotLiteral("postFetch".to_string())),
+            ),
+            (
+                "inherit stripLen;",
+                Unreproducible::Unreadable(AttrError::NotLiteral("stripLen".to_string())),
+            ),
+            (
+                "stripLen = -1;",
+                Unreproducible::Unreadable(AttrError::NotLiteral("stripLen".to_string())),
+            ),
+            (r#"netrcPhase = "";"#, Unreproducible::Sets("netrcPhase")),
+            (
+                "excludes = [ dir ];",
+                Unreproducible::Unreadable(AttrError::NotLiteral("excludes".to_string())),
+            ),
+        ] {
+            let result = check(
+                &format!(
+                    r#"fetchpatch {{ # follow:branch main
+                        url = "{COMMIT_URL}"; hash = "sha256-old"; {attribute} }}"#
+                ),
+                "fetchpatch",
+                &FixedRemote::new(refs(&[])),
+            );
+            assert!(
+                matches!(&result, Err(Problem::HashNotReproducible { reason: r, .. }) if *r == reason),
+                "{attribute}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_empty_hash_that_cannot_be_computed_is_a_problem() {
+        let remote = FixedRemote::new(refs(&[]));
+        let result = check(
+            &format!(
+                r#"fetchpatch {{ # pin
+                    url = "{COMMIT_URL}"; hash = ""; postFetch = "rm x"; }}"#
+            ),
+            "fetchpatch",
+            &remote,
+        );
+        assert!(matches!(
+            result,
+            Err(Problem::HashNotReproducible {
+                reason: Unreproducible::Sets("postFetch"),
+                ..
+            })
+        ));
+        assert_eq!(remote.asked(), []);
+    }
+
+    #[test]
+    fn an_inherited_hash_of_a_moving_url_is_a_problem() {
+        let remote = FixedRemote::new(refs(&[("v1.0.0", SHA), ("v1.2.0", SHA)]));
+        let result = check(
+            r#"fetchTarball { url = "https://github.com/o/r/archive/v1.0.0.tar.gz"; inherit sha256; }"#,
+            "fetchTarball",
+            &remote,
+        );
+        assert!(matches!(result, Err(Problem::HashNotLiteral { .. })));
+        assert_eq!(remote.asked(), []);
+    }
+
+    #[test]
+    fn an_empty_hash_of_an_empty_url_is_a_problem() {
+        let result = check(
+            r#"fetchTarball { url = ""; sha256 = ""; }"#,
+            "fetchTarball",
+            &FixedRemote::new(refs(&[])),
+        );
+        assert!(matches!(result, Err(Problem::NothingToHash { .. })));
+    }
+
+    #[test]
+    fn a_moved_url_listed_in_urls_is_a_problem() {
+        let result = check(
+            &format!(
+                r#"fetchpatch {{ # follow:branch main
+                    urls = [ "{COMMIT_URL}" ]; hash = "sha256-old"; }}"#
+            ),
+            "fetchpatch",
+            &FixedRemote::new(refs(&[])),
+        );
+        assert!(matches!(result, Err(Problem::UrlListNotRewritable { .. })));
+    }
+
+    #[test]
+    fn follow_on_an_unrecognized_url_is_a_problem() {
+        let result = check(
+            r#"fetchTarball { # follow:branch main
+                url = "https://example.org/dist/r.tar.gz"; sha256 = "old"; }"#,
+            "fetchTarball",
+            &FixedRemote::new(refs(&[])),
+        );
+        assert!(matches!(result, Err(Problem::FollowUnrecognizedUrl { .. })));
+    }
+
+    #[test]
+    fn an_unrecognized_url_without_follow_is_left_alone() {
+        let remote = FixedRemote::new(refs(&[("v9.0", SHA)]));
+        let edits = check(
+            r#"fetchTarball { url = "https://example.org/dist/r-1.0.tar.gz"; sha256 = "old"; }"#,
+            "fetchTarball",
+            &remote,
+        )
+        .unwrap();
+        assert_eq!(edits, []);
+        assert_eq!(remote.asked(), []);
+    }
+
+    fn tarball_src(version: &str, tag: &str, comment: &str) -> String {
+        format!(
+            r#"stdenv.mkDerivation rec {{ {comment}
+  version = "{version}";
+  src = fetchTarball {{ url = "https://github.com/o/r/archive/{tag}.tar.gz"; sha256 = "old"; }};
+}}"#
+        )
+    }
+
+    #[test]
+    fn a_url_at_a_derivation_src_moves_the_version_it_names() {
+        for (version, old_tag, new_tag, new_version) in [
+            ("3.0.0", "3.0.0", "4.0.0", "4.0.0"),
+            ("3.0.0", "v3.0.0", "v4.0.0", "4.0.0"),
+        ] {
+            let remote = FixedRemote::new(refs(&[(old_tag, SHA), (new_tag, SHA)]));
+            let edits = check(&tarball_src(version, old_tag, ""), "fetchTarball", &remote).unwrap();
+            assert_eq!(
+                edits,
+                [
+                    edit("mkDerivation.version", new_version),
+                    edit(
+                        "fetchTarball.url",
+                        &format!("https://github.com/o/r/archive/{new_tag}.tar.gz")
+                    ),
+                    edit("fetchTarball.sha256", NEW_NIX32),
+                ],
+                "{old_tag}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_url_at_a_derivation_src_whose_version_names_another_ref_is_a_problem() {
+        let remote = FixedRemote::new(refs(&[("v3.0.0", SHA), ("v4.0.0", SHA)]));
+        let result = check(
+            &tarball_src("unstable-2024", "v3.0.0", ""),
+            "fetchTarball",
+            &remote,
+        );
+        assert!(matches!(
+            result,
+            Err(Problem::SrcMovesWithoutVersion { .. })
+        ));
+        assert_eq!(remote.asked(), []);
+    }
+
+    #[test]
+    fn a_pinned_derivation_keeps_its_url_src() {
+        let remote = FixedRemote::new(refs(&[("3.0.0", SHA), ("4.0.0", SHA)]));
+        let edits = check(
+            &tarball_src("3.0.0", "3.0.0", "# pin"),
+            "fetchTarball",
+            &remote,
+        )
+        .unwrap();
+        assert_eq!(edits, []);
+    }
+}

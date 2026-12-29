@@ -1,0 +1,16 @@
+{
+  "refs": {},
+  "hashes": [
+    {
+      "request": {
+        "kind": "tarball",
+        "url": "https://github.com/expipiplus1/upfind/archive/cb451254f5b112f839aa36e5b6fd83b60cf9b9ae.tar.gz",
+        "root": "stripped"
+      },
+      "hash": {
+        "sri": "sha256-Civ5oVMShqR3W4wDF4exqS8V/eotKNumE+t9ZfS25ZU=",
+        "nix32": "15g5nvs6azgb2fkdna1dxbyiabx9n63if0wcbdvs91hjafhzjaqa"
+      }
+    }
+  ]
+}

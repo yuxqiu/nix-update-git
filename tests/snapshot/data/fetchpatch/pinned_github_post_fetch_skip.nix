@@ -1,10 +1,8 @@
-# redact: new range
+# redact: new
 # Pinned fetchpatch with postFetch.
-# Tests that fetchpatch skips hash computation when postFetch is set,
-# because postFetch is arbitrary shell code that can modify the output.
-# The hash should remain empty (not computed). The # pin comment prevents
-# version updates, and postFetch prevents hash prefetching, so no updates
-# should be produced for this file.
+# postFetch is arbitrary shell code that can modify the output, so this
+# tool cannot compute the hash: the empty hash cannot be filled, and the
+# run reports an error. # pin prevents version updates.
 {
   patch = fetchpatch {
     # pin

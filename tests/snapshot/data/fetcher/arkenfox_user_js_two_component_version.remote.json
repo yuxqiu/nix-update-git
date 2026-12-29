@@ -1,0 +1,589 @@
+{
+  "refs": {
+    "https://github.com/arkenfox/user.js": [
+      {
+        "kind": "branch",
+        "name": "Thorin-Oakenpants-patch-1",
+        "sha": "6ac3a6949e5f8af69e1ff6dfe1458b38c1c650e1"
+      },
+      {
+        "kind": "branch",
+        "name": "master",
+        "sha": "06914fb7d2d4904f078995005b65745ec9861bfc"
+      },
+      {
+        "kind": "tag",
+        "name": "100.0",
+        "sha": "d6b26e75588bcd4311251c68912d3c77b8c6e996"
+      },
+      {
+        "kind": "tag",
+        "name": "101.0",
+        "sha": "1a899966a911dc2b69a808095ac7836bef5e214b"
+      },
+      {
+        "kind": "tag",
+        "name": "102.0",
+        "sha": "ceacc9dd74086478d43ccf3a4f0bd5befda53a43"
+      },
+      {
+        "kind": "tag",
+        "name": "102.1",
+        "sha": "c6ab6c4b4895d533c872085ebb6f3b6c78627d80"
+      },
+      {
+        "kind": "tag",
+        "name": "103.0",
+        "sha": "0dba33688fe468aca9b58c60910201afb3b89f60"
+      },
+      {
+        "kind": "tag",
+        "name": "104.0",
+        "sha": "3f09afdee07c5aea33f6dc4194e1425d6400a0d7"
+      },
+      {
+        "kind": "tag",
+        "name": "105.0",
+        "sha": "db04bc44f2982ae8e39f10d056bc7cfe7804d4fd"
+      },
+      {
+        "kind": "tag",
+        "name": "106.0",
+        "sha": "8a65c5a7bad0ec764d968b0941ebdf01bdcd2408"
+      },
+      {
+        "kind": "tag",
+        "name": "107.0",
+        "sha": "cc0f05388f6c721c358e89372caac604f84fd0d9"
+      },
+      {
+        "kind": "tag",
+        "name": "108.0",
+        "sha": "62a68f08147123b0c2c288ffdecc3f03e4ab1ae8"
+      },
+      {
+        "kind": "tag",
+        "name": "109.0",
+        "sha": "73884850632ffe284f76881786f7d5903b917f58"
+      },
+      {
+        "kind": "tag",
+        "name": "110.0",
+        "sha": "d13f39d9f9c4dae6f7034fe8b4f29e5893a5abdc"
+      },
+      {
+        "kind": "tag",
+        "name": "111.0",
+        "sha": "c84c419544cbbe4442190cc6325b926b519d8db5"
+      },
+      {
+        "kind": "tag",
+        "name": "112.0",
+        "sha": "bc5add9450ddc16c48d315913c43dba34baf4a24"
+      },
+      {
+        "kind": "tag",
+        "name": "115.0",
+        "sha": "4d78abf2bfafbbcb03f8f6d6aaaf7e69b7cfee4e"
+      },
+      {
+        "kind": "tag",
+        "name": "115.1",
+        "sha": "61a9f9d37a566d5e03e8e218bbc94f7d7631117b"
+      },
+      {
+        "kind": "tag",
+        "name": "117.0",
+        "sha": "1e6e211a061b592a176087fe9f6843249852cad2"
+      },
+      {
+        "kind": "tag",
+        "name": "118.0",
+        "sha": "3fdcb28b8f1992b66e43582810488413b39ebdb3"
+      },
+      {
+        "kind": "tag",
+        "name": "119.0",
+        "sha": "fd72683abe15de5cf57574125b64879e809cf5c4"
+      },
+      {
+        "kind": "tag",
+        "name": "122.0",
+        "sha": "33a84b608c8a1f871c6ce9c4d2b932dc57078fae"
+      },
+      {
+        "kind": "tag",
+        "name": "126.0",
+        "sha": "c2f191448c0af23c961053b8e450f6c8a71e5567"
+      },
+      {
+        "kind": "tag",
+        "name": "126.1",
+        "sha": "47cbf5b9740ef59ed866874346d3fee3379f8da3"
+      },
+      {
+        "kind": "tag",
+        "name": "128.0",
+        "sha": "f906f7f3b41fe3f6aaa744980431f4fdcd086379"
+      },
+      {
+        "kind": "tag",
+        "name": "133.0",
+        "sha": "b8f18a3d91e01e44bde7879dd13325b43fab74ab"
+      },
+      {
+        "kind": "tag",
+        "name": "135.0",
+        "sha": "3d76c74c80485931425464fec0e59d6cb461677a"
+      },
+      {
+        "kind": "tag",
+        "name": "140.0",
+        "sha": "9103afafff2b5287b495c1a1268968fdb447d66f"
+      },
+      {
+        "kind": "tag",
+        "name": "140.1",
+        "sha": "0f14e030b3a9391e761c03ce3c260730a78a4db6"
+      },
+      {
+        "kind": "tag",
+        "name": "144.0",
+        "sha": "bb45863be796d331717e2b5d6e490f0d3e3cf93f"
+      },
+      {
+        "kind": "tag",
+        "name": "51.0",
+        "sha": "03cfeb8f6f551b0bc1accf9136f40d437f8dd4fb"
+      },
+      {
+        "kind": "tag",
+        "name": "52.0",
+        "sha": "a8cfe7f06fc88ea04daae3301dcf1768e0cd0a4a"
+      },
+      {
+        "kind": "tag",
+        "name": "53.0",
+        "sha": "ed9bc336fa8d9643c30fe1c716e2b0b0163f452d"
+      },
+      {
+        "kind": "tag",
+        "name": "54.0",
+        "sha": "132e0fa503447399ccfab100f5c8aab97e34fdc2"
+      },
+      {
+        "kind": "tag",
+        "name": "55.0",
+        "sha": "bb2325cad29ae411e500b08e9e24f6d627ca13b1"
+      },
+      {
+        "kind": "tag",
+        "name": "56.0",
+        "sha": "e1034faf1fc5f8145bd8e30ab36244f6078d374d"
+      },
+      {
+        "kind": "tag",
+        "name": "57.0",
+        "sha": "dd29583735642ee5d4fbc51e0e8dd4be2fe5363c"
+      },
+      {
+        "kind": "tag",
+        "name": "58.0",
+        "sha": "cc166b8091aa57ef16a0b225e8f77aff4b6dce7e"
+      },
+      {
+        "kind": "tag",
+        "name": "59.0",
+        "sha": "c62bff5c708995a39f117f6ddaaf837beb0f3a3c"
+      },
+      {
+        "kind": "tag",
+        "name": "60.0",
+        "sha": "3264fbd9c3171515f8fc26a436064b390753c6ac"
+      },
+      {
+        "kind": "tag",
+        "name": "61.0",
+        "sha": "b3b3ae4660a402a4cfca05e559ea5bc265718ff4"
+      },
+      {
+        "kind": "tag",
+        "name": "62.0",
+        "sha": "21b18cbe49b901280a3ea4a6e0e7016bb05cfe2f"
+      },
+      {
+        "kind": "tag",
+        "name": "63.0",
+        "sha": "205c48d9d324bb8ef7f39a6281e3af0e5c3e7ee2"
+      },
+      {
+        "kind": "tag",
+        "name": "64.0",
+        "sha": "3b90e6e5925cc612e6ec3c866b80965cdfb12ce6"
+      },
+      {
+        "kind": "tag",
+        "name": "65.0",
+        "sha": "2cff24f12e89d3592f8285875fed3a57c489a961"
+      },
+      {
+        "kind": "tag",
+        "name": "66.0",
+        "sha": "54f86f4be60484443dbf79650b5a6d75198b070b"
+      },
+      {
+        "kind": "tag",
+        "name": "67.0",
+        "sha": "83b4ada670850df774395caf78c459e72f6f56d8"
+      },
+      {
+        "kind": "tag",
+        "name": "68.0",
+        "sha": "d26ea4f39e3aacdc2a7a7bb0e92e3acc33962c9a"
+      },
+      {
+        "kind": "tag",
+        "name": "69.0",
+        "sha": "226af6f679114f8da3df0f98a3a575cca80ea749"
+      },
+      {
+        "kind": "tag",
+        "name": "70.0",
+        "sha": "560acfc94fc9e1dd57141be9f659f225b3c9c27c"
+      },
+      {
+        "kind": "tag",
+        "name": "71.0",
+        "sha": "07c128a1907380f3706eba4daa0f6551491a429b"
+      },
+      {
+        "kind": "tag",
+        "name": "72.0",
+        "sha": "7619e312de497a53344f2532832482cc26cfb580"
+      },
+      {
+        "kind": "tag",
+        "name": "73.0",
+        "sha": "4139630635319861969568b816b7a9ff3e2028c1"
+      },
+      {
+        "kind": "tag",
+        "name": "74.0",
+        "sha": "94c83519f2230ffca2387b7a27e2f938f0902f95"
+      },
+      {
+        "kind": "tag",
+        "name": "75.0",
+        "sha": "3366e0aa162006aa7343f92c87b38c5c52c9bd11"
+      },
+      {
+        "kind": "tag",
+        "name": "76.0",
+        "sha": "ff9bf76e5255b70265a1457252e4486f4e3c53f5"
+      },
+      {
+        "kind": "tag",
+        "name": "77.0",
+        "sha": "b9100488cb60f863b3b42e0728ebea7c43c6ddfb"
+      },
+      {
+        "kind": "tag",
+        "name": "78.0",
+        "sha": "fe0af3bb348fb996d4635ad87d1c4f22b2a3b557"
+      },
+      {
+        "kind": "tag",
+        "name": "79.0",
+        "sha": "815c3026b5c5287a22af197434faebf4922ccd17"
+      },
+      {
+        "kind": "tag",
+        "name": "80.0",
+        "sha": "ed993d550288c30e636e5198e7aa349c5de3a5c5"
+      },
+      {
+        "kind": "tag",
+        "name": "81.0",
+        "sha": "0e10a820d9f69a446ea526ffc8a93900b8c6a620"
+      },
+      {
+        "kind": "tag",
+        "name": "82.0",
+        "sha": "5b0d173078a4ec96904e8895b6f1d5ba0463b47e"
+      },
+      {
+        "kind": "tag",
+        "name": "83.0",
+        "sha": "94712f59a3aa2064255ca8e90ca0f6f4ae0a47d3"
+      },
+      {
+        "kind": "tag",
+        "name": "84.0",
+        "sha": "27dd6aa62d1d73e9cdb0b751a7d4d4acdb893b75"
+      },
+      {
+        "kind": "tag",
+        "name": "85.0",
+        "sha": "fa78c53114c7c5e2a9b7b61e3c0a502ae6082105"
+      },
+      {
+        "kind": "tag",
+        "name": "86.0",
+        "sha": "5f9bb59b9524d97dfe9f9fa2611667e292aee1d9"
+      },
+      {
+        "kind": "tag",
+        "name": "87.0",
+        "sha": "ada8158caf3f0c0fac7f1e4d2694fcdf7fc28b59"
+      },
+      {
+        "kind": "tag",
+        "name": "88.0",
+        "sha": "da9f912862172f49454b5be977e0c7d133c03b25"
+      },
+      {
+        "kind": "tag",
+        "name": "89.0",
+        "sha": "efcceaf2c36e42f503cc80b9a1aae1e03f9190a8"
+      },
+      {
+        "kind": "tag",
+        "name": "90.0",
+        "sha": "b8f3d93a5cbcd431405e2915508827ac69bfaa8b"
+      },
+      {
+        "kind": "tag",
+        "name": "91.0",
+        "sha": "524823fd0524277d59aceedc3b7b051baf4e3b13"
+      },
+      {
+        "kind": "tag",
+        "name": "91.1",
+        "sha": "73994f580a29c525edbf64bafd3a6dc9cae3c6a6"
+      },
+      {
+        "kind": "tag",
+        "name": "92.0",
+        "sha": "a764149520fdd2082b3efa5b74f1d5250d4b9ac0"
+      },
+      {
+        "kind": "tag",
+        "name": "93.0",
+        "sha": "85438d00e457bff692303af519da618c6372476b"
+      },
+      {
+        "kind": "tag",
+        "name": "94.0",
+        "sha": "cbfb8abf1544c3e87f412f64a9747bd1dea4a705"
+      },
+      {
+        "kind": "tag",
+        "name": "94.1",
+        "sha": "6027aaa45ddaf3072d7675364a58bea9bb08440a"
+      },
+      {
+        "kind": "tag",
+        "name": "95.0",
+        "sha": "7e1b92567ca2bb76ad358d0fc786fd60b3cf7970"
+      },
+      {
+        "kind": "tag",
+        "name": "96.0",
+        "sha": "ac0820a5dc00e04fe14fc2a74ba75e590883293c"
+      },
+      {
+        "kind": "tag",
+        "name": "97.0",
+        "sha": "a98b73c64e2e0b505efb6b23d34e6c5d90abe2c8"
+      },
+      {
+        "kind": "tag",
+        "name": "98.0",
+        "sha": "d9af90d05f477e5e25f8d9f545eeb7fe0a235d2a"
+      },
+      {
+        "kind": "tag",
+        "name": "99.0",
+        "sha": "4ff931781a1bf012e0e7e2ec89dc5c2a9bedd890"
+      },
+      {
+        "kind": "tag",
+        "name": "v110.0",
+        "sha": "d13f39d9f9c4dae6f7034fe8b4f29e5893a5abdc"
+      },
+      {
+        "kind": "tag",
+        "name": "v52.0-alpha",
+        "sha": "b4e0b2ad86ad38322e91f5696df37d222a9433ed"
+      },
+      {
+        "kind": "tag",
+        "name": "v53.0-alpha",
+        "sha": "30bb523b11cc70854251f7c1ae0be27cc35aead7"
+      },
+      {
+        "kind": "tag",
+        "name": "v54.0-alpha",
+        "sha": "7a0fbb6a31d574e18e9e1ee45991312ef678430d"
+      },
+      {
+        "kind": "tag",
+        "name": "v54.0-alpha-rev1",
+        "sha": "06018367a1f49d03edf07a4eca17f36ac9fe6c14"
+      },
+      {
+        "kind": "tag",
+        "name": "v55.0-alpha",
+        "sha": "595eaf540cf02b7d2b5c2896149a139c37e21450"
+      },
+      {
+        "kind": "tag",
+        "name": "v56.0-alpha",
+        "sha": "e29a30157858e5a184accf7b9f9731527d34f64e"
+      },
+      {
+        "kind": "tag",
+        "name": "v57.0-alpha",
+        "sha": "5743fe303cc5b12cf3e18e368ef3fec7b06ef274"
+      },
+      {
+        "kind": "tag",
+        "name": "v58.0-alpha",
+        "sha": "1738f9efb178904382122498dc40e0b825268c2f"
+      },
+      {
+        "kind": "tag",
+        "name": "v59.0-alpha",
+        "sha": "457611f0793ed0d12bd448ad235f914a5978e17c"
+      },
+      {
+        "kind": "tag",
+        "name": "v60.0-beta",
+        "sha": "e5d23f6b40959ad1c368dc6a3a85b6cbf986034b"
+      },
+      {
+        "kind": "tag",
+        "name": "v61.0-beta",
+        "sha": "a81d013e45af4d4346e9b3f47160f8a911eb250e"
+      },
+      {
+        "kind": "tag",
+        "name": "v62.0-beta",
+        "sha": "6717bc0674b92078971da41b712cf3668440bb87"
+      },
+      {
+        "kind": "tag",
+        "name": "v63.0-beta",
+        "sha": "3003f2dd85be1851d1493e94df801c5c6d8c29ef"
+      },
+      {
+        "kind": "tag",
+        "name": "v64.0-beta",
+        "sha": "e60abd6c44fc6395867304ee8ee48029720b5e84"
+      },
+      {
+        "kind": "tag",
+        "name": "v65.0-beta",
+        "sha": "5c703f0262b948c5ad898c54afd4ff120bba4530"
+      },
+      {
+        "kind": "tag",
+        "name": "v66.0-beta",
+        "sha": "bee47f33cd28e091549d71686bd938f4ffee86cb"
+      },
+      {
+        "kind": "tag",
+        "name": "v67.0-beta",
+        "sha": "a633622d11539233cbaa4a1b3e3f81a8abdbb93f"
+      },
+      {
+        "kind": "tag",
+        "name": "v68.0-beta",
+        "sha": "90ef9e63ebbb6aa4c56cea04e7c43b4c3b48907d"
+      },
+      {
+        "kind": "tag",
+        "name": "v69.0-beta",
+        "sha": "2c734612f63df907bb809560cc14f053b0978c18"
+      },
+      {
+        "kind": "tag",
+        "name": "v70.0-beta",
+        "sha": "19b392b83de90557334529db00abc4e0ea403770"
+      },
+      {
+        "kind": "tag",
+        "name": "v71.0-beta",
+        "sha": "97043b0ce15fd8fbcc16343bdce235c8fc824fc3"
+      },
+      {
+        "kind": "tag",
+        "name": "v72.0-beta",
+        "sha": "e1022c2e72010c6d7b3db458c7b1c7e6f1193879"
+      },
+      {
+        "kind": "tag",
+        "name": "v73.0-beta",
+        "sha": "64f34f147179b5ade799149a55bde8626af3058b"
+      },
+      {
+        "kind": "tag",
+        "name": "v74.0-beta",
+        "sha": "e7d20867cb50c0f934bc3883ce60e16ec69a82ef"
+      },
+      {
+        "kind": "tag",
+        "name": "v75.0-beta",
+        "sha": "d455c500a6c74058b3eb71d8349586d2e1de0072"
+      },
+      {
+        "kind": "tag",
+        "name": "v76.0-beta",
+        "sha": "bb1e5bfd54c5281f372e596712b91c8444c1c785"
+      },
+      {
+        "kind": "tag",
+        "name": "v77.0-beta",
+        "sha": "9d78e050ee69aa5326bbac5205da840e1ed29678"
+      },
+      {
+        "kind": "tag",
+        "name": "v78.0-beta",
+        "sha": "84997386c1d1d8a08c336a52b588d0d416188e37"
+      },
+      {
+        "kind": "tag",
+        "name": "v79.0-beta",
+        "sha": "e16ede1cdf4167e8889e6d5ca96a54ccdc8ba826"
+      },
+      {
+        "kind": "tag",
+        "name": "v80.0-beta",
+        "sha": "5fd7f6de7e5b193f63954380e948fb8b876ea445"
+      },
+      {
+        "kind": "tag",
+        "name": "v81.0-beta",
+        "sha": "c367beabe38750dfc21cd8c5da27239ed0529845"
+      },
+      {
+        "kind": "tag",
+        "name": "v82.0-beta",
+        "sha": "ea0eb85404bc742a72c6ab3db877ecbc7fe95c3c"
+      }
+    ]
+  },
+  "hashes": [
+    {
+      "request": {
+        "kind": "tarball",
+        "url": "https://github.com/arkenfox/user.js/archive/144.0.tar.gz",
+        "root": "stripped"
+      },
+      "hash": {
+        "sri": "sha256-oo3/j53+vDh0Y+uCMPFUGEc4bDr7uD4CzagEuQX5PM8=",
+        "nix32": "1krwz42vj158rl13xf7v79n3hiqqakqk10pbcds3ig7ykn7zz3d2"
+      }
+    }
+  ]
+}

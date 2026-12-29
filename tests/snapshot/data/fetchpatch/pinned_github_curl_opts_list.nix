@@ -1,10 +1,8 @@
-# redact: new range
+# redact: new
 # Pinned fetchpatch with curlOptsList.
-# Tests that fetchpatch skips hash computation when curlOptsList is set,
-# because curlOptsList injects arbitrary curl flags that can change what
-# gets downloaded. The hash should remain empty (not computed).
-# The # pin comment prevents version updates, and curlOptsList prevents
-# hash prefetching, so no updates should be produced for this file.
+# curlOptsList injects arbitrary curl flags that can change what gets
+# downloaded, so this tool cannot compute the hash: the empty hash cannot
+# be filled, and the run reports an error. # pin prevents version updates.
 {
   patch = fetchpatch {
     # pin

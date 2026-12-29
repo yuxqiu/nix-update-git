@@ -1,799 +1,739 @@
-use crate::forge::{self, FlakeForge};
-use crate::parser::{AttrSpec, AttrType, NixNode, TextRange};
-use crate::rules::traits::{CheckResult, CheckWarning, Update, UpdateGroup, UpdateRule};
-use crate::utils::{GitFetcher, VersionDetector};
+//! Flake inputs (`inputs.NAME.url`, with the ref in `inputs.NAME.ref` or in
+//! the URL's `?ref=`): a version ref that moves to the newest tag.
+
 use std::collections::HashMap;
 
-const FLAKE_INPUT_ATTR_SPEC: &[AttrSpec] = &[
-    AttrSpec {
-        key: "url",
-        attr_type: AttrType::String,
+use percent_encoding::percent_decode_str;
+
+use crate::forge::strip_url_scheme;
+use crate::parser::{AttrPath, NixNode, Scope, TextRange};
+use crate::remote::{Refs, Remote};
+use crate::rules::follow::{RefPolicy, VersionPolicy};
+use crate::rules::plan;
+use crate::rules::traits::{CheckResult, Problem, Update, UpdateRule};
+use crate::utils::VersionDetector;
+
+/// A `git+` flake URL scheme and the URL scheme `git` reads the repository
+/// with (none for a local path).
+struct GitScheme {
+    flake: &'static str,
+    remote: &'static str,
+}
+
+const GIT_SCHEMES: &[GitScheme] = &[
+    GitScheme {
+        flake: "git+https://",
+        remote: "https://",
     },
-    AttrSpec {
-        key: "ref",
-        attr_type: AttrType::String,
+    GitScheme {
+        flake: "git+ssh://",
+        remote: "ssh://",
+    },
+    GitScheme {
+        flake: "git+http://",
+        remote: "http://",
+    },
+    GitScheme {
+        flake: "git+file://",
+        remote: "",
     },
 ];
 
-#[derive(Clone)]
-enum FlakeUrl {
-    /// A `scheme:owner/repo` shorthand for a `FlakeForge` (`github:`,
-    /// `gitlab:`, `sourcehut:`, ...). Implementing `FlakeForge` and adding
-    /// it to `forge::FLAKE_FORGES` makes it work here automatically — no
-    /// variant or match arm needed.
+/// A forge's `scheme:owner/repo` flake shorthand.
+struct FlakeForge {
+    scheme: &'static str,
+    /// The host a shorthand without `?host=` names.
+    default_host: &'static str,
+}
+
+/// The shorthands of Nix's `src/libfetchers/github.cc` (`GitHubInputScheme`,
+/// `GitLabInputScheme`, `SourceHutInputScheme`), each with its default host.
+/// Nix builds each repository URL as `https://<host>/<owner>/<repo>`, with
+/// owner and repo as written.
+const FLAKE_FORGES: &[FlakeForge] = &[
+    FlakeForge {
+        scheme: "github",
+        default_host: "github.com",
+    },
+    FlakeForge {
+        scheme: "gitlab",
+        default_host: "gitlab.com",
+    },
+    FlakeForge {
+        scheme: "sourcehut",
+        default_host: "git.sr.ht",
+    },
+];
+
+/// The repository a flake URL names.
+enum FlakeRepo {
+    /// A `scheme:owner/repo` shorthand of a forge in `FLAKE_FORGES`.
     Forge {
-        forge: &'static dyn FlakeForge,
+        forge: &'static FlakeForge,
         owner: String,
         repo: String,
     },
-    GitRemote {
-        url: String,
-    },
-    GitLocal {
-        path: String,
+    /// A `git+` URL; `location` is what follows the scheme, before `?`.
+    Git {
+        scheme: &'static GitScheme,
+        location: String,
     },
 }
 
-impl std::fmt::Debug for FlakeUrl {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Forge { forge, owner, repo } => f
-                .debug_struct("Forge")
-                .field("forge", &forge.id())
-                .field("owner", owner)
-                .field("repo", repo)
-                .finish(),
-            Self::GitRemote { url } => f.debug_struct("GitRemote").field("url", url).finish(),
-            Self::GitLocal { path } => f.debug_struct("GitLocal").field("path", path).finish(),
-        }
-    }
+/// A flake URL this rule reads: its repository and its query parameters
+/// other than `ref=`.
+struct FlakeUrl {
+    repo: FlakeRepo,
+    /// The query parameters other than `ref=`, in order.
+    params: Vec<String>,
 }
 
 impl FlakeUrl {
-    fn to_remote_url(&self) -> String {
-        match self {
-            Self::Forge { forge, owner, repo } => forge.remote_url_for_flake(owner, repo),
-            Self::GitRemote { url } => url.clone(),
-            Self::GitLocal { path } => path.clone(),
+    /// The URL and the value of its `ref=` parameter, or `None` for a URL
+    /// that is no forge shorthand or `git+` URL.
+    fn parse(url: &str) -> Option<(Self, Option<String>)> {
+        let url = url.trim();
+        let (base, query) = match url.split_once('?') {
+            Some((base, query)) => (base, Some(query)),
+            None => (url, None),
+        };
+        let repo = if let Some((forge, rest)) = FLAKE_FORGES
+            .iter()
+            .find_map(|forge| Some((forge, base.strip_prefix(forge.scheme)?.strip_prefix(':')?)))
+        {
+            let rest = if query.is_some() {
+                rest.trim_end_matches('/')
+            } else {
+                rest
+            };
+            let (owner, repo) = rest.split_once('/')?;
+            FlakeRepo::Forge {
+                forge,
+                owner: owner.to_string(),
+                repo: repo.to_string(),
+            }
+        } else {
+            let (scheme, location) = GIT_SCHEMES
+                .iter()
+                .find_map(|scheme| Some((scheme, base.strip_prefix(scheme.flake)?)))?;
+            FlakeRepo::Git {
+                scheme,
+                location: location.to_string(),
+            }
+        };
+        let mut inline_ref = None;
+        let mut params = Vec::new();
+        for param in query.into_iter().flat_map(|query| query.split('&')) {
+            match param.strip_prefix("ref=") {
+                Some(value) => inline_ref = Some(value.to_string()),
+                None => params.push(param.to_string()),
+            }
+        }
+        Some((Self { repo, params }, inline_ref))
+    }
+
+    /// The same URL with its ref set to `new_ref`, as the first parameter.
+    fn with_ref(&self, new_ref: &str) -> String {
+        let base = match &self.repo {
+            FlakeRepo::Forge { forge, owner, repo } => {
+                format!("{}:{owner}/{repo}", forge.scheme)
+            }
+            FlakeRepo::Git { scheme, location } => format!("{}{location}", scheme.flake),
+        };
+        let query = std::iter::once(format!("ref={new_ref}"))
+            .chain(self.params.iter().cloned())
+            .collect::<Vec<_>>()
+            .join("&");
+        format!("{base}?{query}")
+    }
+
+    /// The URL `git ls-remote` reads the repository from. For a forge
+    /// shorthand it is the repository Nix fetches: on the `?host=` host,
+    /// with the host, owner and repo percent-decoded
+    /// (`gitlab:group%2Fsub/repo` names `group/sub/repo`).
+    fn remote_url(&self) -> String {
+        match &self.repo {
+            FlakeRepo::Forge { forge, owner, repo } => {
+                let decode =
+                    |segment: &str| percent_decode_str(segment).decode_utf8_lossy().into_owned();
+                let host = self
+                    .params
+                    .iter()
+                    .find_map(|param| param.strip_prefix("host="))
+                    .map_or_else(|| forge.default_host.to_string(), decode);
+                format!("https://{host}/{}/{}", decode(owner), decode(repo))
+            }
+            FlakeRepo::Git { scheme, location } => format!("{}{location}", scheme.remote),
         }
     }
 
     fn display_target(&self) -> String {
-        match self {
-            Self::Forge { forge, owner, repo } => forge.display_for_flake(owner, repo),
-            Self::GitRemote { url } => forge::strip_url_scheme(url).to_string(),
-            Self::GitLocal { path } => path.clone(),
+        match &self.repo {
+            FlakeRepo::Forge { .. } => strip_url_scheme(&self.remote_url()).to_string(),
+            FlakeRepo::Git { location, .. } => location.clone(),
         }
     }
 }
 
-struct ParsedFlakeUrl {
-    flake_url: FlakeUrl,
-    inline_ref: Option<String>,
-    extra_params: Vec<String>,
-}
-
-#[derive(Debug)]
+/// A string attribute value and its range.
 struct SourceValue {
     value: String,
     range: TextRange,
 }
 
-#[derive(Debug)]
+/// Where an input's version ref is written.
+enum RefLocation {
+    /// `inputs.NAME.ref`.
+    Attr(SourceValue),
+    /// The `?ref=` of the URL.
+    InUrl(String),
+}
+
+/// An input this rule reads: a flake URL it understands, with a ref.
 struct InputDef {
     name: String,
-    url: Option<SourceValue>,
-    ref_value: Option<SourceValue>,
-    inline_ref: bool,
-    pinned: bool,
+    url: SourceValue,
+    flake_url: FlakeUrl,
+    version: RefLocation,
+    policy: VersionPolicy,
 }
 
-#[derive(Default)]
-pub struct FlakeInputRule;
-
-impl FlakeInputRule {
-    fn parse_flake_url(url: &str) -> Option<ParsedFlakeUrl> {
-        let url = url.trim();
-
-        for &forge in forge::FLAKE_FORGES {
-            let scheme = forge.flake_scheme();
-            let Some(rest) = url.strip_prefix(scheme).and_then(|r| r.strip_prefix(':')) else {
-                continue;
-            };
-            let (rest_without_ref, inline_ref, extra_params) =
-                Self::extract_ref_from_url(rest, true);
-            let (owner, repo) = rest_without_ref.split_once('/')?;
-            return Some(ParsedFlakeUrl {
-                flake_url: FlakeUrl::Forge {
-                    forge,
-                    owner: owner.to_string(),
-                    repo: repo.to_string(),
-                },
-                inline_ref,
-                extra_params,
-            });
-        }
-
-        if let Some(rest) = url.strip_prefix("git+https://") {
-            let (clean_url, inline_ref, extra_params) = Self::extract_ref_from_url(rest, false);
-            Some(ParsedFlakeUrl {
-                flake_url: FlakeUrl::GitRemote {
-                    url: format!("https://{}", clean_url),
-                },
-                inline_ref,
-                extra_params,
-            })
-        } else if let Some(rest) = url.strip_prefix("git+ssh://") {
-            let (clean_url, inline_ref, extra_params) = Self::extract_ref_from_url(rest, false);
-            Some(ParsedFlakeUrl {
-                flake_url: FlakeUrl::GitRemote {
-                    url: format!("ssh://{}", clean_url),
-                },
-                inline_ref,
-                extra_params,
-            })
-        } else if let Some(rest) = url.strip_prefix("git+file://") {
-            let (clean_path, inline_ref, extra_params) = Self::extract_ref_from_url(rest, false);
-            Some(ParsedFlakeUrl {
-                flake_url: FlakeUrl::GitLocal { path: clean_path },
-                inline_ref,
-                extra_params,
-            })
-        } else if url.starts_with("git+http://") {
-            let rest = url.strip_prefix("git+http://")?;
-            let (clean_url, inline_ref, extra_params) = Self::extract_ref_from_url(rest, false);
-            Some(ParsedFlakeUrl {
-                flake_url: FlakeUrl::GitRemote {
-                    url: format!("http://{}", clean_url),
-                },
-                inline_ref,
-                extra_params,
-            })
-        } else {
-            None
-        }
+impl InputDef {
+    /// The input as edit labels name it: `inputs.NAME`.
+    fn owner(&self) -> String {
+        format!("inputs.{}", self.name)
     }
+}
 
-    fn extract_ref_from_url(
-        rest: &str,
-        trim_trailing_slash: bool,
-    ) -> (String, Option<String>, Vec<String>) {
-        rest.find('?').map_or_else(
-            || (rest.to_string(), None, Vec::new()),
-            |qpos| {
-                let mut base = &rest[..qpos];
-                if trim_trailing_slash {
-                    base = base.trim_end_matches('/');
-                }
-                let query = &rest[qpos + 1..];
-                let mut inline_ref = None;
-                let mut extra_params = Vec::new();
-                for param in query.split('&') {
-                    if let Some(ref_val) = param.strip_prefix("ref=") {
-                        inline_ref = Some(ref_val.to_string());
-                    } else {
-                        extra_params.push(param.to_string());
-                    }
-                }
-                (base.to_string(), inline_ref, extra_params)
-            },
+/// The attributes found for one input name, before they are known to make
+/// an input this rule reads.
+#[derive(Default)]
+struct InputEntries {
+    url: Option<SourceValue>,
+    ref_attr: Option<SourceValue>,
+    /// The attributes whose comments give the input's policy.
+    policy_nodes: Vec<NixNode>,
+}
+
+impl InputEntries {
+    /// The input, or `None` when it has no URL this rule reads or no ref. A
+    /// `# follow:` on any of its attributes is a problem.
+    fn into_input(self, name: String) -> Option<Result<InputDef, Problem>> {
+        let url = self.url?;
+        let (flake_url, inline_ref) = FlakeUrl::parse(&url.value)?;
+        let version = match self.ref_attr {
+            Some(attr) => RefLocation::Attr(attr),
+            None => RefLocation::InUrl(inline_ref?),
+        };
+        let nodes: Vec<&NixNode> = self.policy_nodes.iter().collect();
+        let on = format!("the flake input '{name}'");
+        Some(
+            RefPolicy::read_without_follow(&nodes, &on).map(|policy| InputDef {
+                name,
+                url,
+                flake_url,
+                version,
+                policy,
+            }),
         )
     }
+}
 
-    fn reconstruct_url(original_url: &str, new_ref: &str) -> Option<String> {
-        let url = original_url.trim();
-        let parsed = Self::parse_flake_url(url)?;
-        let extra = &parsed.extra_params;
-        let query = Self::build_query(new_ref, extra);
-
-        match &parsed.flake_url {
-            FlakeUrl::Forge { forge, owner, repo } => Some(format!(
-                "{}:{}/{}?{}",
-                forge.flake_scheme(),
-                owner,
-                repo,
-                query
-            )),
-            FlakeUrl::GitRemote { url: remote_url } => {
-                if url.starts_with("git+https://") {
-                    Some(format!(
-                        "git+https://{}?{}",
-                        remote_url.trim_start_matches("https://"),
-                        query
-                    ))
-                } else if url.starts_with("git+ssh://") {
-                    Some(format!(
-                        "git+ssh://{}?{}",
-                        remote_url.trim_start_matches("ssh://"),
-                        query
-                    ))
-                } else if url.starts_with("git+http://") {
-                    Some(format!(
-                        "git+http://{}?{}",
-                        remote_url.trim_start_matches("http://"),
-                        query
-                    ))
-                } else {
-                    None
-                }
-            }
-            FlakeUrl::GitLocal { path } => Some(format!("git+file://{}?{}", path, query)),
+/// Every input of the attribute set `root` with a URL this rule understands
+/// and a ref, or the problem its comments make, in the order their URLs
+/// appear. Only `root`'s own `inputs` attribute counts, as in a flake; an
+/// `inputs` nested deeper (a module's `specialArgs`, say) is no flake input.
+fn collect_inputs(root: &NixNode) -> Vec<Result<InputDef, Problem>> {
+    let mut entries: HashMap<String, InputEntries> = HashMap::new();
+    for node in root.children() {
+        if node.kind() != rnix::SyntaxKind::NODE_ATTRPATH_VALUE {
+            continue;
         }
-    }
-
-    fn build_query(ref_val: &str, extra_params: &[String]) -> String {
-        let mut parts = vec![format!("ref={}", ref_val)];
-        parts.extend(extra_params.iter().cloned());
-        parts.join("&")
-    }
-
-    fn collect_inputs_from_root(root: &NixNode) -> Vec<InputDef> {
-        let mut inputs: HashMap<String, InputDef> = HashMap::new();
-
-        for node in root.traverse() {
-            if node.kind() != rnix::SyntaxKind::NODE_ATTRPATH_VALUE {
-                continue;
-            }
-
-            let segments = node.attrpath_segments();
-            if segments.is_empty() || segments[0] != "inputs" {
-                continue;
-            }
-
-            match segments.len() {
-                1 => {
-                    if let Some(value) = node.attr_value()
-                        && value.kind() == rnix::SyntaxKind::NODE_ATTR_SET
-                    {
-                        Self::collect_from_attr_set(&value, &mut inputs);
-                    }
-                }
-                2 => {
-                    let input_name = segments[1].clone();
-                    if let Some(value) = node.attr_value() {
-                        if value.kind() == rnix::SyntaxKind::NODE_ATTR_SET {
-                            let Ok(parsed) = value.parse_attrs(FLAKE_INPUT_ATTR_SPEC, None) else {
-                                continue;
-                            };
-                            let pinned = value.has_pin_comment() || node.has_pin_comment();
-                            let url = parsed.string_nodes.get("url").and_then(|n| {
-                                n.pure_string_content().map(|v| SourceValue {
-                                    value: v,
-                                    range: n.text_range(),
-                                })
-                            });
-                            let ref_value = parsed.string_nodes.get("ref").and_then(|n| {
-                                n.pure_string_content().map(|v| SourceValue {
-                                    value: v,
-                                    range: n.text_range(),
-                                })
-                            });
-                            inputs
-                                .entry(input_name.clone())
-                                .or_insert_with(|| InputDef {
-                                    name: input_name.clone(),
-                                    url,
-                                    ref_value,
-                                    inline_ref: false,
-                                    pinned,
-                                });
-                        } else if value.kind() == rnix::SyntaxKind::NODE_STRING {
-                            let range = value.text_range();
-                            let url_content = value.pure_string_content();
-                            let pinned = node.has_pin_comment();
-                            if let Some(content) = url_content {
-                                inputs
-                                    .entry(input_name.clone())
-                                    .or_insert_with(|| InputDef {
-                                        name: input_name.clone(),
-                                        url: Some(SourceValue {
-                                            value: content,
-                                            range,
-                                        }),
-                                        ref_value: None,
-                                        inline_ref: false,
-                                        pinned,
-                                    });
-                            }
-                        }
-                    }
-                }
-                3 => {
-                    let input_name = segments[1].clone();
-                    let attr = segments[2].clone();
-                    let pinned = node.has_pin_comment();
-
-                    if let Some(value_node) = node.attr_value()
-                        && value_node.kind() == rnix::SyntaxKind::NODE_STRING
-                    {
-                        let range = value_node.text_range();
-                        if let Some(content) = value_node.pure_string_content() {
-                            let sv = SourceValue {
-                                value: content,
-                                range,
-                            };
-                            let def =
-                                inputs
-                                    .entry(input_name.clone())
-                                    .or_insert_with(|| InputDef {
-                                        name: input_name.clone(),
-                                        url: None,
-                                        ref_value: None,
-                                        inline_ref: false,
-                                        pinned,
-                                    });
-
-                            if attr == "url" {
-                                def.url = Some(sv);
-                            } else if attr == "ref" {
-                                def.ref_value = Some(sv);
-                            }
-                        }
-                    }
-                    if pinned && let Some(def) = inputs.get_mut(&input_name) {
-                        def.pinned = true;
-                    }
-                }
-                _ => {}
-            }
+        // A computed key cannot be told to be under `inputs`.
+        let Some(AttrPath::Static(segments)) = node.attr_path() else {
+            continue;
+        };
+        if segments.first().map(String::as_str) != Some("inputs") {
+            continue;
         }
-
-        let mut result = inputs.into_values().collect::<Vec<_>>();
-
-        for def in &mut result {
-            if def.ref_value.is_none()
-                && let Some(url) = &def.url
-                && let Some(parsed) = Self::parse_flake_url(&url.value)
-                && let Some(inline_ref) = parsed.inline_ref
+        if segments.len() == 1 {
+            if let Some(value) = node.attr_value()
+                && value.kind() == rnix::SyntaxKind::NODE_ATTR_SET
             {
-                def.inline_ref = true;
-                def.ref_value = Some(SourceValue {
-                    value: inline_ref,
-                    range: url.range,
-                });
+                for entry in value.children() {
+                    if entry.kind() == rnix::SyntaxKind::NODE_ATTRPATH_VALUE
+                        && let Some(AttrPath::Static(path)) = entry.attr_path()
+                    {
+                        add_input_entry(&mut entries, &path, &entry);
+                    }
+                }
             }
+        } else {
+            add_input_entry(&mut entries, &segments[1..], &node);
         }
-
-        result
     }
+    let mut entries: Vec<_> = entries.into_iter().collect();
+    entries.sort_by_key(|(_, entries)| entries.url.as_ref().map(|url| url.range.start));
+    entries
+        .into_iter()
+        .filter_map(|(name, entries)| entries.into_input(name))
+        .collect()
+}
 
-    fn collect_from_attr_set(attr_set: &NixNode, inputs: &mut HashMap<String, InputDef>) {
-        for entry in attr_set.children() {
-            if entry.kind() != rnix::SyntaxKind::NODE_ATTRPATH_VALUE {
-                continue;
-            }
+/// The value of `node` when it is a plain string.
+fn string_value(node: &NixNode) -> Option<SourceValue> {
+    Some(SourceValue {
+        value: node.pure_string_content()?,
+        range: node.text_range(),
+    })
+}
 
-            let segments = entry.attrpath_segments();
-            if segments.is_empty() {
-                continue;
-            }
-
-            let input_name = segments[0].clone();
-
-            if segments.len() == 1 {
-                if let Some(value) = entry.attr_value() {
-                    if value.kind() == rnix::SyntaxKind::NODE_ATTR_SET {
-                        let Ok(parsed) = value.parse_attrs(FLAKE_INPUT_ATTR_SPEC, None) else {
-                            continue;
-                        };
-                        let pinned = value.has_pin_comment() || entry.has_pin_comment();
-                        let url = parsed.string_nodes.get("url").and_then(|n| {
-                            n.pure_string_content().map(|v| SourceValue {
-                                value: v,
-                                range: n.text_range(),
-                            })
-                        });
-                        let ref_value = parsed.string_nodes.get("ref").and_then(|n| {
-                            n.pure_string_content().map(|v| SourceValue {
-                                value: v,
-                                range: n.text_range(),
-                            })
-                        });
-                        inputs
-                            .entry(input_name.clone())
-                            .or_insert_with(|| InputDef {
-                                name: input_name.clone(),
-                                url,
-                                ref_value,
-                                inline_ref: false,
-                                pinned,
-                            });
-                    } else if value.kind() == rnix::SyntaxKind::NODE_STRING {
-                        let range = value.text_range();
-                        let url_content = value.pure_string_content();
-                        let pinned = entry.has_pin_comment();
-                        if let Some(content) = url_content {
-                            inputs
-                                .entry(input_name.clone())
-                                .or_insert_with(|| InputDef {
-                                    name: input_name.clone(),
-                                    url: Some(SourceValue {
-                                        value: content,
-                                        range,
-                                    }),
-                                    ref_value: None,
-                                    inline_ref: false,
-                                    pinned,
-                                });
-                        }
-                    }
-                }
-            } else if segments.len() == 2 {
-                let attr = segments[1].clone();
-                let pinned = entry.has_pin_comment();
-
-                if let Some(value_node) = entry.attr_value()
-                    && value_node.kind() == rnix::SyntaxKind::NODE_STRING
-                {
-                    let range = value_node.text_range();
-                    if let Some(content) = value_node.pure_string_content() {
-                        let sv = SourceValue {
-                            value: content,
-                            range,
-                        };
-                        let def = inputs
-                            .entry(input_name.clone())
-                            .or_insert_with(|| InputDef {
-                                name: input_name.clone(),
-                                url: None,
-                                ref_value: None,
-                                inline_ref: false,
-                                pinned,
-                            });
-
-                        if attr == "url" {
-                            def.url = Some(sv);
-                        } else if attr == "ref" {
-                            def.ref_value = Some(sv);
-                        }
-                    }
-                }
-                if pinned && let Some(def) = inputs.get_mut(&input_name) {
-                    def.pinned = true;
-                }
+/// Records `entry`, an attribute of `inputs` whose path after `inputs.` is
+/// `path`: `NAME = "url"`, `NAME = { url = ...; ref = ...; }`, or
+/// `NAME.url`/`NAME.ref = "..."`. A `url` or `ref` given more than once keeps
+/// its first definition, whatever the form.
+fn add_input_entry(entries: &mut HashMap<String, InputEntries>, path: &[String], entry: &NixNode) {
+    let Some(value) = entry.attr_value() else {
+        return;
+    };
+    match path {
+        [name] if value.kind() == rnix::SyntaxKind::NODE_ATTR_SET => {
+            let parsed = value.parse_attrs(&Scope::default(), &[], &[]);
+            let input = entries.entry(name.clone()).or_default();
+            let read = |key| {
+                parsed.written(key).map(|(value, range)| SourceValue {
+                    value: value.to_string(),
+                    range,
+                })
+            };
+            keep_first(&mut input.url, read("url"));
+            keep_first(&mut input.ref_attr, read("ref"));
+            input.policy_nodes.extend([value, entry.clone()]);
+        }
+        [name] => {
+            if let Some(url) = string_value(&value) {
+                let input = entries.entry(name.clone()).or_default();
+                keep_first(&mut input.url, Some(url));
+                input.policy_nodes.extend([value, entry.clone()]);
             }
         }
+        [name, attr] => {
+            let input = entries.entry(name.clone()).or_default();
+            input.policy_nodes.push(entry.clone());
+            let slot = match attr.as_str() {
+                "url" => &mut input.url,
+                "ref" => &mut input.ref_attr,
+                // Another attribute's value (`inputs.NAME.inputs = { ... }`)
+                // holds comments about other inputs.
+                _ => return,
+            };
+            keep_first(slot, string_value(&value));
+            input.policy_nodes.push(value);
+        }
+        _ => {}
     }
 }
 
-impl UpdateRule for FlakeInputRule {
-    fn name(&self) -> &'static str {
-        "flake-input"
+/// Sets `slot` to `value` unless an earlier definition already set it.
+fn keep_first(slot: &mut Option<SourceValue>, value: Option<SourceValue>) {
+    if slot.is_none() {
+        *slot = value;
     }
+}
 
+/// The current version ref of `input` when this rule updates it: not
+/// pinned, and a version (not a branch).
+fn tracked(input: &InputDef) -> Option<&str> {
+    let current = match &input.version {
+        RefLocation::Attr(attr) => attr.value.as_str(),
+        RefLocation::InUrl(value) => value.as_str(),
+    };
+    match input.policy {
+        VersionPolicy::Pinned => None,
+        VersionPolicy::Latest => VersionDetector::is_version(current).then_some(current),
+    }
+}
+
+/// The edit moving `input` from `current` to the newest tag newer than it,
+/// from the refs of its repository.
+fn decide(input: &InputDef, current: &str, refs: &Refs) -> Option<Update> {
+    let latest = refs.newer_tag(current)?;
+    Some(match &input.version {
+        RefLocation::Attr(attr) => {
+            Update::string_literal(&input.owner(), "ref", &latest, attr.range)
+        }
+        RefLocation::InUrl(_) => Update::string_literal(
+            &input.owner(),
+            "url",
+            &input.flake_url.with_ref(&latest),
+            input.url.range,
+        ),
+    })
+}
+
+/// The attribute set a flake is: the file's whole expression, inside any
+/// parentheses. A file whose expression is anything else (a function, a
+/// `let`) is read as no flake, since this rule runs on every file and only
+/// such a literal set can be read without evaluating Nix.
+fn flake_attr_set(root: &NixNode) -> Option<NixNode> {
+    let expr = root.children().into_iter().next()?.without_parens();
+    (expr.kind() == rnix::SyntaxKind::NODE_ATTR_SET).then_some(expr)
+}
+
+pub struct FlakeInputRule;
+
+impl UpdateRule for FlakeInputRule {
     fn matches(&self, node: &NixNode) -> bool {
         node.kind() == rnix::SyntaxKind::NODE_ROOT
     }
 
-    fn check(&self, node: &NixNode) -> CheckResult {
-        let mut groups = Vec::new();
-        let mut warnings = Vec::new();
-
-        let Some(root_attrs) = Self::find_root_attr_set(node) else {
+    fn check(&self, node: &NixNode, remote: &dyn Remote) -> CheckResult {
+        let Some(root_attrs) = flake_attr_set(node) else {
             return CheckResult::empty();
         };
-
-        let input_defs = Self::collect_inputs_from_root(&root_attrs);
-
-        for input_def in input_defs {
-            if input_def.pinned {
-                continue;
-            }
-
-            let Some(ref_sv) = &input_def.ref_value else {
-                continue;
-            };
-
-            if !VersionDetector::is_version(&ref_sv.value) {
-                continue;
-            }
-
-            let Some(url_sv) = &input_def.url else {
-                continue;
-            };
-
-            let Some(parsed) = Self::parse_flake_url(&url_sv.value) else {
-                continue;
-            };
-
-            let remote_url = parsed.flake_url.to_remote_url();
-
-            let target = parsed.flake_url.display_target();
-
-            match GitFetcher::get_latest_tag_matching(&remote_url, Some(&ref_sv.value)) {
-                Ok(Some(latest_tag))
-                    if VersionDetector::compare(&ref_sv.value, &latest_tag)
-                        == std::cmp::Ordering::Less =>
-                {
-                    let mut input_updates = Vec::new();
-                    if input_def.inline_ref {
-                        if let Some(new_url) = Self::reconstruct_url(&url_sv.value, &latest_tag) {
-                            input_updates.push(Update::new(
-                                format!("inputs.{}.url", input_def.name),
-                                format!("\"{}\"", new_url),
-                                url_sv.range,
-                            ));
-                        }
-                    } else {
-                        input_updates.push(Update::new(
-                            format!("inputs.{}.ref", input_def.name),
-                            format!("\"{}\"", latest_tag),
-                            ref_sv.range,
-                        ));
-                    }
-                    if !input_updates.is_empty() {
-                        groups.push(UpdateGroup::new(input_updates).with_target(target));
-                    }
-                }
-                Ok(_) => {}
-                Err(e) => {
-                    warnings.push(CheckWarning::FollowResolutionFailed {
-                        git_url: remote_url,
-                        source: e,
-                    });
-                }
-            }
+        let mut result = CheckResult::empty();
+        for input in collect_inputs(&root_attrs) {
+            let target = input
+                .as_ref()
+                .ok()
+                .map(|input| input.flake_url.display_target());
+            let edits = input.and_then(|input| {
+                let Some(current) = tracked(&input) else {
+                    return Ok(Vec::new());
+                };
+                let refs = plan::refs(remote, &input.flake_url.remote_url())?;
+                Ok(decide(&input, current, &refs).into_iter().collect())
+            });
+            result.extend(CheckResult::of_source(edits, target));
         }
-
-        CheckResult { groups, warnings }
-    }
-}
-
-impl FlakeInputRule {
-    fn find_root_attr_set(node: &NixNode) -> Option<NixNode> {
-        if node.kind() == rnix::SyntaxKind::NODE_ATTR_SET {
-            return Some(node.clone());
-        }
-        for child in node.children() {
-            if child.kind() == rnix::SyntaxKind::NODE_ATTR_SET {
-                return Some(child);
-            }
-            if let Some(found) = Self::find_root_attr_set(&child) {
-                return Some(found);
-            }
-        }
-        None
+        result
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::rules::plan::test_support::{FixedRemote, refs};
 
-    #[test]
-    fn test_parse_github_url() {
-        let result = FlakeInputRule::parse_flake_url("github:NixOS/nixpkgs").unwrap();
-        if let FlakeUrl::Forge { forge, owner, repo } = result.flake_url {
-            assert_eq!(forge.id(), "github");
-            assert_eq!(owner, "NixOS");
-            assert_eq!(repo, "nixpkgs");
-        } else {
-            panic!("Expected Forge");
+    fn parse(url: &str) -> FlakeUrl {
+        FlakeUrl::parse(url).unwrap().0
+    }
+
+    fn forge_parts(url: &FlakeUrl) -> (&'static str, &str, &str) {
+        match &url.repo {
+            FlakeRepo::Forge { forge, owner, repo } => (forge.scheme, owner, repo),
+            FlakeRepo::Git { .. } => panic!("expected a forge shorthand"),
         }
-        assert!(result.inline_ref.is_none());
     }
 
     #[test]
-    fn test_parse_gitlab_url() {
-        let result = FlakeInputRule::parse_flake_url("gitlab:foo/bar").unwrap();
-        if let FlakeUrl::Forge { forge, .. } = result.flake_url {
-            assert_eq!(forge.id(), "gitlab");
-        } else {
-            panic!("Expected Forge");
+    fn forge_shorthands_name_owner_repo_and_ref() {
+        for (url, parts, inline_ref) in [
+            ("github:NixOS/nixpkgs", ("github", "NixOS", "nixpkgs"), None),
+            (
+                "gitlab:foo/bar?ref=v1.0.0",
+                ("gitlab", "foo", "bar"),
+                Some("v1.0.0"),
+            ),
+            (
+                "sourcehut:~user/repo?ref=v2.0",
+                ("sourcehut", "~user", "repo"),
+                Some("v2.0"),
+            ),
+            (
+                "github:gmodena/nix-flatpak/?ref=v0.6.0",
+                ("github", "gmodena", "nix-flatpak"),
+                Some("v0.6.0"),
+            ),
+            ("github:owner/repo/", ("github", "owner", "repo/"), None),
+        ] {
+            let (parsed, parsed_ref) = FlakeUrl::parse(url).unwrap();
+            assert_eq!(forge_parts(&parsed), parts, "{url}");
+            assert_eq!(parsed_ref.as_deref(), inline_ref, "{url}");
         }
-        assert!(result.inline_ref.is_none());
     }
 
     #[test]
-    fn test_parse_sourcehut_url() {
-        let result = FlakeInputRule::parse_flake_url("sourcehut:~user/repo").unwrap();
-        if let FlakeUrl::Forge { forge, .. } = result.flake_url {
-            assert_eq!(forge.id(), "sourcehut");
-        } else {
-            panic!("Expected Forge");
+    fn git_urls_name_the_remote_git_reads() {
+        for (url, remote, target) in [
+            (
+                "git+https://example.com/repo.git?ref=v1.0",
+                "https://example.com/repo.git",
+                "example.com/repo.git",
+            ),
+            (
+                "git+ssh://git@example.com/repo.git",
+                "ssh://git@example.com/repo.git",
+                "git@example.com/repo.git",
+            ),
+            ("git+file:///tmp/repo", "/tmp/repo", "/tmp/repo"),
+            (
+                "sourcehut:~user/repo",
+                "https://git.sr.ht/~user/repo",
+                "git.sr.ht/~user/repo",
+            ),
+            (
+                "sourcehut:user/repo",
+                "https://git.sr.ht/user/repo",
+                "git.sr.ht/user/repo",
+            ),
+            (
+                "gitlab:GNOME/foo?host=gitlab.gnome.org&ref=v1.0",
+                "https://gitlab.gnome.org/GNOME/foo",
+                "gitlab.gnome.org/GNOME/foo",
+            ),
+            (
+                "gitlab:veloren%2Fdev/veloren?ref=v0.15.0",
+                "https://gitlab.com/veloren/dev/veloren",
+                "gitlab.com/veloren/dev/veloren",
+            ),
+            (
+                "github:o/r?host=ghe.example.com",
+                "https://ghe.example.com/o/r",
+                "ghe.example.com/o/r",
+            ),
+            (
+                "github:o/r?host=ghe.example.com%3A8443",
+                "https://ghe.example.com:8443/o/r",
+                "ghe.example.com:8443/o/r",
+            ),
+            (
+                "sourcehut:~user/repo?host=git.example.org",
+                "https://git.example.org/~user/repo",
+                "git.example.org/~user/repo",
+            ),
+        ] {
+            let parsed = parse(url);
+            assert_eq!(parsed.remote_url(), remote, "{url}");
+            assert_eq!(parsed.display_target(), target, "{url}");
         }
-        assert!(result.inline_ref.is_none());
     }
 
     #[test]
-    fn test_parse_git_https_url() {
-        let result = FlakeInputRule::parse_flake_url("git+https://example.com/repo.git").unwrap();
-        assert!(matches!(result.flake_url, FlakeUrl::GitRemote { .. }));
-        assert!(result.inline_ref.is_none());
-    }
-
-    #[test]
-    fn test_parse_git_ssh_url() {
-        let result = FlakeInputRule::parse_flake_url("git+ssh://git@example.com/repo.git").unwrap();
-        assert!(matches!(result.flake_url, FlakeUrl::GitRemote { .. }));
-    }
-
-    #[test]
-    fn test_parse_git_file_url() {
-        let result = FlakeInputRule::parse_flake_url("git+file:///path/to/repo").unwrap();
-        assert!(matches!(result.flake_url, FlakeUrl::GitLocal { .. }));
-    }
-
-    #[test]
-    fn test_parse_git_url_strips_query_params() {
-        let result =
-            FlakeInputRule::parse_flake_url("git+https://example.com/repo.git?ref=v1.0").unwrap();
-        if let FlakeUrl::GitRemote { url } = result.flake_url {
-            assert_eq!(url, "https://example.com/repo.git");
-        } else {
-            panic!("Expected GitRemote");
-        }
-        assert_eq!(result.inline_ref.as_deref(), Some("v1.0"));
-    }
-
-    #[test]
-    fn test_parse_github_url_with_ref() {
-        let result =
-            FlakeInputRule::parse_flake_url("github:gmodena/nix-flatpak/?ref=v0.6.0").unwrap();
-        if let FlakeUrl::Forge { forge, owner, repo } = result.flake_url {
-            assert_eq!(forge.id(), "github");
-            assert_eq!(owner, "gmodena");
-            assert_eq!(repo, "nix-flatpak");
-        } else {
-            panic!("Expected Forge");
-        }
-        assert_eq!(result.inline_ref.as_deref(), Some("v0.6.0"));
-    }
-
-    #[test]
-    fn test_parse_gitlab_url_with_ref() {
-        let result = FlakeInputRule::parse_flake_url("gitlab:foo/bar?ref=v1.0.0").unwrap();
-        if let FlakeUrl::Forge { forge, owner, repo } = result.flake_url {
-            assert_eq!(forge.id(), "gitlab");
-            assert_eq!(owner, "foo");
-            assert_eq!(repo, "bar");
-        } else {
-            panic!("Expected Forge");
-        }
-        assert_eq!(result.inline_ref.as_deref(), Some("v1.0.0"));
-    }
-
-    #[test]
-    fn test_parse_sourcehut_url_with_ref() {
-        let result = FlakeInputRule::parse_flake_url("sourcehut:~user/repo?ref=v2.0").unwrap();
-        if let FlakeUrl::Forge { forge, owner, repo } = result.flake_url {
-            assert_eq!(forge.id(), "sourcehut");
-            assert_eq!(owner, "~user");
-            assert_eq!(repo, "repo");
-        } else {
-            panic!("Expected Forge");
-        }
-        assert_eq!(result.inline_ref.as_deref(), Some("v2.0"));
-    }
-
-    #[test]
-    fn test_gitlocal_to_remote_url() {
-        let result = FlakeInputRule::parse_flake_url("git+file:///tmp/repo").unwrap();
-        assert_eq!(result.flake_url.to_remote_url(), "/tmp/repo");
-    }
-
-    #[test]
-    fn test_gitlocal_dash_prefixed_path_is_preserved_verbatim() {
-        // Regression test: a path starting with `-` must reach
-        // `GitFetcher`/`git ls-remote` unmodified so the `--` separator
-        // added in `utils::fetch::build_ls_remote_args` is the only thing
-        // standing between this and git argument injection (see that
-        // module's tests). This test just pins down that parsing doesn't
-        // strip or reorder anything that would defeat that guard.
-        let result = FlakeInputRule::parse_flake_url("git+file://-upload-pack=evil").unwrap();
-        assert_eq!(result.flake_url.to_remote_url(), "-upload-pack=evil");
-    }
-
-    #[test]
-    fn test_sourcehut_to_remote_url_does_not_double_tilde() {
-        // The owner already carries `~` after parsing `sourcehut:~user/repo`
-        // — regression test for a bug where `to_remote_url()` blindly
-        // prepended another `~`.
-        let result = FlakeInputRule::parse_flake_url("sourcehut:~user/repo").unwrap();
+    fn a_local_path_reaches_git_verbatim() {
+        // `git ls-remote` gets `--` before the URL, so a path starting with
+        // `-` is no option; parsing must keep it as written.
         assert_eq!(
-            result.flake_url.to_remote_url(),
-            "https://git.sr.ht/~user/repo"
+            parse("git+file://-upload-pack=evil").remote_url(),
+            "-upload-pack=evil"
         );
     }
 
     #[test]
-    fn test_reconstruct_github_url() {
-        let new_url =
-            FlakeInputRule::reconstruct_url("github:gmodena/nix-flatpak/?ref=v0.6.0", "v0.7.0");
+    fn other_urls_are_not_read() {
+        assert!(FlakeUrl::parse("https://example.com/repo").is_none());
+        assert!(FlakeUrl::parse("path:./sub").is_none());
+    }
+
+    #[test]
+    fn with_ref_sets_the_ref_first_and_keeps_the_other_parameters() {
+        for (url, new_url) in [
+            (
+                "github:gmodena/nix-flatpak/?ref=v0.6.0",
+                "github:gmodena/nix-flatpak?ref=v0.7.0",
+            ),
+            ("github:NixOS/nixpkgs", "github:NixOS/nixpkgs?ref=v0.7.0"),
+            (
+                "git+https://example.com/repo.git?submodules=true&ref=v1.0",
+                "git+https://example.com/repo.git?ref=v0.7.0&submodules=true",
+            ),
+            (
+                "git+ssh://git@example.com/repo.git?ref=main",
+                "git+ssh://git@example.com/repo.git?ref=v0.7.0",
+            ),
+            (
+                "git+file:///tmp/repo?ref=v1",
+                "git+file:///tmp/repo?ref=v0.7.0",
+            ),
+        ] {
+            assert_eq!(parse(url).with_ref("v0.7.0"), new_url, "{url}");
+        }
+    }
+
+    /// What `check` decides for the one input of `source`.
+    fn decide_input(
+        source: &str,
+        tags: &[(&str, &str)],
+    ) -> Result<Option<(String, String)>, Problem> {
+        let root = crate::parser::NixFile::parse(source).unwrap().root_node();
+        let input = collect_inputs(&flake_attr_set(&root).unwrap())
+            .pop()
+            .unwrap()?;
+        Ok(tracked(&input)
+            .and_then(|current| decide(&input, current, &refs(tags)))
+            .map(|update| (update.field().to_string(), update.replacement().to_string())))
+    }
+
+    #[test]
+    fn only_the_top_level_inputs_are_flake_inputs() {
+        let source = r#"{
+          inputs.a.url = "github:o/a?ref=v1.0";
+          outputs = _: { specialArgs = { inputs.b = { # follow:branch main
+            url = "github:o/b?ref=v1.0"; }; }; };
+        }"#;
+        let root = crate::parser::NixFile::parse(source).unwrap().root_node();
+        let names: Vec<String> = collect_inputs(&flake_attr_set(&root).unwrap())
+            .into_iter()
+            .map(|input| input.unwrap().name)
+            .collect();
+        assert_eq!(names, ["a"]);
+    }
+
+    #[test]
+    fn a_file_that_is_not_an_attribute_set_has_no_flake_inputs() {
+        for source in [
+            r#"let x = { inputs.a.url = "github:o/a?ref=v1.0"; }; in x"#,
+            r#"{ pkgs }: { inputs.a.url = "github:o/a?ref=v1.0"; }"#,
+        ] {
+            let root = crate::parser::NixFile::parse(source).unwrap().root_node();
+            assert!(flake_attr_set(&root).is_none(), "{source}");
+        }
+    }
+
+    #[test]
+    fn parenthesized_inputs_and_values_are_read() {
+        let source = r#"{
+          inputs = ({ a.url = ("github:o/a?ref=v1.0"); b = ({ url = "github:o/b"; ref = "v1.0"; }); });
+        }"#;
+        let root = crate::parser::NixFile::parse(source).unwrap().root_node();
+        let mut names: Vec<String> = collect_inputs(&flake_attr_set(&root).unwrap())
+            .into_iter()
+            .map(|input| input.unwrap().name)
+            .collect();
+        names.sort();
+        assert_eq!(names, ["a", "b"]);
+    }
+
+    #[test]
+    fn a_pin_in_the_parentheses_around_an_input_pins_it() {
+        for source in [
+            "{ inputs.a = ( # pin\n { url = \"github:o/a\"; ref = \"v1.0\"; }); }",
+            "{ inputs.a.url = ( # pin\n \"github:o/a?ref=v1.0\"); }",
+        ] {
+            assert_eq!(
+                decide_input(source, &[("v1.1", "2")]).unwrap(),
+                None,
+                "{source}"
+            );
+        }
+    }
+
+    #[test]
+    fn comments_in_an_inputs_sub_inputs_do_not_mark_the_input() {
+        let source = "{ inputs.hm.url = \"github:o/hm?ref=v1.0\";\n  inputs.hm.inputs = {\n    # follow: the root nixpkgs\n    nixpkgs.follows = \"nixpkgs\"; # pin\n  };\n}";
         assert_eq!(
-            new_url,
-            Some("github:gmodena/nix-flatpak?ref=v0.7.0".to_string())
+            decide_input(source, &[("v1.1", "2")]).unwrap(),
+            Some((
+                "inputs.hm.url".to_string(),
+                "\"github:o/hm?ref=v1.1\"".to_string()
+            ))
         );
     }
 
     #[test]
-    fn test_reconstruct_github_url_without_ref() {
-        let new_url = FlakeInputRule::reconstruct_url("github:NixOS/nixpkgs", "v2.0.0");
-        assert_eq!(new_url, Some("github:NixOS/nixpkgs?ref=v2.0.0".to_string()));
+    fn a_parenthesized_flake_is_read() {
+        let root =
+            crate::parser::NixFile::parse(r#"(({ inputs.a.url = "github:o/a?ref=v1.0"; }))"#)
+                .unwrap()
+                .root_node();
+        let names: Vec<String> = collect_inputs(&flake_attr_set(&root).unwrap())
+            .into_iter()
+            .map(|input| input.unwrap().name)
+            .collect();
+        assert_eq!(names, ["a"]);
     }
 
     #[test]
-    fn test_reconstruct_git_https_url() {
-        let new_url =
-            FlakeInputRule::reconstruct_url("git+https://example.com/repo.git?ref=v1.0", "v2.0");
+    fn a_newer_tag_moves_the_ref_attribute_or_the_inline_ref() {
+        let tags = [("v1.0", "1"), ("v1.1", "2")];
         assert_eq!(
-            new_url,
-            Some("git+https://example.com/repo.git?ref=v2.0".to_string())
-        );
-    }
-
-    #[test]
-    fn test_parse_plain_url_returns_none() {
-        assert!(FlakeInputRule::parse_flake_url("https://example.com/repo").is_none());
-    }
-
-    #[test]
-    fn test_parse_github_url_trailing_slash() {
-        let result = FlakeInputRule::parse_flake_url("github:owner/repo/").unwrap();
-        if let FlakeUrl::Forge { owner, repo, .. } = result.flake_url {
-            assert_eq!(owner, "owner");
-            assert_eq!(repo, "repo/");
-        } else {
-            panic!("Expected Forge");
-        }
-        assert_eq!(result.inline_ref, None);
-    }
-
-    #[test]
-    fn test_parse_git_https_without_ref() {
-        let result = FlakeInputRule::parse_flake_url("git+https://example.com/repo.git").unwrap();
-        if let FlakeUrl::GitRemote { url } = result.flake_url {
-            assert_eq!(url, "https://example.com/repo.git");
-        } else {
-            panic!("Expected GitRemote");
-        }
-        assert_eq!(result.inline_ref, None);
-    }
-
-    #[test]
-    fn test_parse_url_with_multiple_query_params() {
-        let result =
-            FlakeInputRule::parse_flake_url("github:owner/repo?ref=v1&submodules=true&rev=abc123")
-                .unwrap();
-        if let FlakeUrl::Forge { owner, repo, .. } = result.flake_url {
-            assert_eq!(owner, "owner");
-            assert_eq!(repo, "repo");
-        } else {
-            panic!("Expected Forge");
-        }
-        assert_eq!(result.inline_ref.as_deref(), Some("v1"));
-        assert_eq!(result.extra_params.len(), 2);
-        assert_eq!(result.extra_params[0], "submodules=true");
-        assert_eq!(result.extra_params[1], "rev=abc123");
-    }
-
-    #[test]
-    fn test_reconstruct_url_preserves_extra_params() {
-        let new_url = FlakeInputRule::reconstruct_url(
-            "git+https://example.com/repo.git?submodules=true&ref=v1.0",
-            "v2.0",
+            decide_input(
+                r#"{ inputs.x = { url = "github:o/r"; ref = "v1.0"; }; }"#,
+                &tags
+            )
+            .unwrap(),
+            Some(("inputs.x.ref".to_string(), "\"v1.1\"".to_string()))
         );
         assert_eq!(
-            new_url,
-            Some("git+https://example.com/repo.git?ref=v2.0&submodules=true".to_string())
+            decide_input(r#"{ inputs.x.url = "github:o/r?ref=v1.0&dir=d"; }"#, &tags).unwrap(),
+            Some((
+                "inputs.x.url".to_string(),
+                "\"github:o/r?ref=v1.1&dir=d\"".to_string()
+            ))
         );
     }
 
     #[test]
-    fn test_reconstruct_url_round_trip() {
-        let test_cases = vec![
-            "github:owner/repo?ref=v1.0",
-            "gitlab:foo/bar?ref=main",
-            "sourcehut:~user/repo?ref=dev",
-            "git+https://example.com/repo.git?ref=master",
-            "git+ssh://git@example.com/repo.git?ref=main",
-        ];
-
-        for url in test_cases {
-            let parsed = FlakeInputRule::parse_flake_url(url).unwrap();
-            let ref_value = parsed.inline_ref.as_deref().unwrap_or("new-ref");
-            let reconstructed = FlakeInputRule::reconstruct_url(url, ref_value).unwrap();
-            let _reparsed = FlakeInputRule::parse_flake_url(&reconstructed).unwrap();
+    fn pinned_branch_and_newest_inputs_are_left_alone() {
+        for source in [
+            r#"{ inputs.x = { # pin
+                 url = "github:o/r"; ref = "v1.0"; }; }"#,
+            r#"{ inputs.x.url = "github:o/r?ref=main"; }"#,
+            r#"{ inputs.x.url = "github:o/r?ref=v1.1"; }"#,
+        ] {
+            assert_eq!(
+                decide_input(source, &[("v1.1", "2")]).unwrap(),
+                None,
+                "{source}"
+            );
         }
+    }
+
+    #[test]
+    fn an_attribute_defined_twice_keeps_its_first_definition() {
+        let tags = [("v1.0", "1"), ("v1.1", "2")];
+        for source in [
+            r#"{ inputs.x.url = "github:o/r"; inputs.x.ref = "v1.0"; inputs.x.ref = "main"; }"#,
+            r#"{ inputs.x = { url = "github:o/r"; ref = "v1.0"; }; inputs.x.ref = "main"; }"#,
+            r#"{ inputs.x.url = "github:o/r?ref=v1.0"; inputs.x.url = "github:o/r?ref=main"; }"#,
+        ] {
+            assert!(decide_input(source, &tags).unwrap().is_some(), "{source}");
+        }
+    }
+
+    #[test]
+    fn inputs_are_checked_in_source_order() {
+        let source = r#"{
+  inputs.e.url = "github:o/e?ref=v1.0";
+  inputs = { c = { url = "github:o/c"; ref = "v1.0"; }; };
+  inputs.a.url = "github:o/a?ref=v1.0";
+  inputs.d = "github:o/d?ref=v1.0";
+  inputs.b.ref = "v1.0";
+  inputs.b.url = "github:o/b";
+}"#;
+        let root = crate::parser::NixFile::parse(source).unwrap().root_node();
+        let remote = FixedRemote::new(refs(&[("v1.0", "1"), ("v1.1", "2")]));
+        let result = FlakeInputRule.check(&root, &remote);
+        assert!(result.problems.is_empty());
+        let labels: Vec<String> = result
+            .groups
+            .iter()
+            .flat_map(|group| {
+                group
+                    .updates
+                    .iter()
+                    .map(|update| update.field().to_string())
+            })
+            .collect();
+        assert_eq!(
+            labels,
+            [
+                "inputs.e.url",
+                "inputs.c.ref",
+                "inputs.a.url",
+                "inputs.d.url",
+                "inputs.b.ref"
+            ]
+        );
+    }
+
+    #[test]
+    fn follow_on_an_input_is_a_problem() {
+        let source = r#"{ inputs.x = { # follow:branch main
+            url = "github:o/r"; ref = "v1.0"; }; }"#;
+        assert!(matches!(
+            decide_input(source, &[("v1.1", "2")]),
+            Err(Problem::FollowUnsupported { .. })
+        ));
     }
 }

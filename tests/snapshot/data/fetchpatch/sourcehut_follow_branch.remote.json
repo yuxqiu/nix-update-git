@@ -1,0 +1,227 @@
+{
+  "refs": {
+    "https://git.sr.ht/~sircmpwn/scdoc": [
+      {
+        "kind": "branch",
+        "name": "master",
+        "sha": "3187b438ca5432bf7c97f68a53875409e374c5bd"
+      },
+      {
+        "kind": "tag",
+        "name": "1.0.0",
+        "sha": "5375ff4902b816ad0cb0754541eb0c78134aff89"
+      },
+      {
+        "kind": "tag",
+        "name": "1.0.1",
+        "sha": "458dd8073e188b15c2cac8799dd13223ad7883b9"
+      },
+      {
+        "kind": "tag",
+        "name": "1.1.0",
+        "sha": "a5619fc866994baefec60a9634a93e5f76481430"
+      },
+      {
+        "kind": "tag",
+        "name": "1.10.0",
+        "sha": "b66d7c402cd33bcd0cd65fe496abc515f9aa8a5a"
+      },
+      {
+        "kind": "tag",
+        "name": "1.10.1",
+        "sha": "4faea7968d6efa361253fca69b5f41d9e4d3fd57"
+      },
+      {
+        "kind": "tag",
+        "name": "1.11.0",
+        "sha": "2f6276d07752f9b88c1ee1664e8bc60a853c322c"
+      },
+      {
+        "kind": "tag",
+        "name": "1.11.1",
+        "sha": "a6b35b6e7a6d68e69ed2c6f9827e6b0b9210a0cd"
+      },
+      {
+        "kind": "tag",
+        "name": "1.11.2",
+        "sha": "9886c40e8dcdc180d694d6be4b58f5fd08f1168e"
+      },
+      {
+        "kind": "tag",
+        "name": "1.11.3",
+        "sha": "f26eacacdb516106bdbed3a0c2e2a140d6cbc59e"
+      },
+      {
+        "kind": "tag",
+        "name": "1.11.4",
+        "sha": "878c9c5dc32a68fbabecd5662c12d8070b9a6846"
+      },
+      {
+        "kind": "tag",
+        "name": "1.11.5",
+        "sha": "1ed7454466a55bd0d50ab547aec109c335b15096"
+      },
+      {
+        "kind": "tag",
+        "name": "1.2.0",
+        "sha": "220b5939181db0ee97440cecf04fb7ceaeec45d1"
+      },
+      {
+        "kind": "tag",
+        "name": "1.2.1",
+        "sha": "b22e5675fa0e8bf3a810136508c3258960c197b3"
+      },
+      {
+        "kind": "tag",
+        "name": "1.2.2",
+        "sha": "207b646bf1dc94a9cade2201876905d2094f6c3f"
+      },
+      {
+        "kind": "tag",
+        "name": "1.2.3",
+        "sha": "eea8afb65243f306f73bf4ca68a29173777985bf"
+      },
+      {
+        "kind": "tag",
+        "name": "1.3.0",
+        "sha": "95651d2feb07d14eff128ef6abf9f721fbb2c098"
+      },
+      {
+        "kind": "tag",
+        "name": "1.3.1",
+        "sha": "d1ac625af98b79b823c8fd63101330e7626a7b9a"
+      },
+      {
+        "kind": "tag",
+        "name": "1.3.2",
+        "sha": "1d04256c3f48f7bd301d61341c31d46aaceaaa2b"
+      },
+      {
+        "kind": "tag",
+        "name": "1.3.3",
+        "sha": "ce256d4040ad3b36fbd453bf999d255960156094"
+      },
+      {
+        "kind": "tag",
+        "name": "1.3.4",
+        "sha": "a9d0fe15ecd13a2cc540ed425bda993799088526"
+      },
+      {
+        "kind": "tag",
+        "name": "1.4.0",
+        "sha": "cf2749b80cbf13038bbf676d4852e997627415ff"
+      },
+      {
+        "kind": "tag",
+        "name": "1.4.1",
+        "sha": "700bc1187b356b96c946c1fb8401ab1f2520f68c"
+      },
+      {
+        "kind": "tag",
+        "name": "1.4.2",
+        "sha": "27d7660548dc03cec5cc856e549da8d1f487da0e"
+      },
+      {
+        "kind": "tag",
+        "name": "1.4.3",
+        "sha": "f28261aedc9f7bed44a53250d34742d40fbfdcf9"
+      },
+      {
+        "kind": "tag",
+        "name": "1.5.0",
+        "sha": "b122388a69cc04d4f194cf00c7864dcde1f30e71"
+      },
+      {
+        "kind": "tag",
+        "name": "1.5.1",
+        "sha": "7fe99f3a2d4b08321cf46992333bc0fa1ec99dc3"
+      },
+      {
+        "kind": "tag",
+        "name": "1.5.2",
+        "sha": "dd87049d8bc5764b309fe4f9b268c4650e034ce6"
+      },
+      {
+        "kind": "tag",
+        "name": "1.6.0",
+        "sha": "3ea80cef650fb6bc512cebd20d5fd03270fd4f31"
+      },
+      {
+        "kind": "tag",
+        "name": "1.6.1",
+        "sha": "4c9c3bfe2d33685c12bf4b7d159a1f5f22a72910"
+      },
+      {
+        "kind": "tag",
+        "name": "1.8.0",
+        "sha": "b206d32ffac10ba6323bf1bb4cb8e696fa8ff76c"
+      },
+      {
+        "kind": "tag",
+        "name": "1.8.1",
+        "sha": "c14138da5ea2250f6275e85284fd545d3afe4d14"
+      },
+      {
+        "kind": "tag",
+        "name": "1.9.0",
+        "sha": "9ddcc42cca9d590374ebccf186c6f26f77c7ab89"
+      },
+      {
+        "kind": "tag",
+        "name": "1.9.1",
+        "sha": "e3ea05b056ecc184153226c13cd1b98200041475"
+      },
+      {
+        "kind": "tag",
+        "name": "1.9.2",
+        "sha": "4e21f7206ece2046572af6e0e3e262da1e275f14"
+      },
+      {
+        "kind": "tag",
+        "name": "1.9.3",
+        "sha": "2262b23a0508c11079310eda8e1761b082a88b09"
+      },
+      {
+        "kind": "tag",
+        "name": "1.9.4",
+        "sha": "c5877b8c8bbe318efb954f59c395a3e7b286c428"
+      },
+      {
+        "kind": "tag",
+        "name": "1.9.5",
+        "sha": "d2536e7c73ff73aede6061815fa29ec28cd3dcaf"
+      },
+      {
+        "kind": "tag",
+        "name": "1.9.6",
+        "sha": "b9b21de56c89c0e876fddf2c8dbd6d78888192f0"
+      },
+      {
+        "kind": "tag",
+        "name": "1.9.7",
+        "sha": "3e0e1d0ead8288e11792168e923cb1157aa1bc5d"
+      }
+    ]
+  },
+  "hashes": [
+    {
+      "request": {
+        "kind": "patch",
+        "url": "https://git.sr.ht/~sircmpwn/scdoc/commit/3187b438ca5432bf7c97f68a53875409e374c5bd.patch",
+        "options": {
+          "strip_len": 0,
+          "relative": null,
+          "extra_prefix": null,
+          "excludes": [],
+          "includes": [],
+          "hunks": [],
+          "revert": false
+        }
+      },
+      "hash": {
+        "sri": "sha256-69yI2fMyAtJmfzOHWMW6ZYJHT5aKrRhSrcKyUh5X+vw=",
+        "nix32": "1z7sawg55cn2mm91ibcajr7lg0k5pb2mi1rkgxkd40ijygcqip7b"
+      }
+    }
+  ]
+}

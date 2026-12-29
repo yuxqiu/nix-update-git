@@ -1,0 +1,24 @@
+{
+  "refs": {},
+  "hashes": [
+    {
+      "request": {
+        "kind": "patch",
+        "url": "https://github.com/yuxqiu/nix-update-git/commit/7e2aa250605112cdedbc76f41cda0eb84184788a.patch",
+        "options": {
+          "strip_len": 0,
+          "relative": null,
+          "extra_prefix": null,
+          "excludes": [],
+          "includes": [],
+          "hunks": [],
+          "revert": false
+        }
+      },
+      "hash": {
+        "sri": "sha256-VyL5gqrmdW4p5ZUDiUIyQy+i076bwOwrQsm016A5XvQ=",
+        "nix32": "1x2y76hdgd6988myrh4vpv9s4bs36918j0wmwllnwxg6ma1gj8jp"
+      }
+    }
+  ]
+}

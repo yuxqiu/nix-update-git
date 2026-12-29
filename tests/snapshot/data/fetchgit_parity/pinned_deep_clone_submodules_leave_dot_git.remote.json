@@ -1,0 +1,24 @@
+{
+  "refs": {},
+  "hashes": [
+    {
+      "request": {
+        "kind": "git",
+        "url": "https://github.com/expipiplus1/has-submodule",
+        "rev": "a-tag",
+        "fetch_submodules": true,
+        "deep_clone": true,
+        "leave_dot_git": true,
+        "fetch_lfs": false,
+        "branch_name": null,
+        "root_dir": null,
+        "sparse_checkout": [],
+        "non_cone_mode": false
+      },
+      "hash": {
+        "sri": "sha256-A8tA2m0ysa+zMhuS83xWuj4Ucfdh7NhGNzfwFixiZgo=",
+        "nix32": "02k6c8n1dw1p6x3div31yxqi8gmsaryg74hv6arszc9jdpd41jq3"
+      }
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "refs": {},
+  "hashes": [
+    {
+      "request": {
+        "kind": "tarball",
+        "url": "https://github.com/arkenfox/user.js/archive/140.0.tar.gz",
+        "root": "stripped"
+      },
+      "hash": {
+        "sri": "sha256-+DN5bKev9IyefMikOqEWZf/u0flJbLAxwEotGhKSSS4=",
+        "nix32": "0bj9j891lbaaq0qv0v29z78yxzv52shkm968gjg8rx5glxn7jczq"
+      }
+    }
+  ]
+}

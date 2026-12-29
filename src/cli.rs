@@ -1,10 +1,12 @@
+use std::path::PathBuf;
+
 use clap::builder::PossibleValuesParser;
-use clap::{Parser, ValueEnum};
+use clap::{ArgAction, Args, Parser, Subcommand, ValueEnum};
 
 use crate::rules::{default_rule_ids, rule_value_names};
 
-/// When to colorize diff output. Mirrors `git`/`ripgrep`'s `--color` values;
-/// `Auto` is resolved against `NO_COLOR`/terminal detection in `main.rs`.
+/// When to colorize output. The same values as `git`'s and `ripgrep`'s
+/// `--color`; `Auto` follows `NO_COLOR`/`CLICOLOR` and terminal detection.
 #[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum ColorMode {
     #[default]
@@ -17,50 +19,51 @@ pub enum ColorMode {
 #[command(name = "nix-update-git")]
 #[command(version = concat!("v", env!("CARGO_PKG_VERSION"), "-", env!("GIT_HASH")))]
 #[command(about = "Update git references in Nix flake files and Nix expressions")]
-// Each bool is an independent command-line flag (clap's natural
-// representation for `--check`/`--update`/`--interactive`/`--verbose`), not
-// state that would benefit from an enum.
-#[allow(clippy::struct_excessive_bools)]
 pub struct Cli {
-    #[arg(value_hint = clap::ValueHint::AnyPath, help = "Nix files or directories containing .nix files")]
-    pub files_or_directories: Vec<std::path::PathBuf>,
+    #[command(subcommand)]
+    pub command: Command,
 
-    #[arg(short, long, help = "Check without making changes (default)")]
-    pub check: bool,
-
-    #[arg(short, long, help = "Perform updates")]
-    pub update: bool,
-
-    #[arg(short, long, help = "Confirm each update")]
-    pub interactive: bool,
-
-    #[arg(short, long, help = "Enable verbose output")]
-    pub verbose: bool,
-
-    #[arg(
-        long,
-        value_enum,
-        default_value_t = ColorMode::Auto,
-        help = "Colorize diff output"
-    )]
+    /// Colorize the output
+    #[arg(long, global = true, value_enum, default_value_t = ColorMode::Auto)]
     pub color: ColorMode,
+}
 
-    #[arg(
-        short,
-        long,
-        value_name = "N",
-        default_value_t = 4,
-        help = "Number of parallel file processing jobs"
-    )]
-    pub jobs: usize,
+#[derive(Subcommand, Debug)]
+pub enum Command {
+    /// Show the available updates as a diff, and change nothing
+    Check(Selection),
 
+    /// Apply the available updates
+    Update {
+        #[command(flatten)]
+        selection: Selection,
+
+        /// Ask before applying each change
+        #[arg(short, long)]
+        interactive: bool,
+    },
+
+    /// Print the completion script for a shell
+    Completions {
+        #[arg(value_enum)]
+        shell: clap_complete::Shell,
+    },
+}
+
+/// Which files and rules a run covers.
+#[derive(Args, Debug)]
+pub struct Selection {
+    /// Nix files, or directories to search for `*.nix` files
+    #[arg(value_hint = clap::ValueHint::AnyPath, default_value = ".")]
+    pub paths: Vec<PathBuf>,
+
+    /// Rule to run; repeat for several, `all` for every rule
     #[arg(
-        short,
         long,
+        value_name = "RULE",
+        action = ArgAction::Append,
         value_parser = PossibleValuesParser::new(rule_value_names()),
-        num_args = 1..,
         default_values_t = default_rule_ids(),
-        help = "Rules to enable"
     )]
-    pub rules: Vec<String>,
+    pub rule: Vec<String>,
 }

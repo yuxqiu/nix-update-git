@@ -1,11 +1,8 @@
-use super::common::TestRepo;
-use assert_cmd::Command;
-use std::fs;
-use tempfile::tempdir;
+use super::common::{TestFile, TestRepo};
+use predicates::str::{contains, is_empty};
 
 #[test]
 fn test_flake_input_no_ref() {
-    let temp_dir = tempdir().unwrap();
     let flake_content = r#"{
   inputs = {
     nixpkgs = {
@@ -15,19 +12,13 @@ fn test_flake_input_no_ref() {
 
   outputs = { self, nixpkgs }: {};
 }"#;
-    let flake_path = temp_dir.path().join("flake.nix");
-    fs::write(&flake_path, flake_content).unwrap();
+    let file = TestFile::new("flake.nix", flake_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--verbose").arg(flake_path.to_str().unwrap());
-    cmd.assert()
-        .success()
-        .stdout(predicates::str::contains("No updates found"));
+    file.check().success().stdout(is_empty());
 }
 
 #[test]
 fn test_flake_input_with_non_version_ref() {
-    let temp_dir = tempdir().unwrap();
     let flake_content = r#"{
   inputs = {
     nixpkgs = {
@@ -38,35 +29,23 @@ fn test_flake_input_with_non_version_ref() {
 
   outputs = { self, nixpkgs }: {};
 }"#;
-    let flake_path = temp_dir.path().join("flake.nix");
-    fs::write(&flake_path, flake_content).unwrap();
+    let file = TestFile::new("flake.nix", flake_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--verbose").arg(flake_path.to_str().unwrap());
-    cmd.assert()
-        .success()
-        .stdout(predicates::str::contains("No updates found"));
+    file.check().success().stdout(is_empty());
 }
 
 #[test]
 fn test_non_flake_file() {
-    let temp_dir = tempdir().unwrap();
     let nix_content = r"let pkgs = import <nixpkgs> {}; in pkgs.hello";
-    let nix_path = temp_dir.path().join("hello.nix");
-    fs::write(&nix_path, nix_content).unwrap();
+    let file = TestFile::new("hello.nix", nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--verbose").arg(nix_path.to_str().unwrap());
-    cmd.assert()
-        .success()
-        .stdout(predicates::str::contains("No updates found"));
+    file.check().success().stdout(is_empty());
 }
 
 #[test]
 fn test_flake_input_detects_version_update() {
     let repo = TestRepo::new(&["v1.0.0", "v2.0.0"]);
 
-    let flake_dir = tempdir().unwrap();
     let flake_content = format!(
         r#"{{
   inputs = {{
@@ -81,21 +60,17 @@ fn test_flake_input_detects_version_update() {
         repo.path_str()
     );
 
-    let flake_path = flake_dir.path().join("flake.nix");
-    fs::write(&flake_path, &flake_content).unwrap();
+    let file = TestFile::new("flake.nix", &flake_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg(flake_path.to_str().unwrap());
-    cmd.assert()
+    file.check()
         .success()
-        .stdout(predicates::str::contains("inputs.mylib.ref"))
-        .stdout(predicates::str::contains("v1.0.0"))
-        .stdout(predicates::str::contains("v2.0.0"));
+        .stdout(contains("inputs.mylib.ref"))
+        .stdout(contains("v1.0.0"))
+        .stdout(contains("v2.0.0"));
 }
 
 #[test]
 fn test_flake_input_pinned() {
-    let temp_dir = tempdir().unwrap();
     let flake_content = r#"{
   inputs = {
     nixpkgs = { # pin
@@ -106,19 +81,13 @@ fn test_flake_input_pinned() {
 
   outputs = { self, nixpkgs }: {};
 }"#;
-    let flake_path = temp_dir.path().join("flake.nix");
-    fs::write(&flake_path, flake_content).unwrap();
+    let file = TestFile::new("flake.nix", flake_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--verbose").arg(flake_path.to_str().unwrap());
-    cmd.assert()
-        .success()
-        .stdout(predicates::str::contains("No updates found"));
+    file.check().success().stdout(is_empty());
 }
 
 #[test]
 fn test_flake_input_pinned_on_ref() {
-    let temp_dir = tempdir().unwrap();
     let flake_content = r#"{
   inputs = {
     nixpkgs = {
@@ -129,21 +98,15 @@ fn test_flake_input_pinned_on_ref() {
 
   outputs = { self, nixpkgs }: {};
 }"#;
-    let flake_path = temp_dir.path().join("flake.nix");
-    fs::write(&flake_path, flake_content).unwrap();
+    let file = TestFile::new("flake.nix", flake_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--verbose").arg(flake_path.to_str().unwrap());
-    cmd.assert()
-        .success()
-        .stdout(predicates::str::contains("No updates found"));
+    file.check().success().stdout(is_empty());
 }
 
 #[test]
 fn test_flake_input_dotted_form() {
     let repo = TestRepo::new(&["v1.0.0", "v2.0.0"]);
 
-    let flake_dir = tempdir().unwrap();
     let flake_content = format!(
         r#"{{
   inputs.mylib.url = "git+file://{}";
@@ -154,21 +117,15 @@ fn test_flake_input_dotted_form() {
         repo.path_str()
     );
 
-    let flake_path = flake_dir.path().join("flake.nix");
-    fs::write(&flake_path, &flake_content).unwrap();
+    let file = TestFile::new("flake.nix", &flake_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg(flake_path.to_str().unwrap());
-    cmd.assert()
-        .success()
-        .stdout(predicates::str::contains("inputs.mylib.ref"));
+    file.check().success().stdout(contains("inputs.mylib.ref"));
 }
 
 #[test]
 fn test_flake_input_inline_ref_github() {
     let repo = TestRepo::new(&["v0.6.0", "v0.7.0"]);
 
-    let flake_dir = tempdir().unwrap();
     let flake_content = format!(
         r#"{{
   inputs = {{
@@ -182,23 +139,19 @@ fn test_flake_input_inline_ref_github() {
         repo.path_str()
     );
 
-    let flake_path = flake_dir.path().join("flake.nix");
-    fs::write(&flake_path, &flake_content).unwrap();
+    let file = TestFile::new("flake.nix", &flake_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg(flake_path.to_str().unwrap());
-    cmd.assert()
+    file.check()
         .success()
-        .stdout(predicates::str::contains("inputs.mylib.url"))
-        .stdout(predicates::str::contains("v0.6.0"))
-        .stdout(predicates::str::contains("v0.7.0"));
+        .stdout(contains("inputs.mylib.url"))
+        .stdout(contains("v0.6.0"))
+        .stdout(contains("v0.7.0"));
 }
 
 #[test]
 fn test_flake_input_inline_ref_bare_string() {
     let repo = TestRepo::new(&["v0.6.0", "v0.7.0"]);
 
-    let flake_dir = tempdir().unwrap();
     let flake_content = format!(
         r#"{{
   inputs = {{
@@ -210,23 +163,19 @@ fn test_flake_input_inline_ref_bare_string() {
         repo.path_str()
     );
 
-    let flake_path = flake_dir.path().join("flake.nix");
-    fs::write(&flake_path, &flake_content).unwrap();
+    let file = TestFile::new("flake.nix", &flake_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg(flake_path.to_str().unwrap());
-    cmd.assert()
+    file.check()
         .success()
-        .stdout(predicates::str::contains("inputs.mylib.url"))
-        .stdout(predicates::str::contains("v0.6.0"))
-        .stdout(predicates::str::contains("v0.7.0"));
+        .stdout(contains("inputs.mylib.url"))
+        .stdout(contains("v0.6.0"))
+        .stdout(contains("v0.7.0"));
 }
 
 #[test]
 fn test_flake_input_inline_ref_no_update() {
     let repo = TestRepo::new(&["v0.6.0"]);
 
-    let flake_dir = tempdir().unwrap();
     let flake_content = format!(
         r#"{{
   inputs = {{
@@ -240,19 +189,13 @@ fn test_flake_input_inline_ref_no_update() {
         repo.path_str()
     );
 
-    let flake_path = flake_dir.path().join("flake.nix");
-    fs::write(&flake_path, &flake_content).unwrap();
+    let file = TestFile::new("flake.nix", &flake_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--verbose").arg(flake_path.to_str().unwrap());
-    cmd.assert()
-        .success()
-        .stdout(predicates::str::contains("No updates found"));
+    file.check().success().stdout(is_empty());
 }
 
 #[test]
 fn test_flake_input_inline_ref_pinned() {
-    let temp_dir = tempdir().unwrap();
     let flake_content = r#"{
   inputs = {
     nix-flatpak = { # pin
@@ -262,21 +205,15 @@ fn test_flake_input_inline_ref_pinned() {
 
   outputs = { self, nix-flatpak }: {};
 }"#;
-    let flake_path = temp_dir.path().join("flake.nix");
-    fs::write(&flake_path, flake_content).unwrap();
+    let file = TestFile::new("flake.nix", flake_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--verbose").arg(flake_path.to_str().unwrap());
-    cmd.assert()
-        .success()
-        .stdout(predicates::str::contains("No updates found"));
+    file.check().success().stdout(is_empty());
 }
 
 #[test]
 fn test_update_mode_ref() {
     let repo = TestRepo::new(&["v1.0.0", "v2.0.0"]);
 
-    let flake_dir = tempdir().unwrap();
     let flake_content = format!(
         r#"{{
   inputs = {{
@@ -291,14 +228,9 @@ fn test_update_mode_ref() {
         repo.path_str()
     );
 
-    let flake_path = flake_dir.path().join("flake.nix");
-    fs::write(&flake_path, &flake_content).unwrap();
+    let file = TestFile::new("flake.nix", &flake_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--update").arg(flake_path.to_str().unwrap());
-    cmd.assert().success();
-
-    let updated = fs::read_to_string(&flake_path).unwrap();
+    let updated = file.updated();
     assert!(
         updated.contains("v2.0.0"),
         "File should contain v2.0.0 after update, got: {}",
@@ -315,7 +247,6 @@ fn test_update_mode_ref() {
 fn test_update_mode_inline_ref() {
     let repo = TestRepo::new(&["v0.6.0", "v0.7.0"]);
 
-    let flake_dir = tempdir().unwrap();
     let flake_content = format!(
         r#"{{
   inputs = {{
@@ -329,14 +260,9 @@ fn test_update_mode_inline_ref() {
         repo.path_str()
     );
 
-    let flake_path = flake_dir.path().join("flake.nix");
-    fs::write(&flake_path, &flake_content).unwrap();
+    let file = TestFile::new("flake.nix", &flake_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--update").arg(flake_path.to_str().unwrap());
-    cmd.assert().success();
-
-    let updated = fs::read_to_string(&flake_path).unwrap();
+    let updated = file.updated();
     assert!(
         updated.contains("v0.7.0"),
         "File should contain v0.7.0 after update, got: {}",

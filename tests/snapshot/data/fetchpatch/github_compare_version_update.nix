@@ -1,4 +1,4 @@
-# redact: new range
+# redact: new
 # GitHub compare URL with version-like head ref, not pinned.
 # Tests that fetchpatch version updates work for GitHub compare URLs.
 # The head ref (v0.2.0) looks like a version, so the tool queries

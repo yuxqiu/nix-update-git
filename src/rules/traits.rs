@@ -1,164 +1,212 @@
 use std::fmt;
 
-use crate::parser::{NixNode, TextRange};
+use crate::parser::{AttrError, NixNode, TextRange};
+use crate::remote::{HashRequest, Remote};
+use crate::rules::fetcher::Unreproducible;
 
-/// One text-splice instruction: replace `range` with `replacement`.
-///
-/// Pure patch-application data — no provenance (which rule produced it) or
-/// display (what to show a user) concerns; those are group-level facts, see
-/// `UpdateGroup`.
+/// One text-splice instruction: replace `range` with `replacement`. `field`
+/// names the attribute written, as the diff shows it (e.g. `fetchgit.rev`).
+/// Made only by [`Update::string_literal`].
 #[derive(Debug, Clone)]
 pub struct Update {
-    pub field: String,
-    pub replacement: String,
-    pub range: TextRange,
+    field: String,
+    replacement: String,
+    range: TextRange,
 }
 
 impl Update {
-    pub fn new(field: impl Into<String>, replacement: impl Into<String>, range: TextRange) -> Self {
+    /// The attribute written, as the diff labels it: `{owner}.{key}`.
+    #[must_use]
+    pub fn field(&self) -> &str {
+        &self.field
+    }
+
+    /// The Nix text written over [`Self::range`].
+    #[must_use]
+    pub fn replacement(&self) -> &str {
+        &self.replacement
+    }
+
+    /// The bytes of the source the edit replaces.
+    #[must_use]
+    pub const fn range(&self) -> TextRange {
+        self.range
+    }
+
+    /// The edit writing `value` as a Nix string literal over `range`, with
+    /// `\`, `"` and `${` escaped, into attribute `key` of `owner` (a
+    /// fetcher, a derivation function, a flake input). The diff labels it
+    /// `{owner}.{key}`: `fetchgit.rev`, `mkDerivation.version`,
+    /// `inputs.nixpkgs.ref`.
+    #[must_use]
+    pub fn string_literal(owner: &str, key: &str, value: &str, range: TextRange) -> Self {
+        let escaped = value
+            .replace('\\', "\\\\")
+            .replace('"', "\\\"")
+            .replace("${", "\\${");
         Self {
-            field: field.into(),
-            replacement: replacement.into(),
+            field: format!("{owner}.{key}"),
+            replacement: format!("\"{escaped}\""),
             range,
         }
     }
 }
 
-/// A group of updates that must be applied atomically.
+/// The updates of one source, applied together or not at all.
 ///
-/// If any update in the group depends on a computation that fails
-/// (e.g., hash prefetch in flaky network), the entire group is discarded
-/// to avoid leaving the file in an inconsistent state.
-///
-/// `rule_name` and `target` live here, not on `Update`: every update in a
-/// group is produced by the same rule and shares the same display target,
-/// so storing them per-update would just be the same string copied onto
-/// every member of the group. `rule_name` is filled in once by
-/// `RuleRegistry::check_all` (the only place that knows which rule a group
-/// came from); `target` is filled in by the rule itself, when it has one.
+/// The diff shows them under `target` (the source's repository) when it has
+/// one. A source whose hash cannot be computed has no group, so a ref never
+/// moves without its hash.
 #[derive(Debug, Clone)]
 pub struct UpdateGroup {
     pub updates: Vec<Update>,
-    pub rule_name: String,
     pub target: Option<String>,
 }
 
-impl UpdateGroup {
-    #[must_use]
-    pub const fn new(updates: Vec<Update>) -> Self {
-        Self {
-            updates,
-            rule_name: String::new(),
-            target: None,
-        }
-    }
-
-    #[must_use]
-    pub fn with_target(mut self, target: impl Into<String>) -> Self {
-        self.target = Some(target.into());
-        self
-    }
-
-    #[must_use]
-    pub const fn is_empty(&self) -> bool {
-        self.updates.is_empty()
-    }
-}
-
-/// Problems found while checking a rule.
-///
-/// The rule skips the update concerned and carries on, so one bad source
-/// never stops the others from being checked. Whether the problem also
-/// fails the run is [`CheckWarning::fails_run`].
+/// A source the rule could not check. Every problem fails the run and stops
+/// `update` from writing any file; the rule still carries on with the other
+/// sources, so one run reports every problem.
 #[derive(Debug)]
-pub enum CheckWarning {
-    /// Failed to prefetch/compute a hash for a fetcher call.
+pub enum Problem {
+    /// The hash of a source could not be computed.
     HashPrefetchFailed {
-        url: String,
-        rev: String,
+        request: Box<HashRequest>,
         source: anyhow::Error,
     },
 
-    /// A `# follow:` directive could not be resolved due to an I/O error.
-    FollowResolutionFailed {
+    /// `git ls-remote` of a repository failed.
+    RefsUnavailable {
         git_url: String,
         source: anyhow::Error,
     },
 
-    /// A `# follow:branch` found no matching branch.
-    FollowBranchNotFound { git_url: String, branch: String },
-
-    /// A `# follow:regex` found no matching tags.
-    FollowRegexNoMatch { git_url: String, pattern: String },
-
-    /// A `# follow:semver` found no matching tags.
-    FollowSemverNoMatch {
-        git_url: String,
-        requirement: String,
-    },
+    /// A `# follow:` directive (its text after `follow:`) matched no branch
+    /// or tag.
+    FollowNoMatch { git_url: String, directive: String },
 
     /// A `# follow:` directive has invalid syntax (e.g., bad semver requirement).
     InvalidFollowDirective {
         directive: String,
         source: anyhow::Error,
     },
+
+    /// A `# follow:` directive on a `fetchpatch` or `fetchTarball` whose URL
+    /// is not a commit, compare or archive URL of a known forge.
+    FollowUnrecognizedUrl { url: String },
+
+    /// A `# follow:` directive on a git fetcher with no attribute to write
+    /// the followed commit to.
+    FollowWithoutRef { git_url: String, fetcher: String },
+
+    /// A `# follow:` directive on a source whose ref does not follow
+    /// anything: the `src` of a derivation (its `version` moves to the
+    /// newest tag) or a flake input. `on` names the source.
+    FollowUnsupported { on: String },
+
+    /// A new URL was found for a call that names its source in `urls`, which
+    /// is not rewritten.
+    UrlListNotRewritable { url: String, new_url: String },
+
+    /// The source at `url`, whose hash is needed (it moves, or its hash is
+    /// `""`), is fetched in a way this tool does not reproduce, so the hash
+    /// it would compute could be wrong.
+    HashNotReproducible { url: String, reason: Unreproducible },
+
+    /// A hash is `""` but the call names no tag, rev or ref to hash.
+    NothingToHash { url: String },
+
+    /// The hash of the source at `url` is needed (it moves, or a hash is
+    /// `""`), but its hash attribute `key` is set without a string literal
+    /// (`hash = srcHash;`, `inherit hash;`), so no edit can update it.
+    HashNotLiteral { url: String, key: &'static str },
+
+    /// The hash of the source at `url` is needed, but the call sets `key`,
+    /// which asks for a hash this tool does not compute: `sha1`, `sha512`,
+    /// `outputHashAlgo` naming another algorithm, or `builtins.fetchGit`'s
+    /// `narHash`.
+    HashNotComputed { url: String, key: &'static str },
+
+    /// Where a call of `fetcher` fetches from cannot be read from its
+    /// attributes.
+    SourceUnreadable {
+        fetcher: &'static str,
+        reason: AttrError,
+    },
+
+    /// A new URL was found for the URL fetcher at the `src` of a call of
+    /// `function` whose `version` does not name the URL's ref, so the
+    /// source would move without its version.
+    SrcMovesWithoutVersion {
+        url: String,
+        new_url: String,
+        function: String,
+    },
 }
 
-impl CheckWarning {
-    /// Whether this problem fails the run (exit status 1). A failed request
-    /// (`git ls-remote`, or the hash prefetch) leaves the source unchecked:
-    /// reporting it only as a warning would make an unreachable forge look
-    /// like "no update". The other problems are answers about the source
-    /// itself (no matching branch or tag, a bad directive) and stay
-    /// warnings.
-    #[must_use]
-    pub const fn fails_run(&self) -> bool {
-        match self {
-            Self::HashPrefetchFailed { .. } | Self::FollowResolutionFailed { .. } => true,
-            Self::FollowBranchNotFound { .. }
-            | Self::FollowRegexNoMatch { .. }
-            | Self::FollowSemverNoMatch { .. }
-            | Self::InvalidFollowDirective { .. } => false,
-        }
-    }
-}
-
-impl fmt::Display for CheckWarning {
+impl fmt::Display for Problem {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::HashPrefetchFailed { url, rev, source } => {
-                if rev.is_empty() {
-                    write!(f, "could not prefetch hash for {}: {:#}", url, source)
-                } else {
-                    write!(
-                        f,
-                        "could not prefetch hash for {} @ {}: {:#}",
-                        url, rev, source
-                    )
-                }
+            Self::HashPrefetchFailed { request, source } => {
+                write!(f, "could not prefetch hash for {request}: {source:#}")
             }
-            Self::FollowResolutionFailed { git_url, source } => {
-                write!(f, "could not resolve follow for {}: {:#}", git_url, source)
-            }
-            Self::FollowBranchNotFound { git_url, branch } => {
-                write!(f, "could not find branch '{}' for {}", branch, git_url)
-            }
-            Self::FollowRegexNoMatch { git_url, pattern } => {
-                write!(f, "no tags matching regex '{}' for {}", pattern, git_url)
-            }
-            Self::FollowSemverNoMatch {
-                git_url,
-                requirement,
-            } => {
+            Self::RefsUnavailable { git_url, source } => {
                 write!(
                     f,
-                    "no tags matching semver '{}' for {}",
-                    requirement, git_url
+                    "could not list the refs of {git_url}: {source:#} (a `# pin` comment on the source leaves its version alone)"
                 )
+            }
+            Self::FollowNoMatch { git_url, directive } => {
+                write!(f, "'# follow:{directive}' matches nothing in {git_url}")
             }
             Self::InvalidFollowDirective { directive, source } => {
                 write!(f, "invalid follow directive '{}': {:#}", directive, source)
             }
+            Self::FollowUnrecognizedUrl { url } => write!(
+                f,
+                "cannot follow {url}: not a commit, compare or archive URL of a known forge"
+            ),
+            Self::FollowWithoutRef { git_url, fetcher } => write!(
+                f,
+                "cannot follow {git_url}: the {fetcher} call has no rev to write the commit to"
+            ),
+            Self::FollowUnsupported { on } => write!(
+                f,
+                "'# follow:' is not supported on {on}; remove it, or use '# pin' to keep the version"
+            ),
+            Self::UrlListNotRewritable { url, new_url } => write!(
+                f,
+                "cannot update {url} to {new_url}: the call lists its source in `urls`, which is not rewritten; use `url`"
+            ),
+            Self::HashNotReproducible { url, reason } => write!(
+                f,
+                "cannot hash {url}: Nix's hash cannot be reproduced when {reason}"
+            ),
+            Self::NothingToHash { url } => write!(
+                f,
+                "cannot fill the empty hash of {url}: the call names no tag, rev or ref to hash"
+            ),
+            Self::HashNotLiteral { url, key } => write!(
+                f,
+                "cannot update {url}: {key} is not a string literal here, so it cannot be updated with the source"
+            ),
+            Self::HashNotComputed { url, key } => write!(
+                f,
+                "cannot update {url}: {key} asks for a hash this tool does not compute"
+            ),
+            Self::SourceUnreadable { fetcher, reason } => {
+                write!(
+                    f,
+                    "cannot read where a {fetcher} call fetches from: {reason}"
+                )
+            }
+            Self::SrcMovesWithoutVersion {
+                url,
+                new_url,
+                function,
+            } => write!(
+                f,
+                "cannot update {url} to {new_url}: it is the src of a {function} call whose version does not name its ref, so the source would move without its version"
+            ),
         }
     }
 }
@@ -166,7 +214,7 @@ impl fmt::Display for CheckWarning {
 /// Result of checking a single node against a rule.
 pub struct CheckResult {
     pub groups: Vec<UpdateGroup>,
-    pub warnings: Vec<CheckWarning>,
+    pub problems: Vec<Problem>,
 }
 
 impl CheckResult {
@@ -174,22 +222,40 @@ impl CheckResult {
     pub const fn empty() -> Self {
         Self {
             groups: Vec::new(),
-            warnings: Vec::new(),
+            problems: Vec::new(),
         }
     }
+
+    /// The result for one source: its edits as one group shown under
+    /// `target`, or its problem.
     #[must_use]
-    pub const fn with_warnings(warnings: Vec<CheckWarning>) -> Self {
-        Self {
-            groups: Vec::new(),
-            warnings,
+    pub fn of_source(outcome: Result<Vec<Update>, Problem>, target: Option<String>) -> Self {
+        match outcome {
+            Ok(edits) if edits.is_empty() => Self::empty(),
+            Ok(edits) => Self {
+                groups: vec![UpdateGroup {
+                    updates: edits,
+                    target,
+                }],
+                problems: Vec::new(),
+            },
+            Err(problem) => Self {
+                groups: Vec::new(),
+                problems: vec![problem],
+            },
         }
+    }
+
+    /// Adds the groups and problems of `other` after this result's own.
+    pub fn extend(&mut self, other: Self) {
+        self.groups.extend(other.groups);
+        self.problems.extend(other.problems);
     }
 }
 
 pub trait UpdateRule: Send + Sync {
-    fn name(&self) -> &str;
     fn matches(&self, node: &NixNode) -> bool;
-    fn check(&self, node: &NixNode) -> CheckResult;
+    fn check(&self, node: &NixNode, remote: &dyn Remote) -> CheckResult;
 }
 
 pub struct RuleRegistry {
@@ -202,53 +268,44 @@ impl RuleRegistry {
         Self { rules: Vec::new() }
     }
 
-    pub fn register<R: UpdateRule + 'static>(&mut self, rule: R) {
-        self.rules.push(Box::new(rule));
-    }
-
     pub fn register_boxed(&mut self, rule: Box<dyn UpdateRule>) {
         self.rules.push(rule);
     }
 
-    #[must_use]
-    pub fn len(&self) -> usize {
-        self.rules.len()
-    }
-
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.rules.is_empty()
-    }
-
+    /// Every update group and problem of the file under `root`, in one
+    /// traversal that hands each node to the rules that match it.
     #[must_use]
     pub fn check_all(
         &self,
         root: &NixNode,
-    ) -> (Vec<(String, Vec<UpdateGroup>)>, Vec<CheckWarning>) {
-        let mut results = Vec::new();
-        let mut all_warnings = Vec::new();
+        remote: &dyn Remote,
+    ) -> (Vec<UpdateGroup>, Vec<Problem>) {
+        let mut all = CheckResult::empty();
         for node in root.traverse() {
             for rule in &self.rules {
                 if rule.matches(&node) {
-                    let CheckResult { groups, warnings } = rule.check(&node);
-                    all_warnings.extend(warnings);
-                    if !groups.is_empty() {
-                        let rule_name = rule.name().to_string();
-                        let mut groups = groups;
-                        for group in &mut groups {
-                            group.rule_name.clone_from(&rule_name);
-                        }
-                        results.push((rule_name, groups));
-                    }
+                    all.extend(rule.check(&node, remote));
                 }
             }
         }
-        (results, all_warnings)
+        (all.groups, all.problems)
     }
 }
 
 impl Default for RuleRegistry {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_string_literal_escapes_what_nix_would_read() {
+        let update =
+            Update::string_literal("o", "k", r#"a"b\c${d}$e"#, TextRange { start: 0, end: 0 });
+        assert_eq!(update.replacement(), r#""a\"b\\c\${d}$e""#);
     }
 }

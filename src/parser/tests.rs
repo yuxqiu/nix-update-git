@@ -1,6 +1,8 @@
 #![cfg(test)]
 
-use crate::parser::{AttrSpec, AttrType, NixFile, NixNode};
+use crate::parser::{
+    Attr, AttrError, AttrPath, NixFile, NixNode, ParsedAttrs, Scope, StrOrigin, StrValue,
+};
 use std::collections::HashMap;
 
 fn parse(content: &str) -> NixNode {
@@ -118,34 +120,6 @@ fn test_interpolated_string_content_non_string_returns_none() {
 }
 
 #[test]
-fn test_attrpath_segments_simple() {
-    let content = "{ foo = 1; }";
-    let root = parse(content);
-    let attr_set = find_attr_set(&root).unwrap();
-    for child in attr_set.children() {
-        if child.kind() == rnix::SyntaxKind::NODE_ATTRPATH_VALUE {
-            let segments = child.attrpath_segments();
-            assert_eq!(segments, vec!["foo"]);
-        }
-    }
-}
-
-#[test]
-fn test_attrpath_segments_dotted() {
-    let content = "{ inputs.mylib.ref = \"v1.0\"; }";
-    let root = parse(content);
-    let attr_set = find_attr_set(&root).unwrap();
-    for node in attr_set.traverse() {
-        if node.kind() == rnix::SyntaxKind::NODE_ATTRPATH_VALUE {
-            let segments = node.attrpath_segments();
-            if !segments.is_empty() && segments[0] == "inputs" {
-                assert_eq!(segments, vec!["inputs", "mylib", "ref"]);
-            }
-        }
-    }
-}
-
-#[test]
 fn test_has_pin_comment_on_node() {
     let content = r#"
 {
@@ -158,11 +132,8 @@ fn test_has_pin_comment_on_node() {
     let root = parse(content);
     let attr_set = find_attr_set(&root).unwrap();
     for node in attr_set.traverse() {
-        if node.kind() == rnix::SyntaxKind::NODE_ATTRPATH_VALUE {
-            let segments = node.attrpath_segments();
-            if segments == vec!["foo", "ref"] {
-                assert!(node.has_pin_comment());
-            }
+        if node.attr_path() == Some(AttrPath::Static(vec!["foo".to_string(), "ref".to_string()])) {
+            assert!(node.has_pin_comment());
         }
     }
 }
@@ -180,11 +151,8 @@ fn test_has_pin_comment_absent() {
     let root = parse(content);
     let attr_set = find_attr_set(&root).unwrap();
     for node in attr_set.traverse() {
-        if node.kind() == rnix::SyntaxKind::NODE_ATTRPATH_VALUE {
-            let segments = node.attrpath_segments();
-            if segments == vec!["foo", "ref"] {
-                assert!(!node.has_pin_comment());
-            }
+        if node.attr_path() == Some(AttrPath::Static(vec!["foo".to_string(), "ref".to_string()])) {
+            assert!(!node.has_pin_comment());
         }
     }
 }
@@ -259,20 +227,20 @@ fn test_apply_function_name_nested() {
 }
 
 #[test]
-fn test_apply_argument_attrset_direct() {
+fn test_apply_argument_set_direct() {
     let content = "{ x = f { foo = \"bar\"; }; }";
     let root = parse(content);
     let apply = root
         .traverse()
         .find(|n| n.kind() == rnix::SyntaxKind::NODE_APPLY)
         .unwrap();
-    let arg = apply.apply_argument_attrset().unwrap();
+    let arg = apply.apply_argument_set().map(|set| set.attr_set).unwrap();
     assert_eq!(arg.kind(), rnix::SyntaxKind::NODE_ATTR_SET);
-    assert_eq!(arg.find_string_value("foo"), Some("bar".to_string()));
+    assert!(arg.find_attr_by_key("foo").is_some());
 }
 
 #[test]
-fn test_apply_argument_attrset_lambda_wrapped() {
+fn test_apply_argument_set_lambda_wrapped() {
     let content = "{ x = stdenv.mkDerivation (finalAttrs: { version = \"1.0\"; }); }";
     let root = parse(content);
     let apply = root
@@ -284,14 +252,66 @@ fn test_apply_argument_attrset_lambda_wrapped() {
         .unwrap();
     // apply_argument returns None because there's no direct ATTR_SET child
     assert!(apply.apply_argument().is_none());
-    // apply_argument_attrset unwraps the paren/lambda to find the attrset
-    let arg = apply.apply_argument_attrset().unwrap();
+    // apply_argument_set unwraps the paren/lambda to find the attrset
+    let arg = apply.apply_argument_set().map(|set| set.attr_set).unwrap();
     assert_eq!(arg.kind(), rnix::SyntaxKind::NODE_ATTR_SET);
-    assert_eq!(arg.find_string_value("version"), Some("1.0".to_string()));
+    assert!(arg.find_attr_by_key("version").is_some());
 }
 
 #[test]
-fn test_apply_lambda_param_present() {
+fn values_and_arguments_are_read_inside_parentheses() {
+    let root = parse(r#"{ a = (("s")); x = f ({ foo = 1; }); y = g ((v: ({ bar = 2; }))); }"#);
+    let attrs = find_attr_set(&root).unwrap();
+    let value = |key| attrs.find_attr_by_key(key).unwrap().attr_value().unwrap();
+    assert_eq!(value("a").pure_string_content().as_deref(), Some("s"));
+    assert!(
+        value("x")
+            .apply_argument()
+            .unwrap()
+            .find_attr_by_key("foo")
+            .is_some()
+    );
+    let y = value("y");
+    assert!(y.apply_argument().is_none());
+    assert!(
+        y.apply_argument_set()
+            .map(|set| set.attr_set)
+            .unwrap()
+            .find_attr_by_key("bar")
+            .is_some()
+    );
+    assert_eq!(
+        y.apply_argument_set()
+            .and_then(|set| set.lambda_param)
+            .as_deref(),
+        Some("v")
+    );
+}
+
+#[test]
+fn a_comment_in_the_parentheses_around_a_value_belongs_to_it() {
+    let root = parse("{ a = ( # pin\n \"s\"); x = f ( # follow: main\n { }); }");
+    let attrs = find_attr_set(&root).unwrap();
+    let value = |key| attrs.find_attr_by_key(key).unwrap().attr_value().unwrap();
+    assert!(value("a").has_pin_comment());
+    let x = value("x").apply_argument().unwrap();
+    assert_eq!(x.follow_comment().as_deref(), Some("main"));
+}
+
+#[test]
+fn the_called_function_is_read_inside_parentheses_and_never_from_an_argument() {
+    let root = parse("{ a = (pkgs.fetchgit) { }; b = g x fetchgit; }");
+    let attrs = find_attr_set(&root).unwrap();
+    let value = |key| attrs.find_attr_by_key(key).unwrap().attr_value().unwrap();
+    assert_eq!(
+        value("a").apply_function_name().as_deref(),
+        Some("pkgs.fetchgit")
+    );
+    assert_eq!(value("b").apply_function_name(), None);
+}
+
+#[test]
+fn test_apply_argument_set_lambda_param_present() {
     let content = "{ x = stdenv.mkDerivation (finalAttrs: { version = \"1.0\"; }); }";
     let root = parse(content);
     let apply = root
@@ -301,11 +321,14 @@ fn test_apply_lambda_param_present() {
                 && n.apply_function_name().as_deref() == Some("stdenv.mkDerivation")
         })
         .unwrap();
-    assert_eq!(apply.apply_lambda_param(), Some("finalAttrs".to_string()));
+    assert_eq!(
+        apply.apply_argument_set().and_then(|set| set.lambda_param),
+        Some("finalAttrs".to_string())
+    );
 }
 
 #[test]
-fn test_apply_lambda_param_absent_direct_attrset() {
+fn test_apply_argument_set_no_lambda_param_for_a_direct_set() {
     let content = "{ x = stdenv.mkDerivation rec { version = \"1.0\"; }; }";
     let root = parse(content);
     let apply = root
@@ -316,54 +339,12 @@ fn test_apply_lambda_param_absent_direct_attrset() {
         })
         .unwrap();
     // Direct attrset — no lambda parameter
-    assert!(apply.apply_lambda_param().is_none());
-}
-
-#[test]
-fn test_find_string_value() {
-    let content = r#"
-{
-  foo = "bar";
-  nested = {
-    key = "value";
-  };
-}
-"#;
-    let root = parse(content);
-    let attr_set = find_attr_set(&root).unwrap();
-    assert_eq!(attr_set.find_string_value("foo"), Some("bar".to_string()));
-}
-
-#[test]
-fn test_find_string_value_not_found() {
-    let content = "{ foo = \"bar\"; }";
-    let root = parse(content);
-    let attr_set = find_attr_set(&root).unwrap();
-    assert_eq!(attr_set.find_string_value("nonexistent"), None);
-}
-
-#[test]
-fn test_find_bool_value_true() {
-    let content = "{ fetchSubmodules = true; }";
-    let root = parse(content);
-    let attr_set = find_attr_set(&root).unwrap();
-    assert_eq!(attr_set.find_bool_value("fetchSubmodules"), Some(true));
-}
-
-#[test]
-fn test_find_bool_value_false() {
-    let content = "{ fetchSubmodules = false; }";
-    let root = parse(content);
-    let attr_set = find_attr_set(&root).unwrap();
-    assert_eq!(attr_set.find_bool_value("fetchSubmodules"), Some(false));
-}
-
-#[test]
-fn test_find_bool_value_non_bool() {
-    let content = "{ foo = 123; }";
-    let root = parse(content);
-    let attr_set = find_attr_set(&root).unwrap();
-    assert_eq!(attr_set.find_bool_value("foo"), None);
+    assert!(
+        apply
+            .apply_argument_set()
+            .and_then(|set| set.lambda_param)
+            .is_none()
+    );
 }
 
 #[test]
@@ -458,300 +439,212 @@ fn test_interpolated_var_affixes_non_string() {
     assert_eq!(value.interpolated_var_affixes("version", &vars), None);
 }
 
+fn parse_attrs(content: &str, scope: &Scope, version_keys: &[&str]) -> ParsedAttrs {
+    find_attr_set(&parse(content))
+        .unwrap()
+        .parse_attrs(scope, version_keys, &[])
+}
+
+fn not_literal(key: &str) -> AttrError {
+    AttrError::NotLiteral(key.to_string())
+}
+
 #[test]
-fn test_parse_attrs_pure_strings() {
-    let content = r#"{ url = "https://example.com"; rev = "v1.0"; }"#;
-    let root = parse(content);
-    let attr_set = find_attr_set(&root).unwrap();
-    let spec = &[
-        AttrSpec {
-            key: "url",
-            attr_type: AttrType::String,
-        },
-        AttrSpec {
-            key: "rev",
-            attr_type: AttrType::String,
-        },
-    ];
-    let parsed = attr_set.parse_attrs(spec, None).unwrap();
-    assert_eq!(
-        parsed.strings.get("url"),
-        Some(&"https://example.com".to_string())
+fn a_select_with_an_or_default_names_no_variable_and_quoted_segments_count() {
+    let scope = Scope {
+        vars: HashMap::from([("finalAttrs.pname".to_string(), "foo".to_string())]),
+        version_vars: HashMap::new(),
+    };
+    let parsed = parse_attrs(
+        r#"{ owner = finalAttrs.repo or pname; repo = finalAttrs."pname"; }"#,
+        &scope,
+        &[],
     );
-    assert_eq!(parsed.strings.get("rev"), Some(&"v1.0".to_string()));
-    assert!(parsed.bools.is_empty());
-    assert!(parsed.ints.is_empty());
-    assert!(parsed.has_string("url"));
-    assert!(parsed.has_string("rev"));
-    assert_eq!(parsed.unknown_keys, [] as [std::string::String; 0]);
-}
+    assert_eq!(parsed.string("owner"), Err(not_literal("owner")));
+    assert_eq!(parsed.string("repo"), Ok(Some("foo")));
 
-#[test]
-fn test_parse_attrs_bool_values() {
-    let content = r"{ fetchSubmodules = true; deepClone = false; }";
-    let root = parse(content);
-    let attr_set = find_attr_set(&root).unwrap();
-    let spec = &[
-        AttrSpec {
-            key: "fetchSubmodules",
-            attr_type: AttrType::Bool,
-        },
-        AttrSpec {
-            key: "deepClone",
-            attr_type: AttrType::Bool,
-        },
-    ];
-    let parsed = attr_set.parse_attrs(spec, None).unwrap();
-    assert_eq!(parsed.bools.get("fetchSubmodules"), Some(&true));
-    assert_eq!(parsed.bools.get("deepClone"), Some(&false));
-    assert!(parsed.strings.is_empty());
-    assert_eq!(parsed.unknown_keys, [] as [std::string::String; 0]);
-}
-
-#[test]
-fn test_parse_attrs_int_values() {
-    let content = "{ stripLen = 1; }";
-    let root = parse(content);
-    let attr_set = find_attr_set(&root).unwrap();
-    let spec = &[AttrSpec {
-        key: "stripLen",
-        attr_type: AttrType::Int,
-    }];
-    let parsed = attr_set.parse_attrs(spec, None).unwrap();
-    assert_eq!(parsed.ints.get("stripLen"), Some(&1i64));
-    assert!(parsed.ints.contains_key("stripLen"));
-}
-
-#[test]
-fn test_parse_attrs_list_strings() {
-    let content = r#"{ sparseCheckout = [ "path/to/dir" "another/dir" ]; }"#;
-    let root = parse(content);
-    let attr_set = find_attr_set(&root).unwrap();
-    let spec = &[AttrSpec {
-        key: "sparseCheckout",
-        attr_type: AttrType::ListString,
-    }];
-    let parsed = attr_set.parse_attrs(spec, None).unwrap();
+    let root = parse(r#"{ a = (pkgs.fetchgit or fetchFromGitHub) { }; b = pkgs."fetchgit" { }; }"#);
+    let attrs = find_attr_set(&root).unwrap();
+    let value = |key| attrs.find_attr_by_key(key).unwrap().attr_value().unwrap();
+    assert_eq!(value("a").apply_function_name(), None);
     assert_eq!(
-        parsed.pure_string_list("sparseCheckout"),
-        Some(vec!["path/to/dir".to_string(), "another/dir".to_string()])
+        value("b").apply_function_name().as_deref(),
+        Some("pkgs.fetchgit")
+    );
+    assert_eq!(value("a").apply_function_short_name(), None);
+}
+
+#[test]
+fn a_function_is_recognized_by_its_last_name_whatever_it_is_selected_from() {
+    let root = parse(
+        r#"{ a = (import <nixpkgs> { }).fetchgit { }; b = nixpkgs.legacyPackages.${system}.fetchFromGitHub { }; c = pkgs."stdenv.mkDerivation" { }; }"#,
+    );
+    let attrs = find_attr_set(&root).unwrap();
+    let short = |key| {
+        attrs
+            .find_attr_by_key(key)
+            .unwrap()
+            .attr_value()
+            .unwrap()
+            .apply_function_short_name()
+    };
+    assert_eq!(short("a").as_deref(), Some("fetchgit"));
+    assert_eq!(short("b").as_deref(), Some("fetchFromGitHub"));
+    assert_eq!(short("c").as_deref(), Some("stdenv.mkDerivation"));
+}
+
+#[test]
+fn a_quoted_inherit_sets_its_name() {
+    let parsed = ParsedAttrs::of(r#"{ inherit "rev"; inherit (x) hash; }"#);
+    assert_eq!(parsed.string("rev"), Err(not_literal("rev")));
+    assert_eq!(parsed.string("hash"), Err(not_literal("hash")));
+}
+
+#[test]
+fn a_pattern_lambda_bound_with_at_has_that_parameter() {
+    let root = parse("{ x = f ({ pname, ... }@fa: { version = \"1\"; }); }");
+    let attrs = find_attr_set(&root).unwrap();
+    let call = attrs.find_attr_by_key("x").unwrap().attr_value().unwrap();
+    assert_eq!(
+        call.apply_argument_set().unwrap().lambda_param.as_deref(),
+        Some("fa")
     );
 }
 
 #[test]
-fn test_parse_attrs_list_ints() {
-    let content = "{ hunks = [ 1 2 3 ]; }";
-    let root = parse(content);
-    let attr_set = find_attr_set(&root).unwrap();
-    let spec = &[AttrSpec {
-        key: "hunks",
-        attr_type: AttrType::ListInt,
-    }];
-    let parsed = attr_set.parse_attrs(spec, None).unwrap();
-    assert_eq!(parsed.list_ints.get("hunks"), Some(&vec![1i64, 2i64, 3i64]));
-}
-
-#[test]
-fn test_parse_attrs_unknown_keys_parsed_as_strings() {
-    let content = r#"{ url = "https://example.com"; unknown_key = "hello"; }"#;
-    let root = parse(content);
-    let attr_set = find_attr_set(&root).unwrap();
-    let spec = &[AttrSpec {
-        key: "url",
-        attr_type: AttrType::String,
-    }];
-    let parsed = attr_set.parse_attrs(spec, None).unwrap();
-    assert_eq!(
-        parsed.strings.get("url"),
-        Some(&"https://example.com".to_string())
+fn literals_read_as_their_type() {
+    let parsed = ParsedAttrs::of(
+        r#"{ url = "https://example.com"; deepClone = false; stripLen = 1; hunks = [ 1 3 ]; excludes = [ "a" "b" ]; }"#,
     );
+    assert_eq!(parsed.string("url"), Ok(Some("https://example.com")));
+    assert_eq!(parsed.bool("deepClone"), Ok(Some(false)));
+    assert_eq!(parsed.int("stripLen"), Ok(Some(1)));
+    assert_eq!(parsed.int_list("hunks"), Ok(Some(vec![1, 3])));
     assert_eq!(
-        parsed.strings.get("unknown_key"),
-        Some(&"hello".to_string())
+        parsed.string_list("excludes"),
+        Ok(Some(vec!["a".to_string(), "b".to_string()]))
     );
-    assert!(parsed.unknown_keys.contains(&"unknown_key".to_string()));
+    assert_eq!(parsed.string("rev"), Ok(None));
 }
 
 #[test]
-fn test_parse_attrs_type_mismatch_returns_error() {
-    let content = "{ url = 123; fetchSubmodules = true; }";
-    let root = parse(content);
-    let attr_set = find_attr_set(&root).unwrap();
-    let spec = &[
-        AttrSpec {
-            key: "url",
-            attr_type: AttrType::String,
-        },
-        AttrSpec {
-            key: "rev",
-            attr_type: AttrType::String,
-        },
-    ];
-    let result = attr_set.parse_attrs(spec, None);
-    assert!(result.is_err());
-    let err = result.unwrap_err();
-    assert!(err.to_string().contains("url"));
-    assert!(err.to_string().contains("string"));
+fn a_string_in_the_file_is_written_with_its_range() {
+    let content = r#"{ rev = "v1.0"; }"#;
+    let parsed = ParsedAttrs::of(content);
+    let (value, range) = parsed.written("rev").unwrap();
+    assert_eq!(value, "v1.0");
+    assert_eq!(&content[range.start..range.end], r#""v1.0""#);
 }
 
 #[test]
-fn test_parse_attrs_ident_resolution() {
-    let content = r#"{ repo = pname; owner = "test-org"; }"#;
-    let root = parse(content);
-    let attr_set = find_attr_set(&root).unwrap();
-    let spec = &[
-        AttrSpec {
-            key: "repo",
-            attr_type: AttrType::String,
-        },
-        AttrSpec {
-            key: "owner",
-            attr_type: AttrType::String,
-        },
-    ];
-    let ident_vars = HashMap::from([("pname".to_string(), "my-pkg".to_string())]);
-    let parsed = attr_set.parse_attrs(spec, Some(&ident_vars)).unwrap();
-    assert_eq!(parsed.strings.get("repo"), Some(&"my-pkg".to_string()));
-    assert_eq!(parsed.strings.get("owner"), Some(&"test-org".to_string()));
+fn a_literal_of_another_type_is_not_a_value_of_the_type_asked_for() {
+    let parsed = ParsedAttrs::of(r#"{ owner = true; stripLen = "1"; hunks = [ "1" ]; }"#);
     assert_eq!(
-        parsed.ident_resolved.get("repo"),
-        Some(&"pname".to_string())
+        parsed.string("owner"),
+        Err(AttrError::NotA {
+            key: "owner".to_string(),
+            expected: "string"
+        })
     );
-    assert!(!parsed.ident_resolved.contains_key("owner"));
+    assert!(matches!(
+        parsed.int("stripLen"),
+        Err(AttrError::NotA { .. })
+    ));
+    assert!(matches!(
+        parsed.int_list("hunks"),
+        Err(AttrError::NotA { .. })
+    ));
 }
 
 #[test]
-fn test_parse_attrs_select_resolution() {
-    let content = r#"{ rev = finalAttrs.version; owner = "test-org"; }"#;
-    let root = parse(content);
-    let attr_set = find_attr_set(&root).unwrap();
-    let spec = &[
-        AttrSpec {
-            key: "rev",
-            attr_type: AttrType::String,
-        },
-        AttrSpec {
-            key: "owner",
-            attr_type: AttrType::String,
-        },
-    ];
-    let ident_vars = HashMap::from([("finalAttrs.version".to_string(), "1.0.0".to_string())]);
-    let parsed = attr_set.parse_attrs(spec, Some(&ident_vars)).unwrap();
-    assert_eq!(parsed.strings.get("rev"), Some(&"1.0.0".to_string()));
-    assert_eq!(parsed.strings.get("owner"), Some(&"test-org".to_string()));
-    assert_eq!(
-        parsed.ident_resolved.get("rev"),
-        Some(&"finalAttrs.version".to_string())
+fn an_expression_cannot_be_read() {
+    let parsed = ParsedAttrs::of(
+        r#"{ a = x; b = x.y; c = "${x}"; d = f x; e = -1; f = 1.5; inherit g; inherit (s) h; }"#,
     );
-    assert!(!parsed.ident_resolved.contains_key("owner"));
+    for key in ["a", "b", "c", "d", "e", "f", "g", "h"] {
+        assert_eq!(parsed.string(key), Err(not_literal(key)), "{key}");
+    }
 }
 
 #[test]
-fn test_parse_attrs_select_not_in_vars_returns_error() {
-    let content = r"{ rev = finalAttrs.version; }";
-    let root = parse(content);
-    let attr_set = find_attr_set(&root).unwrap();
-    let spec = &[AttrSpec {
-        key: "rev",
-        attr_type: AttrType::String,
-    }];
-    let result = attr_set.parse_attrs(spec, None::<&HashMap<String, String>>);
-    assert!(result.is_err());
-}
-
-#[test]
-fn test_parse_attrs_ident_not_in_vars_returns_error() {
-    let content = r#"{ repo = pname; owner = "test-org"; }"#;
-    let root = parse(content);
-    let attr_set = find_attr_set(&root).unwrap();
-    let spec = &[
-        AttrSpec {
-            key: "repo",
-            attr_type: AttrType::String,
-        },
-        AttrSpec {
-            key: "owner",
-            attr_type: AttrType::String,
-        },
-    ];
-    let result = attr_set.parse_attrs(spec, None::<&HashMap<String, String>>);
-    assert!(result.is_err());
-}
-
-#[test]
-fn test_parse_attrs_interpolated_string_in_string_nodes() {
-    let content = r#"{ url = "https://example.com/${name}"; rev = "v1.0"; }"#;
-    let root = parse(content);
-    let attr_set = find_attr_set(&root).unwrap();
-    let spec = &[
-        AttrSpec {
-            key: "url",
-            attr_type: AttrType::String,
-        },
-        AttrSpec {
-            key: "rev",
-            attr_type: AttrType::String,
-        },
-    ];
-    let parsed = attr_set.parse_attrs(spec, None).unwrap();
-    assert!(!parsed.strings.contains_key("url"));
-    assert!(parsed.string_nodes.contains_key("url"));
-    assert_eq!(parsed.strings.get("rev"), Some(&"v1.0".to_string()));
-}
-
-#[test]
-fn test_parse_attrs_mixed_spec() {
-    let content = r#"{ url = "https://example.com"; rev = "v1.0"; fetchSubmodules = true; stripLen = 2; sparseCheckout = [ "dir" ]; }"#;
-    let root = parse(content);
-    let attr_set = find_attr_set(&root).unwrap();
-    let spec = &[
-        AttrSpec {
-            key: "url",
-            attr_type: AttrType::String,
-        },
-        AttrSpec {
-            key: "rev",
-            attr_type: AttrType::String,
-        },
-        AttrSpec {
-            key: "fetchSubmodules",
-            attr_type: AttrType::Bool,
-        },
-        AttrSpec {
-            key: "stripLen",
-            attr_type: AttrType::Int,
-        },
-        AttrSpec {
-            key: "sparseCheckout",
-            attr_type: AttrType::ListString,
-        },
-    ];
-    let parsed = attr_set.parse_attrs(spec, None).unwrap();
+fn null_reads_as_unset_only_for_a_nullable_key() {
+    let content = "{ leaveDotGit = null; fetchSubmodules = null; }";
+    let parsed = ParsedAttrs::of(content);
     assert_eq!(
-        parsed.strings.get("url"),
-        Some(&"https://example.com".to_string())
+        parsed.bool("leaveDotGit"),
+        Err(AttrError::Null("leaveDotGit".to_string()))
     );
-    assert_eq!(parsed.strings.get("rev"), Some(&"v1.0".to_string()));
-    assert_eq!(parsed.bools.get("fetchSubmodules"), Some(&true));
-    assert_eq!(parsed.ints.get("stripLen"), Some(&2i64));
+    let parsed = find_attr_set(&parse(content)).unwrap().parse_attrs(
+        &Scope::default(),
+        &[],
+        &["leaveDotGit"],
+    );
+    assert_eq!(parsed.bool("leaveDotGit"), Ok(None));
+    assert!(parsed.get("leaveDotGit").is_none());
+    assert!(parsed.is_null("leaveDotGit"));
     assert_eq!(
-        parsed.pure_string_list("sparseCheckout"),
-        Some(vec!["dir".to_string()])
+        parsed.bool("fetchSubmodules"),
+        Err(AttrError::Null("fetchSubmodules".to_string()))
     );
 }
 
 #[test]
-fn test_parse_attrs_empty_attrset() {
-    let content = "{}";
-    let root = parse(content);
-    let attr_set = find_attr_set(&root).unwrap();
-    let spec = &[AttrSpec {
-        key: "url",
-        attr_type: AttrType::String,
-    }];
-    let parsed = attr_set.parse_attrs(spec, None).unwrap();
-    assert!(parsed.strings.is_empty());
-    assert!(parsed.bools.is_empty());
-    assert!(parsed.ints.is_empty());
-    assert_eq!(parsed.unknown_keys, [] as [std::string::String; 0]);
+fn names_resolve_through_the_scope() {
+    let scope = Scope {
+        vars: HashMap::from([
+            ("pname".to_string(), "foo".to_string()),
+            ("finalAttrs.pname".to_string(), "foo".to_string()),
+        ]),
+        version_vars: HashMap::from([("version".to_string(), "1.0".to_string())]),
+    };
+    let parsed = parse_attrs(
+        r#"{ repo = pname; owner = finalAttrs.pname; name = "${pname}-x"; rev = version; other = version; tag = "v${version}"; }"#,
+        &scope,
+        &["rev", "tag"],
+    );
+    assert!(matches!(
+        parsed.get("repo"),
+        Some(Attr::Str(StrValue { value, origin: StrOrigin::Variable(name) })) if value == "foo" && name == "pname"
+    ));
+    assert_eq!(parsed.string("owner"), Ok(Some("foo")));
+    assert_eq!(
+        parsed.written("name").map(|(value, _)| value),
+        Some("foo-x")
+    );
+    assert_eq!(parsed.string("rev"), Ok(Some("1.0")));
+    // Only the version keys may name the version.
+    assert_eq!(parsed.string("other"), Err(not_literal("other")));
+    assert!(matches!(parsed.get("tag"), Some(Attr::Template(_))));
+    assert_eq!(parsed.string("tag"), Err(not_literal("tag")));
+}
+
+#[test]
+fn quoted_nested_and_computed_keys() {
+    let parsed = ParsedAttrs::of(r#"{ "postFetch" = "rm -r x"; rev."x" = "v9"; }"#);
+    assert_eq!(parsed.string("postFetch"), Ok(Some("rm -r x")));
+    assert_eq!(parsed.string("rev"), Err(not_literal("rev")));
+
+    let parsed = ParsedAttrs::of(r#"{ ${"tag"} = "t"; rev = "v1"; }"#);
+    assert!(parsed.has_computed_key());
+    assert_eq!(parsed.string("rev"), Ok(Some("v1")));
+    assert_eq!(parsed.string("postFetch"), Err(not_literal("postFetch")));
+}
+
+#[test]
+fn an_attribute_path_is_static_or_computed() {
+    let root = parse(r#"{ a."b" = 1; ${x} = 2; inherit c; }"#);
+    let paths: Vec<_> = find_attr_set(&root)
+        .unwrap()
+        .children()
+        .iter()
+        .map(NixNode::attr_path)
+        .collect();
+    assert_eq!(
+        paths,
+        [
+            Some(AttrPath::Static(vec!["a".to_string(), "b".to_string()])),
+            Some(AttrPath::Computed),
+            None,
+        ]
+    );
 }

@@ -4,7 +4,7 @@ expression: output_for_insta
 input_file: tests/snapshot/data/fetchtarball/pinned_gitlab_archive_empty_hash.nix
 ---
 tests/snapshot/data/fetchtarball/pinned_gitlab_archive_empty_hash.nix
-  [fetcher] gitlab.com/procps-ng/procps
+  gitlab.com/procps-ng/procps
     fetchTarball.sha256
     - ""
     + "1sgsmcy47fmj99if01s805f22s4kislj8121waypgbvhvwyqnm8r"

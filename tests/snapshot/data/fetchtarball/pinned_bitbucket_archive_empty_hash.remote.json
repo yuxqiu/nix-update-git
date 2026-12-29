@@ -1,0 +1,16 @@
+{
+  "refs": {},
+  "hashes": [
+    {
+      "request": {
+        "kind": "tarball",
+        "url": "https://bitbucket.org/atlassian/atlassian-rest/get/atlassian-rest-parent-8.1.3.tar.gz",
+        "root": "stripped_if_one_directory"
+      },
+      "hash": {
+        "sri": "sha256-Ap4u1ZQ+75AV+P4wFr4Ov/YqmC5+BrM1cbk60wd6fik=",
+        "nix32": "0abyg83x6fmrf4sv61ky5sc2mxmz1sz1cc7yz0ar1vryjkajx7h2"
+      }
+    }
+  ]
+}

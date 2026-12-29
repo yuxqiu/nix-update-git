@@ -1,4 +1,4 @@
-# redact: new range
+# redact: new
 # Bitbucket archive URL with version tag, not pinned.
 # Tests that fetchTarball version updates work for Bitbucket archive URLs.
 # The ref (atlassian-rest-parent-8.1.3) looks like a version, so the tool

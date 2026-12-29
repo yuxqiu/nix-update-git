@@ -1,4 +1,4 @@
-# redact: new range
+# redact: new
 # GitHub commit URL with # follow:branch main comment and existing hash.
 # Tests that fetchpatch revision following works even when the hash
 # is already filled in. The # follow:branch main comment instructs the tool

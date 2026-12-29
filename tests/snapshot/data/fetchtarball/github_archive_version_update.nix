@@ -1,4 +1,4 @@
-# redact: new range
+# redact: new
 # GitHub archive URL with version tag, not pinned.
 # Tests that fetchTarball version updates work for GitHub archive URLs.
 # The ref (v0.1.0) looks like a version, so the tool queries

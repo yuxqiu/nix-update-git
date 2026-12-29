@@ -4,7 +4,7 @@ expression: output_for_insta
 input_file: tests/snapshot/data/fetchtarball/pinned_sourcehut_archive_empty_hash.nix
 ---
 tests/snapshot/data/fetchtarball/pinned_sourcehut_archive_empty_hash.nix
-  [fetcher] git.sr.ht/~sircmpwn/scdoc
+  git.sr.ht/~sircmpwn/scdoc
     fetchTarball.sha256
     - ""
     + "02rfwlaf64ck2qyz107jjmijcin9pnz4chjmbh5y051lzbmpl56l"

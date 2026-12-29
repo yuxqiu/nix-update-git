@@ -1,0 +1,232 @@
+{
+  "refs": {
+    "https://gitlab.com/procps-ng/procps": [
+      {
+        "kind": "branch",
+        "name": "master",
+        "sha": "c7c0e8acd42d25a0cdc038e4e9bbb57cd1d61686"
+      },
+      {
+        "kind": "branch",
+        "name": "oldlib",
+        "sha": "6eba357054cf7cc3b52138a834466cef81ca02fd"
+      },
+      {
+        "kind": "branch",
+        "name": "set-sast-config-1",
+        "sha": "fc289879f7df559b4df52ff63e85b4d9f39c39c4"
+      },
+      {
+        "kind": "tag",
+        "name": "v3.3.0",
+        "sha": "fadce3f1b25b55d5f22be0d26db1ae2a53018255"
+      },
+      {
+        "kind": "tag",
+        "name": "v3.3.1",
+        "sha": "f9ab2fec4309779123f5652dfb4a77d30bde46e5"
+      },
+      {
+        "kind": "tag",
+        "name": "v3.3.10",
+        "sha": "d75be3f15bf0f074fa0dad465bf6dc92a01bbb23"
+      },
+      {
+        "kind": "tag",
+        "name": "v3.3.11",
+        "sha": "5b436eb2431c13cd406a43f13ef867551b1a4bcf"
+      },
+      {
+        "kind": "tag",
+        "name": "v3.3.12",
+        "sha": "b5166ab7d9941c31c905f76228e0ab82e093724f"
+      },
+      {
+        "kind": "tag",
+        "name": "v3.3.13",
+        "sha": "afb676e5d48f57e21a5b10d36e481fae8b5ed2af"
+      },
+      {
+        "kind": "tag",
+        "name": "v3.3.13rc1",
+        "sha": "956c2a81eed39ffe7331a867d9b0c2492b2e3eee"
+      },
+      {
+        "kind": "tag",
+        "name": "v3.3.14",
+        "sha": "cffa6900799037c03ad020a7a883d2ec442df87f"
+      },
+      {
+        "kind": "tag",
+        "name": "v3.3.15",
+        "sha": "c9e23ba4582be93a894ba38ba99f92405a9e5442"
+      },
+      {
+        "kind": "tag",
+        "name": "v3.3.16",
+        "sha": "693ec8152ba504148b80411293d998c4ef9ed159"
+      },
+      {
+        "kind": "tag",
+        "name": "v3.3.17",
+        "sha": "a926ca3b66d5082d7447cecc4e44eea5228f6aff"
+      },
+      {
+        "kind": "tag",
+        "name": "v3.3.17rc1",
+        "sha": "0aab1e3c7d94f9fcead18565302adc6046b6e8a7"
+      },
+      {
+        "kind": "tag",
+        "name": "v3.3.2",
+        "sha": "95262c31bb8ae5e021f8a93543ab21350747be7f"
+      },
+      {
+        "kind": "tag",
+        "name": "v3.3.3",
+        "sha": "7a92bc532d412f3571f32b8cc5b17e1ddd436fe1"
+      },
+      {
+        "kind": "tag",
+        "name": "v3.3.4",
+        "sha": "3259e91cb0d42d86eac48aee98d3f61b6bb70862"
+      },
+      {
+        "kind": "tag",
+        "name": "v3.3.5",
+        "sha": "685507695016dedfc1bbc8e309ba2c419f922739"
+      },
+      {
+        "kind": "tag",
+        "name": "v3.3.6",
+        "sha": "5693acd79774d25b84b12b008d2bbdecb4b8ac62"
+      },
+      {
+        "kind": "tag",
+        "name": "v3.3.7",
+        "sha": "c1ef92111081e020752ce4c68fe4cb5c42dc500e"
+      },
+      {
+        "kind": "tag",
+        "name": "v3.3.8",
+        "sha": "f0bd0293e0633f7befea68b378d1489be804681e"
+      },
+      {
+        "kind": "tag",
+        "name": "v3.3.9",
+        "sha": "663045859a0af8f942ea9ffda6450fd0ffdfa0b8"
+      },
+      {
+        "kind": "tag",
+        "name": "v4.0.0",
+        "sha": "63978fa58827777abe836ca3fb4c118e372bf37a"
+      },
+      {
+        "kind": "tag",
+        "name": "v4.0.1",
+        "sha": "d1905724183a79436ccffd78242d0d1dd8f96822"
+      },
+      {
+        "kind": "tag",
+        "name": "v4.0.1rc1",
+        "sha": "965ae76d1b658ead82fc1dec96fe0310ea029db6"
+      },
+      {
+        "kind": "tag",
+        "name": "v4.0.1rc2",
+        "sha": "ce7351cb71940a59b88ee59cd8d139fd60890038"
+      },
+      {
+        "kind": "tag",
+        "name": "v4.0.1rc3",
+        "sha": "082bc4f8cc17bf9a7cc4d36c221ee7c0aeaee246"
+      },
+      {
+        "kind": "tag",
+        "name": "v4.0.2",
+        "sha": "a19de7ccb6b9264bb057c79e1e5b9b39d7780877"
+      },
+      {
+        "kind": "tag",
+        "name": "v4.0.2_rc1",
+        "sha": "0218f169c7f3c121fc8c6b25a7534373dc8ebe9c"
+      },
+      {
+        "kind": "tag",
+        "name": "v4.0.3",
+        "sha": "ade75ee815d7777c6bdda4f71e03b2c84195c6e9"
+      },
+      {
+        "kind": "tag",
+        "name": "v4.0.3_rc1",
+        "sha": "a52c4a915ffe071eddfd46ca00e50e5e2bbb11c6"
+      },
+      {
+        "kind": "tag",
+        "name": "v4.0.4",
+        "sha": "30162517def82881095401738b30fb34f695a5cf"
+      },
+      {
+        "kind": "tag",
+        "name": "v4.0.4_rc1",
+        "sha": "8e0a506c0a9214555e34d09a2d181bf13f0df21b"
+      },
+      {
+        "kind": "tag",
+        "name": "v4.0.5",
+        "sha": "0a2dd37e111a1b2f2831494004b730a30090efb9"
+      },
+      {
+        "kind": "tag",
+        "name": "v4.0.5rc1",
+        "sha": "6bef997bbea40294c5f70b7265912f561cdfee33"
+      },
+      {
+        "kind": "tag",
+        "name": "v4.0.6",
+        "sha": "3f4452b38449b7eb0b9b2d0da0803044907ed5e2"
+      },
+      {
+        "kind": "tag",
+        "name": "v4.0.6rc1",
+        "sha": "1f029974b21d35be60cc6c30485cdd68c9cc3a60"
+      },
+      {
+        "kind": "tag",
+        "name": "v4.0.7",
+        "sha": "79bba561bc798ab66cdef0ba2423253f04e3629a"
+      },
+      {
+        "kind": "tag",
+        "name": "v4.0.7rc1",
+        "sha": "8c4d10e90d58c32bebd7e3e53262725e315dccb9"
+      },
+      {
+        "kind": "tag",
+        "name": "v4.0.8",
+        "sha": "3a0c230c5f78af18ece8eaea404157660f0c8eff"
+      }
+    ]
+  },
+  "hashes": [
+    {
+      "request": {
+        "kind": "patch",
+        "url": "https://gitlab.com/procps-ng/procps/-/commit/c7c0e8acd42d25a0cdc038e4e9bbb57cd1d61686.patch",
+        "options": {
+          "strip_len": 0,
+          "relative": null,
+          "extra_prefix": null,
+          "excludes": [],
+          "includes": [],
+          "hunks": [],
+          "revert": false
+        }
+      },
+      "hash": {
+        "sri": "sha256-PCt2IeP4/LJQQF3ElRIZG4iN59Ci2MdH+S7goBUGKT4=",
+        "nix32": "0gi90qas1q1fz53wgn52s3kqv20v3499bi2x818b5z7qwchpcarw"
+      }
+    }
+  ]
+}

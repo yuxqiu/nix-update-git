@@ -1,7 +1,6 @@
-use super::common::TestRepo;
-use assert_cmd::Command;
-use std::fs;
-use tempfile::tempdir;
+use super::common::{TestFile, TestRepo};
+use predicates::prelude::*;
+use predicates::str::{contains, is_empty};
 
 #[test]
 fn test_mk_derivation_detects_version_and_rev_update() {
@@ -24,15 +23,11 @@ fn test_mk_derivation_detects_version_and_rev_update() {
         sha
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg(nix_path.to_str().unwrap());
-    cmd.assert()
+    file.check()
         .success()
-        .stdout(predicates::str::contains("mk-derivation.version"));
+        .stdout(contains("mkDerivation.version"));
 }
 
 #[test]
@@ -54,15 +49,9 @@ fn test_mk_derivation_no_update_when_version_is_latest() {
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--verbose").arg(nix_path.to_str().unwrap());
-    cmd.assert()
-        .success()
-        .stdout(predicates::str::contains("No updates found"));
+    file.check().success().stdout(is_empty());
 }
 
 #[test]
@@ -83,16 +72,12 @@ fn test_mk_derivation_updates_when_rev_matches_version() {
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg(nix_path.to_str().unwrap());
-    cmd.assert()
+    file.check()
         .success()
-        .stdout(predicates::str::contains("mk-derivation.version"))
-        .stdout(predicates::str::contains("fetchgit.rev"));
+        .stdout(contains("mkDerivation.version"))
+        .stdout(contains("fetchgit.rev"));
 }
 
 #[test]
@@ -114,15 +99,9 @@ fn test_mk_derivation_update_applies() {
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--update").arg(nix_path.to_str().unwrap());
-    cmd.assert().success();
-
-    let updated = fs::read_to_string(&nix_path).unwrap();
+    let updated = file.updated();
     assert!(
         updated.contains("v2.0.0"),
         "File should contain v2.0.0 after update, got: {}",
@@ -151,15 +130,9 @@ fn test_mk_derivation_pinned() {
         sha
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--verbose").arg(nix_path.to_str().unwrap());
-    cmd.assert()
-        .success()
-        .stdout(predicates::str::contains("No updates found"));
+    file.check().success().stdout(is_empty());
 }
 
 #[test]
@@ -183,15 +156,11 @@ fn test_mk_derivation_with_pkgs_prefix() {
         sha
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg(nix_path.to_str().unwrap());
-    cmd.assert()
+    file.check()
         .success()
-        .stdout(predicates::str::contains("mk-derivation.version"));
+        .stdout(contains("mkDerivation.version"));
 }
 
 #[test]
@@ -214,15 +183,9 @@ fn test_mk_derivation_no_version_attr_skips() {
         sha
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--verbose").arg(nix_path.to_str().unwrap());
-    cmd.assert()
-        .success()
-        .stdout(predicates::str::contains("No updates found"));
+    file.check().success().stdout(is_empty());
 }
 
 #[test]
@@ -246,15 +209,9 @@ fn test_mk_derivation_version_not_version_string_skips() {
         sha
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--verbose").arg(nix_path.to_str().unwrap());
-    cmd.assert()
-        .success()
-        .stdout(predicates::str::contains("No updates found"));
+    file.check().success().stdout(is_empty());
 }
 
 #[test]
@@ -276,17 +233,13 @@ fn test_mk_derivation_hash_update() {
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg(nix_path.to_str().unwrap());
-    cmd.assert()
+    file.check()
         .success()
-        .stdout(predicates::str::contains("mk-derivation.version"))
-        .stdout(predicates::str::contains("fetchgit.rev"))
-        .stdout(predicates::str::contains("fetchgit.hash"));
+        .stdout(contains("mkDerivation.version"))
+        .stdout(contains("fetchgit.rev"))
+        .stdout(contains("fetchgit.hash"));
 }
 
 #[test]
@@ -307,29 +260,13 @@ fn test_mk_derivation_interpolated_rev_updates_version_and_hash_only() {
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let out = Command::cargo_bin("nix-update-git")
-        .unwrap()
-        .arg(nix_path.to_str().unwrap())
-        .output()
-        .unwrap();
-
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(
-        stdout.contains("mk-derivation.version"),
-        "stdout: {}",
-        stdout
-    );
-    assert!(stdout.contains("fetchgit.hash"), "stdout: {}", stdout);
-    assert!(!stdout.contains("fetchgit.rev"), "stdout: {}", stdout);
+    file.check()
+        .success()
+        .stdout(contains("mkDerivation.version"))
+        .stdout(contains("fetchgit.hash"))
+        .stdout(contains("fetchgit.rev").not());
 }
 
 #[test]
@@ -350,29 +287,13 @@ fn test_mk_derivation_populates_empty_rev_and_hash_from_version() {
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let out = Command::cargo_bin("nix-update-git")
-        .unwrap()
-        .arg(nix_path.to_str().unwrap())
-        .output()
-        .unwrap();
-
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(stdout.contains("fetchgit.rev"), "stdout: {}", stdout);
-    assert!(stdout.contains("fetchgit.hash"), "stdout: {}", stdout);
-    assert!(
-        !stdout.contains("mk-derivation.version"),
-        "stdout: {}",
-        stdout
-    );
+    file.check()
+        .success()
+        .stdout(contains("fetchgit.rev"))
+        .stdout(contains("fetchgit.hash"))
+        .stdout(contains("mkDerivation.version").not());
 }
 
 #[test]
@@ -393,26 +314,13 @@ fn test_mk_derivation_empty_rev_rehashes_existing_hash() {
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg(nix_path.to_str().unwrap());
-    let out = cmd.output().unwrap();
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(stdout.contains("fetchgit.rev"), "stdout: {}", stdout);
-    assert!(stdout.contains("fetchgit.hash"), "stdout: {}", stdout);
-    assert!(
-        !stdout.contains("mk-derivation.version"),
-        "stdout: {}",
-        stdout
-    );
+    file.check()
+        .success()
+        .stdout(contains("fetchgit.rev"))
+        .stdout(contains("fetchgit.hash"))
+        .stdout(contains("mkDerivation.version").not());
 }
 
 #[test]
@@ -433,29 +341,13 @@ fn test_mk_derivation_empty_hash_with_matching_rev_updates_hash_only() {
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let out = Command::cargo_bin("nix-update-git")
-        .unwrap()
-        .arg(nix_path.to_str().unwrap())
-        .output()
-        .unwrap();
-
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(stdout.contains("fetchgit.hash"), "stdout: {}", stdout);
-    assert!(!stdout.contains("fetchgit.rev"), "stdout: {}", stdout);
-    assert!(
-        !stdout.contains("mk-derivation.version"),
-        "stdout: {}",
-        stdout
-    );
+    file.check()
+        .success()
+        .stdout(contains("fetchgit.hash"))
+        .stdout(contains("fetchgit.rev").not())
+        .stdout(contains("mkDerivation.version").not());
 }
 
 #[test]
@@ -475,20 +367,17 @@ fn test_mk_derivation_updates_tag_and_version_when_tag_matches_version() {
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg(nix_path.to_str().unwrap());
-    cmd.assert()
+    file.check()
         .success()
-        .stdout(predicates::str::contains("mk-derivation.version"))
-        .stdout(predicates::str::contains("fetchgit.tag"));
+        .stdout(contains("mkDerivation.version"))
+        .stdout(contains("fetchgit.tag"));
 }
 
 #[test]
-fn test_mk_derivation_updates_builtins_ref_and_version_when_ref_matches_version() {
+fn test_mk_derivation_leaves_a_builtins_fetch_git_ref_and_its_version_alone() {
+    // `ref` names a branch: Nix reads it as `refs/heads/<ref>`.
     let repo = TestRepo::new(&["v1.0.0", "v2.0.0"]);
 
     let nix_content = format!(
@@ -504,16 +393,9 @@ fn test_mk_derivation_updates_builtins_ref_and_version_when_ref_matches_version(
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg(nix_path.to_str().unwrap());
-    cmd.assert()
-        .success()
-        .stdout(predicates::str::contains("mk-derivation.version"))
-        .stdout(predicates::str::contains("builtins.fetchGit.ref"));
+    file.check().success().stdout(is_empty());
 }
 
 #[test]
@@ -534,16 +416,12 @@ fn test_mk_derivation_lambda_wrapped_detects_update() {
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg(nix_path.to_str().unwrap());
-    cmd.assert()
+    file.check()
         .success()
-        .stdout(predicates::str::contains("mk-derivation.version"))
-        .stdout(predicates::str::contains("fetchgit.rev"));
+        .stdout(contains("mkDerivation.version"))
+        .stdout(contains("fetchgit.rev"));
 }
 
 #[test]
@@ -564,24 +442,12 @@ fn test_mk_derivation_lambda_wrapped_empty_rev_and_hash() {
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let out = Command::cargo_bin("nix-update-git")
-        .unwrap()
-        .arg(nix_path.to_str().unwrap())
-        .output()
-        .unwrap();
-
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(stdout.contains("fetchgit.rev"), "stdout: {}", stdout);
-    assert!(stdout.contains("fetchgit.hash"), "stdout: {}", stdout);
+    file.check()
+        .success()
+        .stdout(contains("fetchgit.rev"))
+        .stdout(contains("fetchgit.hash"));
 }
 
 #[test]
@@ -602,30 +468,14 @@ fn test_mk_derivation_lambda_wrapped_interpolated_rev() {
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let out = Command::cargo_bin("nix-update-git")
-        .unwrap()
-        .arg(nix_path.to_str().unwrap())
-        .output()
-        .unwrap();
-
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(
-        stdout.contains("mk-derivation.version"),
-        "stdout: {}",
-        stdout
-    );
-    assert!(stdout.contains("fetchgit.hash"), "stdout: {}", stdout);
-    // rev is interpolated — should NOT produce a rev update
-    assert!(!stdout.contains("fetchgit.rev"), "stdout: {}", stdout);
+    file.check()
+        .success()
+        .stdout(contains("mkDerivation.version"))
+        .stdout(contains("fetchgit.hash"))
+        // rev is interpolated — should NOT produce a rev update
+        .stdout(contains("fetchgit.rev").not());
 }
 
 #[test]
@@ -646,25 +496,25 @@ fn test_fetcher_excluded_from_lambda_wrapped_mk_derivation() {
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg("--verbose").arg(nix_path.to_str().unwrap());
-    let output = cmd.output().unwrap();
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    // The fetcher inside the lambda-wrapped mkDerivation should be
-    // handled by the mk-derivation rule, not the fetcher rule. --verbose
-    // surfaces which rule produced each change so this can be checked
-    // directly instead of relying on rule names leaking into default output.
-    assert!(
-        !stdout.contains("fetcher"),
-        "Fetcher rule should not process src inside lambda-wrapped mkDerivation, got: {}",
-        stdout
+    let run = file.check();
+    let stdout = String::from_utf8_lossy(&run.get_output().stdout);
+    // The fetcher inside the lambda-wrapped mkDerivation is handled by the
+    // mk-derivation rule alone: were the fetcher rule to process it too, the
+    // same field would be changed twice.
+    let fields: Vec<&str> = stdout
+        .lines()
+        .filter(|l| l.starts_with("    ") && !l.trim_start().starts_with(['-', '+']))
+        .collect();
+    let unique: std::collections::HashSet<&&str> = fields.iter().collect();
+    assert_eq!(
+        fields.len(),
+        unique.len(),
+        "a field is changed twice: {stdout}"
     );
     assert!(
-        stdout.contains("mk-derivation.version"),
+        stdout.contains("mkDerivation.version"),
         "mk-derivation rule should detect version update, got: {}",
         stdout
     );
@@ -690,30 +540,14 @@ fn test_mk_derivation_rec_lambda_dual_interpolation_bare_version() {
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let out = Command::cargo_bin("nix-update-git")
-        .unwrap()
-        .arg(nix_path.to_str().unwrap())
-        .output()
-        .unwrap();
-
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(
-        stdout.contains("mk-derivation.version"),
-        "should detect version update, stdout: {}",
-        stdout
-    );
-    assert!(stdout.contains("fetchgit.hash"), "stdout: {}", stdout);
-    // rev is interpolated — should NOT produce a rev update
-    assert!(!stdout.contains("fetchgit.rev"), "stdout: {}", stdout);
+    file.check()
+        .success()
+        .stdout(contains("mkDerivation.version"))
+        .stdout(contains("fetchgit.hash"))
+        // rev is interpolated — should NOT produce a rev update
+        .stdout(contains("fetchgit.rev").not());
 }
 
 #[test]
@@ -736,30 +570,14 @@ fn test_mk_derivation_rec_lambda_dual_interpolation_final_attrs_version() {
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let out = Command::cargo_bin("nix-update-git")
-        .unwrap()
-        .arg(nix_path.to_str().unwrap())
-        .output()
-        .unwrap();
-
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(
-        stdout.contains("mk-derivation.version"),
-        "should detect version update, stdout: {}",
-        stdout
-    );
-    assert!(stdout.contains("fetchgit.hash"), "stdout: {}", stdout);
-    // rev is interpolated — should NOT produce a rev update
-    assert!(!stdout.contains("fetchgit.rev"), "stdout: {}", stdout);
+    file.check()
+        .success()
+        .stdout(contains("mkDerivation.version"))
+        .stdout(contains("fetchgit.hash"))
+        // rev is interpolated — should NOT produce a rev update
+        .stdout(contains("fetchgit.rev").not());
 }
 
 #[test]
@@ -783,15 +601,11 @@ fn test_mk_derivation_rec_and_final_attrs_together() {
         sha
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg(nix_path.to_str().unwrap());
-    cmd.assert()
+    file.check()
         .success()
-        .stdout(predicates::str::contains("mk-derivation.version"));
+        .stdout(contains("mkDerivation.version"));
 }
 
 #[test]
@@ -813,30 +627,14 @@ fn test_mk_derivation_rec_and_final_attrs_interpolated_version() {
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let out = Command::cargo_bin("nix-update-git")
-        .unwrap()
-        .arg(nix_path.to_str().unwrap())
-        .output()
-        .unwrap();
-
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(
-        stdout.contains("mk-derivation.version"),
-        "should detect version update, stdout: {}",
-        stdout
-    );
-    // rev is interpolated — should NOT produce a rev update, only version + hash
-    assert!(stdout.contains("fetchgit.hash"), "stdout: {}", stdout);
-    assert!(!stdout.contains("fetchgit.rev"), "stdout: {}", stdout);
+    file.check()
+        .success()
+        .stdout(contains("mkDerivation.version"))
+        // rev is interpolated — should NOT produce a rev update, only version + hash
+        .stdout(contains("fetchgit.hash"))
+        .stdout(contains("fetchgit.rev").not());
 }
 
 #[test]
@@ -858,30 +656,14 @@ fn test_mk_derivation_rec_and_final_attrs_interpolated_final_attrs_version() {
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let out = Command::cargo_bin("nix-update-git")
-        .unwrap()
-        .arg(nix_path.to_str().unwrap())
-        .output()
-        .unwrap();
-
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(
-        stdout.contains("mk-derivation.version"),
-        "should detect version update, stdout: {}",
-        stdout
-    );
-    // rev is interpolated with finalAttrs.version — should NOT produce a rev update
-    assert!(stdout.contains("fetchgit.hash"), "stdout: {}", stdout);
-    assert!(!stdout.contains("fetchgit.rev"), "stdout: {}", stdout);
+    file.check()
+        .success()
+        .stdout(contains("mkDerivation.version"))
+        // rev is interpolated with finalAttrs.version — should NOT produce a rev update
+        .stdout(contains("fetchgit.hash"))
+        .stdout(contains("fetchgit.rev").not());
 }
 
 #[test]
@@ -904,30 +686,14 @@ fn test_mk_derivation_pname_bare_ident_in_url() {
         path = repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let out = Command::cargo_bin("nix-update-git")
-        .unwrap()
-        .arg(nix_path.to_str().unwrap())
-        .output()
-        .unwrap();
-
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(
-        stdout.contains("mk-derivation.version"),
-        "should detect version update, stdout: {}",
-        stdout
-    );
-    assert!(stdout.contains("fetchgit.hash"), "stdout: {}", stdout);
-    // rev is interpolated — should NOT produce a rev update
-    assert!(!stdout.contains("fetchgit.rev"), "stdout: {}", stdout);
+    file.check()
+        .success()
+        .stdout(contains("mkDerivation.version"))
+        .stdout(contains("fetchgit.hash"))
+        // rev is interpolated — should NOT produce a rev update
+        .stdout(contains("fetchgit.rev").not());
 }
 
 #[test]
@@ -950,30 +716,14 @@ fn test_mk_derivation_pname_interpolation_in_url() {
         path = repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let out = Command::cargo_bin("nix-update-git")
-        .unwrap()
-        .arg(nix_path.to_str().unwrap())
-        .output()
-        .unwrap();
-
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(
-        stdout.contains("mk-derivation.version"),
-        "should detect version update, stdout: {}",
-        stdout
-    );
-    assert!(stdout.contains("fetchgit.hash"), "stdout: {}", stdout);
-    // rev is interpolated — should NOT produce a rev update
-    assert!(!stdout.contains("fetchgit.rev"), "stdout: {}", stdout);
+    file.check()
+        .success()
+        .stdout(contains("mkDerivation.version"))
+        .stdout(contains("fetchgit.hash"))
+        // rev is interpolated — should NOT produce a rev update
+        .stdout(contains("fetchgit.rev").not());
 }
 
 #[test]
@@ -996,30 +746,14 @@ fn test_mk_derivation_pname_interpolation_lambda_wrapped() {
         path = repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let out = Command::cargo_bin("nix-update-git")
-        .unwrap()
-        .arg(nix_path.to_str().unwrap())
-        .output()
-        .unwrap();
-
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(
-        stdout.contains("mk-derivation.version"),
-        "should detect version update, stdout: {}",
-        stdout
-    );
-    assert!(stdout.contains("fetchgit.hash"), "stdout: {}", stdout);
-    // rev is interpolated — should NOT produce a rev update
-    assert!(!stdout.contains("fetchgit.rev"), "stdout: {}", stdout);
+    file.check()
+        .success()
+        .stdout(contains("mkDerivation.version"))
+        .stdout(contains("fetchgit.hash"))
+        // rev is interpolated — should NOT produce a rev update
+        .stdout(contains("fetchgit.rev").not());
 }
 
 #[test]
@@ -1042,30 +776,14 @@ fn test_mk_derivation_multi_var_interpolated_rev() {
         path = repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let out = Command::cargo_bin("nix-update-git")
-        .unwrap()
-        .arg(nix_path.to_str().unwrap())
-        .output()
-        .unwrap();
-
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(
-        stdout.contains("mk-derivation.version"),
-        "should detect version update, stdout: {}",
-        stdout
-    );
-    assert!(stdout.contains("fetchgit.hash"), "stdout: {}", stdout);
-    // rev is interpolated — should NOT produce a rev update
-    assert!(!stdout.contains("fetchgit.rev"), "stdout: {}", stdout);
+    file.check()
+        .success()
+        .stdout(contains("mkDerivation.version"))
+        .stdout(contains("fetchgit.hash"))
+        // rev is interpolated — should NOT produce a rev update
+        .stdout(contains("fetchgit.rev").not());
 }
 
 #[test]
@@ -1084,27 +802,13 @@ fn test_mk_derivation_no_pname_skips_interpolated_url() {
       hash = "";
     };
   };
-}"#
-    .to_string();
+}"#;
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", nix_content);
 
-    let out = Command::cargo_bin("nix-update-git")
-        .unwrap()
-        .arg(nix_path.to_str().unwrap())
-        .output()
-        .unwrap();
-
-    let stdout = String::from_utf8_lossy(&out.stdout);
     // No mkDerivation updates expected because url interpolation
     // is unresolved without rec/lambda self-reference.
-    assert!(
-        !stdout.contains("mk-derivation.version"),
-        "should not detect update when url interpolation is unresolved, stdout: {}",
-        stdout
-    );
+    file.check().stdout(contains("mkDerivation.version").not());
 }
 
 #[test]
@@ -1125,37 +829,14 @@ fn test_mk_derivation_ident_rev_updates_version_and_hash() {
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let out = Command::cargo_bin("nix-update-git")
-        .unwrap()
-        .arg(nix_path.to_str().unwrap())
-        .output()
-        .unwrap();
-
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(
-        stdout.contains("mk-derivation.version"),
-        "should detect version update, stdout: {}",
-        stdout
-    );
-    assert!(
-        stdout.contains("fetchgit.hash"),
-        "should refresh hash, stdout: {}",
-        stdout
-    );
-    assert!(
-        !stdout.contains("fetchgit.rev"),
-        "should NOT produce rev update (ident tracks version), stdout: {}",
-        stdout
-    );
+    file.check()
+        .success()
+        .stdout(contains("mkDerivation.version"))
+        .stdout(contains("fetchgit.hash"))
+        // should NOT produce rev update (ident tracks version)
+        .stdout(contains("fetchgit.rev").not());
 }
 
 #[test]
@@ -1176,16 +857,12 @@ fn test_mk_derivation_ident_rev_with_existing_hash() {
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let mut cmd = Command::cargo_bin("nix-update-git").unwrap();
-    cmd.arg(nix_path.to_str().unwrap());
-    cmd.assert()
+    file.check()
         .success()
-        .stdout(predicates::str::contains("mk-derivation.version"))
-        .stdout(predicates::str::contains("fetchgit.sha256"));
+        .stdout(contains("mkDerivation.version"))
+        .stdout(contains("fetchgit.sha256"));
 }
 
 #[test]
@@ -1206,37 +883,14 @@ fn test_mk_derivation_ident_tag_updates_version_and_hash() {
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let out = Command::cargo_bin("nix-update-git")
-        .unwrap()
-        .arg(nix_path.to_str().unwrap())
-        .output()
-        .unwrap();
-
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(
-        stdout.contains("mk-derivation.version"),
-        "should detect version update, stdout: {}",
-        stdout
-    );
-    assert!(
-        stdout.contains("fetchgit.hash"),
-        "should refresh hash, stdout: {}",
-        stdout
-    );
-    assert!(
-        !stdout.contains("fetchgit.tag"),
-        "should NOT produce tag update (ident tracks version), stdout: {}",
-        stdout
-    );
+    file.check()
+        .success()
+        .stdout(contains("mkDerivation.version"))
+        .stdout(contains("fetchgit.hash"))
+        // should NOT produce tag update (ident tracks version)
+        .stdout(contains("fetchgit.tag").not());
 }
 
 #[test]
@@ -1257,27 +911,11 @@ fn test_mk_derivation_ident_rev_no_update_when_latest() {
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let out = Command::cargo_bin("nix-update-git")
-        .unwrap()
-        .arg(nix_path.to_str().unwrap())
-        .output()
-        .unwrap();
-
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(
-        !stdout.contains("mk-derivation.version"),
-        "should not detect update when already latest, stdout: {}",
-        stdout
-    );
+    file.check()
+        .success()
+        .stdout(contains("mkDerivation.version").not());
 }
 
 #[test]
@@ -1298,37 +936,14 @@ fn test_mk_derivation_ident_rev_lambda_wrapped_dotted() {
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let out = Command::cargo_bin("nix-update-git")
-        .unwrap()
-        .arg(nix_path.to_str().unwrap())
-        .output()
-        .unwrap();
-
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(
-        stdout.contains("mk-derivation.version"),
-        "should detect version update with dotted ident, stdout: {}",
-        stdout
-    );
-    assert!(
-        stdout.contains("fetchgit.hash"),
-        "should refresh hash with dotted ident, stdout: {}",
-        stdout
-    );
-    assert!(
-        !stdout.contains("fetchgit.rev"),
-        "should NOT produce rev update (dotted ident tracks version), stdout: {}",
-        stdout
-    );
+    file.check()
+        .success()
+        .stdout(contains("mkDerivation.version"))
+        .stdout(contains("fetchgit.hash"))
+        // should NOT produce rev update (dotted ident tracks version)
+        .stdout(contains("fetchgit.rev").not());
 }
 
 #[test]
@@ -1351,25 +966,10 @@ fn test_mk_derivation_ident_rev_lambda_no_rec_bare_version_unresolved() {
         repo.path_str()
     );
 
-    let nix_dir = tempdir().unwrap();
-    let nix_path = nix_dir.path().join("test.nix");
-    fs::write(&nix_path, &nix_content).unwrap();
+    let file = TestFile::new("test.nix", &nix_content);
 
-    let out = Command::cargo_bin("nix-update-git")
-        .unwrap()
-        .arg(nix_path.to_str().unwrap())
-        .output()
-        .unwrap();
-
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(
-        !stdout.contains("mk-derivation.version"),
-        "bare ident 'version' should not resolve without rec, stdout: {}",
-        stdout
-    );
+    file.check()
+        .success()
+        // bare ident 'version' should not resolve without rec
+        .stdout(contains("mkDerivation.version").not());
 }

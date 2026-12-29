@@ -1,9 +1,9 @@
-# redact: new range
+# redact: new
 # GitHub archive URL with # follow:regex v0\.1\.\d+ comment.
 # Tests that fetchTarball regex following works for GitHub archive URLs.
 # The regex is anchored by the tool (^(?:regex)$), so v0\.1\.\d+ matches
 # tags like v0.1.0 and v0.1.1. The latest matching tag replaces the ref.
-# Since the matching tag changes over time, `new` and `range` are redacted.
+# Since the matching tag changes over time, `new` is redacted.
 {
   src = fetchTarball {
     # follow:regex v0\.1\.\d+

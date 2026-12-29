@@ -1,4 +1,4 @@
-# redact: new range
+# redact: new
 # GitHub archive URL with # follow:branch main comment.
 # Tests that fetchTarball branch following works for GitHub archive URLs.
 # The # follow:branch main comment instructs the tool to query git ls-remote

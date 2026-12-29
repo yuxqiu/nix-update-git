@@ -1,105 +1,129 @@
 mod core;
 mod extract;
-mod hashing;
 mod resolve;
 
 pub use core::DerivationRule;
 
-pub const OWNED_FUNC_NAMES: &[&str] = &[
-    "mkDerivation",
-    "buildRustPackage",
-    "buildGoModule",
-    "buildGoPackage",
-    "buildPythonPackage",
-    "buildPythonApplication",
-    "buildDunePackage",
-    "buildNpmPackage",
-    "buildMixPackage",
-    "buildRebar3Release",
-    "buildGem",
-    "buildHaskellPackage",
-    "mkHaskellPackage",
-    "buildEmscriptenPackage",
-    "buildVimPlugin",
-];
+use crate::parser::{ArgumentSet, NixNode, TextRange};
+use crate::rules::traits::Update;
+use crate::utils::VersionDetector;
 
-#[must_use]
-pub fn mk_derivation_rule() -> DerivationRule {
-    DerivationRule::new("mk-derivation", vec!["mkDerivation".to_string()])
+/// A call of one of the enabled derivation `functions` whose `src` moves
+/// with its version: the one test both the derivation rules and the
+/// fetcher rule (for the fetcher call at `src`) decide by.
+pub(crate) struct MovingSrc {
+    /// The function's short name, e.g. `mkDerivation`.
+    pub(crate) function: &'static str,
+    pub(crate) attr_set: NixNode,
+    /// The parameter of the lambda whose body `attr_set` is, if any.
+    pub(crate) lambda_param: Option<String>,
+    pub(crate) version: DerivationVersion,
+    /// The fetcher call at `src` (see [`src_call`]).
+    pub(crate) src: NixNode,
 }
 
-#[must_use]
-pub fn build_rust_package_rule() -> DerivationRule {
-    DerivationRule::new("build-rust-package", vec!["buildRustPackage".to_string()])
+impl MovingSrc {
+    /// The derivation call `call` when it calls one of `functions` with a
+    /// version-shaped `version` and a fetcher call at `src`.
+    pub(crate) fn of(call: &NixNode, functions: &[&'static str]) -> Option<Self> {
+        let name = call.apply_function_short_name()?;
+        let function = *functions.iter().find(|&&function| function == name)?;
+        let ArgumentSet {
+            attr_set,
+            lambda_param,
+        } = call.apply_argument_set()?;
+        let version = DerivationVersion::read(&attr_set)?;
+        let src = src_call(&attr_set)?;
+        Some(Self {
+            function,
+            attr_set,
+            lambda_param,
+            version,
+            src,
+        })
+    }
 }
 
-#[must_use]
-pub fn build_go_module_rule() -> DerivationRule {
-    DerivationRule::new(
-        "build-go-module",
-        vec!["buildGoModule".to_string(), "buildGoPackage".to_string()],
-    )
+/// A derivation's `version`, written as a plain string shaped like a
+/// version. A derivation rule moves only a derivation that has one.
+pub(crate) struct DerivationVersion {
+    pub(crate) value: String,
+    range: TextRange,
 }
 
-#[must_use]
-pub fn build_python_package_rule() -> DerivationRule {
-    DerivationRule::new(
-        "build-python-package",
-        vec![
-            "buildPythonPackage".to_string(),
-            "buildPythonApplication".to_string(),
-        ],
-    )
+impl DerivationVersion {
+    /// The `version` of the derivation argument `attr_set`, when it is a
+    /// plain string shaped like a version.
+    pub(crate) fn read(attr_set: &NixNode) -> Option<Self> {
+        let node = attr_set.find_attr_by_key("version")?.attr_value()?;
+        let value = node.pure_string_content()?;
+        VersionDetector::is_version(&value).then(|| Self {
+            value,
+            range: node.text_range(),
+        })
+    }
+
+    /// The version once the source's ref moves from `current` to `new`,
+    /// when this version names `current`: the ref itself, or the ref after
+    /// its prefix (`1.2` names `v1.2`, and moves to `1.3` for `v1.3`).
+    /// `None` when it names some other ref.
+    pub(crate) fn after_move(&self, current: &str, new: &str) -> Option<String> {
+        if self.value == current {
+            return Some(new.to_string());
+        }
+        let (prefix, version) = VersionDetector::split_prefix(current);
+        (!prefix.is_empty() && version == self.value)
+            .then(|| new.strip_prefix(prefix).map(str::to_string))?
+    }
+
+    /// The edit writing `new` as the version of `function`.
+    pub(crate) fn edit(&self, function: &str, new: &str) -> Update {
+        Update::string_literal(function, "version", new, self.range)
+    }
 }
 
-#[must_use]
-pub fn build_dune_package_rule() -> DerivationRule {
-    DerivationRule::new("build-dune-package", vec!["buildDunePackage".to_string()])
+/// The fetcher call at the `src` of the derivation argument `attr_set`.
+/// Both the derivation rules and the fetcher rule find a derivation's
+/// source this way.
+pub(crate) fn src_call(attr_set: &NixNode) -> Option<NixNode> {
+    let value = attr_set.find_attr_by_key("src")?.attr_value()?;
+    (value.kind() == rnix::SyntaxKind::NODE_APPLY).then_some(value)
 }
 
-#[must_use]
-pub fn build_npm_package_rule() -> DerivationRule {
-    DerivationRule::new("build-npm-package", vec!["buildNpmPackage".to_string()])
+/// How a `Problem::FollowUnsupported` names the `fetcher` call at the `src`
+/// of a `function` call.
+pub(crate) fn src_description(fetcher: &str, function: &str) -> String {
+    format!("the {fetcher} src of {function}, whose version moves to the newest tag")
 }
 
-#[must_use]
-pub fn build_mix_package_rule() -> DerivationRule {
-    DerivationRule::new("build-mix-package", vec!["buildMixPackage".to_string()])
+/// How a `Problem::FollowUnsupported` names the `fetcher` call at the `src`
+/// of a `function` call no enabled rule moves.
+pub(crate) fn pinned_src_description(fetcher: &str, function: &str) -> String {
+    format!("the {fetcher} src of {function}, which no enabled rule moves")
 }
 
-#[must_use]
-pub fn build_rebar3_release_rule() -> DerivationRule {
-    DerivationRule::new(
-        "build-rebar3-release",
-        vec!["buildRebar3Release".to_string()],
-    )
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-#[must_use]
-pub fn build_gem_rule() -> DerivationRule {
-    DerivationRule::new("build-gem", vec!["buildGem".to_string()])
-}
+    fn version(value: &str) -> DerivationVersion {
+        DerivationVersion {
+            value: value.to_string(),
+            range: TextRange { start: 0, end: 0 },
+        }
+    }
 
-#[must_use]
-pub fn build_haskell_package_rule() -> DerivationRule {
-    DerivationRule::new(
-        "build-haskell-package",
-        vec![
-            "buildHaskellPackage".to_string(),
-            "mkHaskellPackage".to_string(),
-        ],
-    )
-}
-
-#[must_use]
-pub fn build_emscripten_package_rule() -> DerivationRule {
-    DerivationRule::new(
-        "build-emscripten-package",
-        vec!["buildEmscriptenPackage".to_string()],
-    )
-}
-
-#[must_use]
-pub fn build_vim_plugin_rule() -> DerivationRule {
-    DerivationRule::new("build-vim-plugin", vec!["buildVimPlugin".to_string()])
+    #[test]
+    fn a_version_moves_with_the_ref_it_names() {
+        assert_eq!(
+            version("1.0").after_move("1.0", "1.1").as_deref(),
+            Some("1.1")
+        );
+        assert_eq!(
+            version("1.0").after_move("v1.0", "v1.1").as_deref(),
+            Some("1.1")
+        );
+        assert_eq!(version("1.0").after_move("v2.0", "v2.1"), None);
+        assert_eq!(version("unstable").after_move("v1.0", "v1.1"), None);
+    }
 }

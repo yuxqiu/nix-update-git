@@ -4,7 +4,7 @@ expression: output_for_insta
 input_file: tests/snapshot/data/fetcher/bitbucket_atlassian_rest_hash.nix
 ---
 tests/snapshot/data/fetcher/bitbucket_atlassian_rest_hash.nix
-  [fetcher] bitbucket.org/atlassian/atlassian-rest
+  bitbucket.org/atlassian/atlassian-rest
     fetchFromBitbucket.hash
     - ""
     + "sha256-Ap4u1ZQ+75AV+P4wFr4Ov/YqmC5+BrM1cbk60wd6fik="

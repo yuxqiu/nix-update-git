@@ -9,7 +9,7 @@ use patchkit::unified::{HunkLine, PlainOrBinaryPatch, UnifiedPatch, parse_patche
 ///
 /// These correspond to the options that nixpkgs' `fetchpatch` passes
 /// to `filterdiff` and related tools during patch normalization.
-#[derive(Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct PatchOptions {
     /// Number of path components to strip from all file paths.
     /// Corresponds to `stripLen` in nixpkgs (default 0).

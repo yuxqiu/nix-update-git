@@ -43,7 +43,7 @@ jobs:
           restore-keys: |
             cargo-${{ github.job }}-${{ runner.os }}-
             cargo-${{ runner.os }}-
-      - run: nix develop -c cargo test --features network-tests
+      - run: nix develop -c cargo test
 
   clippy:
     name: Clippy

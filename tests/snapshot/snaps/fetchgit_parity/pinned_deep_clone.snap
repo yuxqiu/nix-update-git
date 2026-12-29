@@ -4,7 +4,7 @@ expression: output_for_insta
 input_file: tests/snapshot/data/fetchgit_parity/pinned_deep_clone.nix
 ---
 tests/snapshot/data/fetchgit_parity/pinned_deep_clone.nix
-  [fetcher] github.com/expipiplus1/update-nix-fetchgit
+  github.com/expipiplus1/update-nix-fetchgit
     fetchgit.hash
     - ""
     + <redacted>

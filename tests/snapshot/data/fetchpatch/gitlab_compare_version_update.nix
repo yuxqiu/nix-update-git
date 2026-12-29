@@ -1,4 +1,4 @@
-# redact: new range
+# redact: new
 # GitLab compare URL with version-like head ref, not pinned.
 # Tests that fetchpatch version updates work for GitLab compare URLs.
 # The /-/compare/ path pattern triggers GitLab-specific URL parsing.

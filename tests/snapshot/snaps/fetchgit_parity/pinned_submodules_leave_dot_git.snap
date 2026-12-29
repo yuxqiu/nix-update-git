@@ -4,7 +4,7 @@ expression: output_for_insta
 input_file: tests/snapshot/data/fetchgit_parity/pinned_submodules_leave_dot_git.nix
 ---
 tests/snapshot/data/fetchgit_parity/pinned_submodules_leave_dot_git.nix
-  [fetcher] github.com/expipiplus1/has-submodule
+  github.com/expipiplus1/has-submodule
     fetchgit.hash
     - ""
     + "sha256-WHe35Nmt3teq8Sze30r9gDMcbyheyMxPktNFBGe7fHQ="

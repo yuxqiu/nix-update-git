@@ -4,7 +4,7 @@ expression: output_for_insta
 input_file: tests/snapshot/data/fetchpatch/codeberg_follow_branch.nix
 ---
 tests/snapshot/data/fetchpatch/codeberg_follow_branch.nix
-  [fetcher] codeberg.org/ddevault/scdoc
+  codeberg.org/ddevault/scdoc
     fetchpatch.url
     - "https://codeberg.org/ddevault/scdoc/commit/0000000000000000000000000000000000000000.patch"
     + <redacted>

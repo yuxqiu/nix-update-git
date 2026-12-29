@@ -1,0 +1,16 @@
+{
+  "refs": {},
+  "hashes": [
+    {
+      "request": {
+        "kind": "tarball",
+        "url": "https://git.sr.ht/~sircmpwn/scdoc/archive/1.9.3.tar.gz",
+        "root": "stripped"
+      },
+      "hash": {
+        "sri": "sha256-1BR66/o0FOALXFVCRr69yUYmY5XygPA9FpMR4xTlLgs=",
+        "nix32": "02rfwlaf64ck2qyz107jjmijcin9pnz4chjmbh5y051lzbmpl56l"
+      }
+    }
+  ]
+}

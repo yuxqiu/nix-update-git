@@ -4,7 +4,7 @@ expression: output_for_insta
 input_file: tests/snapshot/data/mk_derivation/excalidraw_mcp_complex_mk_derivation.nix
 ---
 tests/snapshot/data/mk_derivation/excalidraw_mcp_complex_mk_derivation.nix
-  [mk-derivation] github.com/excalidraw/excalidraw-mcp
+  github.com/excalidraw/excalidraw-mcp
     fetchFromGitHub.rev
     - ""
     + <redacted>

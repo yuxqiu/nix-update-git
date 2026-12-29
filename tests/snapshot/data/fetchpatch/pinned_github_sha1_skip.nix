@@ -1,4 +1,4 @@
-# redact: new range
+# redact: new
 # Pinned fetchpatch with sha1 attribute.
 # Tests that fetchpatch skips hash computation when sha1 is present with a
 # non-empty value, because sha1 specifies a different hash algorithm than
