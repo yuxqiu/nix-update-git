@@ -9,12 +9,14 @@ for other package builders.
 
 ## Highlights
 
-- Check for updates without modifying files (the default)
+- Check for updates without modifying files
 - Update revisions and their hashes together
 - Review changes interactively, hunk by hunk
 - Track branches, matching tags, or semantic-version ranges with `# follow:`
 - Leave a version fixed with `# pin`
 - Process individual `.nix` files or whole directories in parallel
+- Fail loudly: any source that cannot be checked fails the run, and nothing
+  is written
 
 See the [rule and pattern reference](docs/REFERENCE.md) for supported fetchers,
 package builders, URL forms, and directive details.
@@ -24,7 +26,7 @@ package builders, URL forms, and directive details.
 ### Run with Nix
 
 ```bash
-nix run github:yuxqiu/nix-update-git -- flake.nix
+nix run github:yuxqiu/nix-update-git -- check
 ```
 
 Or add the project to your flake inputs:
@@ -54,14 +56,14 @@ Both build nix-update-git from your nixpkgs, so your overlays and pinned package
 cargo install --git https://github.com/yuxqiu/nix-update-git
 ```
 
-The installed program requires `git` on `PATH` at runtime.
+The installed program requires `git` on `PATH` at runtime, and `git-lfs` for a call with `fetchLFS = true` (the Nix package brings both).
 
 ## Usage
 
-Check a file for available updates:
+Check the current directory for available updates:
 
 ```bash
-nix-update-git flake.nix
+nix-update-git check
 ```
 
 The output is a diff and no file is changed:
@@ -77,68 +79,97 @@ flake.nix
 Apply all updates:
 
 ```bash
-nix-update-git --update flake.nix
+nix-update-git update
 ```
 
 Review each update before applying it:
 
 ```bash
-nix-update-git --update --interactive flake.nix
+nix-update-git update --interactive
 ```
 
 Interactive mode uses the familiar `git add -p` choices: `y` accepts one
 hunk, `n` skips it, `a` accepts it and all remaining hunks, and `q` stops.
 
-Files and directories can be mixed:
+Both commands take files and directories; a directory is searched for `*.nix`
+files, and with none given they search the current directory:
 
 ```bash
-nix-update-git flake.nix ./packages/
+nix-update-git check flake.nix ./packages/
 ```
+
+### Errors
+
+Like `nix flake update`, a run that finds an error writes nothing.
+A repository that cannot be reached, a hash that cannot be fetched, a
+`# follow:` directive that matches nothing, cannot be read or carried out, or
+sits where it does not apply (a flake input, the `src` of a derivation),
+an update that cannot be written with its hash (a hash that is not a string
+literal, or a source fetched in a way whose hash this tool does not
+reproduce, such as with `postFetch`), a derivation's `src` URL
+that would move without its `version`, and a file that cannot be parsed are
+all errors: each is printed with its file, the exit code
+is 1, and `update` writes no file. The diff of everything that did resolve is
+still printed.
+
+Before writing, `update` computes every file's new content, opens every
+file for writing and reads it again, so a file it may not write, or one
+edited since it was checked, stops the run before any file changes. It then rewrites each file in place, keeping its owner,
+permissions, hard links and symlinks. If a write still fails part way (a full
+disk, an I/O error), the error names the file that failed, which may be left
+truncated or partly written, and the files already written.
+
+The diff goes to stdout; errors, prompts and the closing summary go to
+stderr.
 
 ### Selecting rules
 
 The default rules cover flakes, standalone fetchers, `mkDerivation`, and
-`buildVimPlugin`. Choose rules explicitly by repeating `--rules`, or enable
-every rule with `all`:
+`buildVimPlugin`. Choose rules explicitly by repeating `--rule`, or run every
+rule with `all`:
 
 ```bash
-nix-update-git \
-  --rules flake \
-  --rules fetcher \
-  --rules build-rust-package \
-  package.nix
+nix-update-git check --rule flake --rule fetcher --rule build-rust-package package.nix
 
-nix-update-git --rules all package.nix
+nix-update-git update --rule all
 ```
 
 Some package-builder rules are opt-in because they do not update auxiliary
-dependency hashes such as `cargoHash` or `vendorHash`. The
+dependency hashes such as `cargoHash` or `vendorHash`. While such a rule is
+off, the `src` of its functions keeps its ref or URL; only an empty hash
+there is filled. The
 [rule reference](docs/REFERENCE.md#available-rules) lists every rule and its
 default status.
 
-### Command-line options
+### Shell completion
 
-```text
-Usage: nix-update-git [OPTIONS] [FILES_OR_DIRECTORIES]...
+The Nix package installs completion for bash, zsh and fish. Otherwise, print
+the script for your shell and load it from your shell's startup file:
 
-Arguments:
-  [FILES_OR_DIRECTORIES]...  Nix files or directories containing .nix files
-
-Options:
-  -c, --check             Check without making changes (default)
-  -u, --update            Perform updates
-  -i, --interactive       Confirm each update
-  -v, --verbose           Enable verbose output
-      --color <COLOR>     Colorize diff output [default: auto] [possible values: auto, always, never]
-  -j, --jobs <N>          Number of parallel file processing jobs [default: 4]
-  -r, --rules <RULES>...  Rules to enable [default: flake fetcher mk-derivation build-vim-plugin]
-  -h, --help              Print help
-  -V, --version           Print version
+```bash
+nix-update-git completions zsh > ~/.zfunc/_nix-update-git
 ```
 
-`--color auto` (the default) colors `-`/`+` lines when stdout is a terminal and
-respects `NO_COLOR`/`CLICOLOR`/`CLICOLOR_FORCE`, the same convention `git` and
-`ripgrep` use.
+### Command-line reference
+
+```text
+Usage: nix-update-git [OPTIONS] <COMMAND>
+
+Commands:
+  check        Show the available updates as a diff, and change nothing
+  update       Apply the available updates
+  completions  Print the completion script for a shell
+
+Options:
+      --color <COLOR>  Colorize the output [default: auto] [possible values: auto, always, never]
+  -h, --help           Print help
+  -V, --version        Print version
+```
+
+`check` and `update` take `[PATHS]...` (default `.`) and `--rule <RULE>`;
+`update` also takes `-i, --interactive`. `--color auto` colors `-`/`+` lines
+when the output is a terminal and respects `NO_COLOR`/`CLICOLOR`/
+`CLICOLOR_FORCE`, the same convention `git` and `ripgrep` use.
 
 ## Documentation
 
