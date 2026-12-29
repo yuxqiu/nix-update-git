@@ -17,6 +17,12 @@
       ];
       forAllSystems = nixpkgs.lib.genAttrs supportedSystems;
       pkgsFor = system: import nixpkgs { inherit system; };
+      # The programs nix-update-git runs: git, and git-lfs for `fetchLFS`,
+      # which nixpkgs' fetchgit also fetches with.
+      runtimeDepsFor = pkgs: [
+        pkgs.git
+        pkgs.git-lfs
+      ];
 
       # nix-update-git built from `pkgs`, so its dependencies come from that
       # package set: this flake's own for `packages`, the user's for the
@@ -24,11 +30,6 @@
       # packages reach it.
       nixUpdateGitFor =
         pkgs:
-        let
-          runtimeDeps = with pkgs; [
-            git
-          ];
-        in
         pkgs.rustPlatform.buildRustPackage {
           pname = cargoToml.package.name;
           version = cargoToml.package.version;
@@ -42,9 +43,12 @@
             git
           ];
 
+          # The tests run the programs the tool runs.
+          nativeCheckInputs = runtimeDepsFor pkgs;
+
           postInstall = ''
             wrapProgram $out/bin/nix-update-git \
-              --prefix PATH : ${pkgs.lib.makeBinPath runtimeDeps}
+              --prefix PATH : ${pkgs.lib.makeBinPath (runtimeDepsFor pkgs)}
           '';
 
           cargoTestFlags = [ "--no-default-features" ];
@@ -76,15 +80,17 @@
         in
         {
           default = pkgs.mkShell {
-            packages = with pkgs; [
-              rustc
-              cargo
-              clippy
-              rustfmt
-              rust-analyzer
-              cargo-watch
-              git
-            ];
+            packages =
+              with pkgs;
+              [
+                rustc
+                cargo
+                clippy
+                rustfmt
+                rust-analyzer
+                cargo-watch
+              ]
+              ++ runtimeDepsFor pkgs;
           };
         }
       );

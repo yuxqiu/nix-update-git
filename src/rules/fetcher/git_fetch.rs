@@ -33,10 +33,10 @@ pub fn compute_hash(
     let args = PrefetchArgs {
         url: git_url.clone(),
         rev: rev.to_string(),
-        fetch_submodules,
-        deep_clone,
+        fetch_submodules: fetch_submodules.unwrap_or(true),
+        deep_clone: deep_clone.unwrap_or(false),
         leave_dot_git,
-        fetch_lfs,
+        fetch_lfs: fetch_lfs.unwrap_or(false),
         branch_name: parsed.strings.get("branchName").cloned(),
         root_dir: parsed
             .strings
@@ -44,6 +44,7 @@ pub fn compute_hash(
             .cloned()
             .filter(|v| !v.is_empty()),
         sparse_checkout: sparse_checkout.to_vec(),
+        non_cone_mode: false,
     };
 
     let result = prefetch(&args).map_err(|e| {
@@ -59,8 +60,5 @@ pub fn compute_hash(
         )
     })?;
 
-    Ok(NarHash {
-        sri: result.sri_hash,
-        nix32: result.sha256_nix,
-    })
+    Ok(result.hash)
 }

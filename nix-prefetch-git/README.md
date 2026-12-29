@@ -12,18 +12,18 @@ use nix_prefetch_git::{PrefetchArgs, prefetch};
 let args = PrefetchArgs {
     url: "https://github.com/owner/repo".to_string(),
     rev: "v1.0.0".to_string(),
-    fetch_submodules: None,
-    deep_clone: None,
+    fetch_submodules: true,
+    deep_clone: false,
     leave_dot_git: None,
-    fetch_lfs: None,
+    fetch_lfs: false,
     branch_name: None,
     root_dir: None,
     sparse_checkout: vec![],
 };
 
 let result = prefetch(&args).unwrap();
-println!("SRI hash: {}", result.sri_hash);
-println!("Nix-base32 hash: {}", result.sha256_nix);
+println!("SRI hash: {}", result.hash.sri);
+println!("Nix-base32 hash: {}", result.hash.nix32);
 println!("Resolved rev: {}", result.rev);
 ```
 
