@@ -40,6 +40,7 @@
 
           nativeBuildInputs = with pkgs; [
             makeWrapper
+            installShellFiles
             git
           ];
 
@@ -49,6 +50,12 @@
           postInstall = ''
             wrapProgram $out/bin/nix-update-git \
               --prefix PATH : ${pkgs.lib.makeBinPath (runtimeDepsFor pkgs)}
+          ''
+          + pkgs.lib.optionalString (pkgs.stdenv.buildPlatform.canExecute pkgs.stdenv.hostPlatform) ''
+            installShellCompletion --cmd nix-update-git \
+              --bash <($out/bin/nix-update-git completions bash) \
+              --zsh <($out/bin/nix-update-git completions zsh) \
+              --fish <($out/bin/nix-update-git completions fish)
           '';
 
           meta = with pkgs.lib; {
