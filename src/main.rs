@@ -16,7 +16,6 @@ use nix_update_git::presentation::{FileDiff, render, sanitize};
 use nix_update_git::remote::LiveRemote;
 use nix_update_git::rules::{Update, build_registry};
 use rayon::prelude::*;
-use walkdir::WalkDir;
 
 /// What a run does with the updates it finds.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -44,11 +43,14 @@ fn use_color(mode: ColorMode, stream: &impl anstream::stream::RawStream) -> bool
 }
 
 /// The files a run reads: each named file whatever its extension, and every
-/// `*.nix` file under each named directory. A file reached more than once
+/// `*.nix` file under each named directory. Inside a git repository a
+/// directory search skips what git ignores there (`.gitignore` files,
+/// `.git/info/exclude`, the global excludes file), as ripgrep does, unless
+/// `no_ignore`; a named path is read even when git ignores it. A file reached more than once
 /// (named twice, named and inside a named directory, or through another
 /// symlink or hard link) is read once, in the order it was first reached:
 /// writing it twice would write the second change over the first.
-fn collect_files(paths: &[PathBuf]) -> Result<Vec<PathBuf>> {
+fn collect_files(paths: &[PathBuf], no_ignore: bool) -> Result<Vec<PathBuf>> {
     let mut files = Vec::new();
     let mut seen = HashSet::new();
     let mut add = |file: PathBuf| -> Result<()> {
@@ -64,9 +66,24 @@ fn collect_files(paths: &[PathBuf]) -> Result<Vec<PathBuf>> {
         if metadata.is_file() {
             add(path.clone())?;
         } else if metadata.is_dir() {
-            for entry in WalkDir::new(path).follow_links(false) {
+            // Git's own ignore rules only: hidden files are searched, and
+            // ripgrep's `.ignore` files are not read.
+            let walk = ignore::WalkBuilder::new(path)
+                .follow_links(false)
+                .hidden(false)
+                .ignore(false)
+                .git_ignore(!no_ignore)
+                .git_exclude(!no_ignore)
+                .git_global(!no_ignore)
+                .parents(!no_ignore)
+                .build();
+            for entry in walk {
                 let entry = entry.with_context(|| format!("{}: could not list", path.display()))?;
-                if entry.file_type().is_file()
+                // An ignore file that could not be read or parsed.
+                if let Some(error) = entry.error() {
+                    bail!("{}: {error}", entry.path().display());
+                }
+                if entry.file_type().is_some_and(|kind| kind.is_file())
                     && entry.path().extension().is_some_and(|ext| ext == "nix")
                 {
                     add(entry.into_path())?;
@@ -85,7 +102,7 @@ fn collect_files(paths: &[PathBuf]) -> Result<Vec<PathBuf>> {
 /// Checks every file and prints every problem. Returns the results of the
 /// files that could be read, and whether any problem was found.
 fn check_files(selection: &Selection) -> Result<(Vec<FileResult>, bool)> {
-    let files = collect_files(&selection.paths)?;
+    let files = collect_files(&selection.paths, selection.no_ignore)?;
     let registry = build_registry(&selection.rule);
     let remote = LiveRemote::default();
     let results: Vec<Result<FileResult>> = files

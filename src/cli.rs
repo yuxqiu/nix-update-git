@@ -66,4 +66,9 @@ pub struct Selection {
         default_values_t = default_rule_ids(),
     )]
     pub rule: Vec<String>,
+
+    /// Also search what git ignores in a searched directory (`.gitignore`,
+    /// `.git/info/exclude`, the global excludes file)
+    #[arg(long)]
+    pub no_ignore: bool,
 }

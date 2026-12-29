@@ -1,7 +1,7 @@
 //! The command line: what each subcommand reads, prints, writes and exits
 //! with.
 
-use super::rules::common::{TestRepo, nix_update_git};
+use super::rules::common::{TestRepo, nix_update_git, run_git};
 use predicates::prelude::*;
 use predicates::str::{contains, is_empty};
 use std::fs;
@@ -392,4 +392,90 @@ fn a_diff_prints_no_terminal_escape_from_a_name_or_path() {
         .stdout(contains("inputs.x[31mRED"))
         .stdout(contains("d[32mG/flake.nix"))
         .stdout(contains("\u{1b}").not());
+}
+
+/// A git repository holding an unparsable `broken.nix` in each of
+/// `ignored/` (named in its `.gitignore`), `globally/` (named in the
+/// global excludes file under the returned home) and `kept/`. The run
+/// fails exactly when it reads one of them.
+fn repo_with_ignored_files() -> (TempDir, TempDir) {
+    let dir = tempdir().unwrap();
+    run_git(&["init", "-q"], dir.path());
+    fs::write(dir.path().join(".gitignore"), "ignored/\n").unwrap();
+    for sub in ["ignored", "globally", "kept"] {
+        fs::create_dir(dir.path().join(sub)).unwrap();
+        fs::write(dir.path().join(sub).join("broken.nix"), "{ a = ; }").unwrap();
+    }
+    let home = tempdir().unwrap();
+    fs::create_dir_all(home.path().join(".config/git")).unwrap();
+    fs::write(home.path().join(".config/git/ignore"), "globally/\n").unwrap();
+    (dir, home)
+}
+
+/// `nix-update-git check ARGS` with `home` as the user's home, so the
+/// global excludes file is the one `repo_with_ignored_files` wrote.
+fn check_with_home(home: &TempDir, args: &[&std::path::Path]) -> assert_cmd::assert::Assert {
+    nix_update_git()
+        .env("HOME", home.path())
+        .env_remove("XDG_CONFIG_HOME")
+        .arg("check")
+        .args(args)
+        .assert()
+}
+
+#[test]
+fn a_directory_search_skips_what_git_ignores() {
+    let (dir, home) = repo_with_ignored_files();
+    fs::remove_file(dir.path().join("kept/broken.nix")).unwrap();
+    fs::write(dir.path().join("kept/default.nix"), "{ }").unwrap();
+    check_with_home(&home, &[dir.path()]).success();
+}
+
+#[test]
+fn a_directory_search_reads_what_git_does_not_ignore() {
+    let (dir, home) = repo_with_ignored_files();
+    check_with_home(&home, &[dir.path()])
+        .code(1)
+        .stderr(contains("kept/broken.nix"))
+        .stderr(contains("ignored/broken.nix").not())
+        .stderr(contains("globally/broken.nix").not());
+}
+
+#[test]
+fn no_ignore_reads_what_git_ignores() {
+    let (dir, home) = repo_with_ignored_files();
+    nix_update_git()
+        .env("HOME", home.path())
+        .env_remove("XDG_CONFIG_HOME")
+        .args(["check", "--no-ignore"])
+        .arg(dir.path())
+        .assert()
+        .code(1)
+        .stderr(contains("ignored/broken.nix"))
+        .stderr(contains("globally/broken.nix"));
+}
+
+#[test]
+fn a_named_path_is_read_even_when_git_ignores_it() {
+    let (dir, home) = repo_with_ignored_files();
+    check_with_home(&home, &[&dir.path().join("ignored/broken.nix")])
+        .code(1)
+        .stderr(contains("ignored/broken.nix"));
+    check_with_home(&home, &[&dir.path().join("ignored")])
+        .code(1)
+        .stderr(contains("ignored/broken.nix"));
+}
+
+#[test]
+fn a_gitignore_outside_a_git_repository_is_not_read() {
+    let dir = tempdir().unwrap();
+    fs::write(dir.path().join(".gitignore"), "ignored/\n").unwrap();
+    fs::create_dir(dir.path().join("ignored")).unwrap();
+    fs::write(dir.path().join("ignored/broken.nix"), "{ a = ; }").unwrap();
+    nix_update_git()
+        .arg("check")
+        .arg(dir.path())
+        .assert()
+        .code(1)
+        .stderr(contains("ignored/broken.nix"));
 }

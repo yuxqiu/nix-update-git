@@ -92,7 +92,10 @@ Interactive mode uses the familiar `git add -p` choices: `y` accepts one
 hunk, `n` skips it, `a` accepts it and all remaining hunks, and `q` stops.
 
 Both commands take files and directories; a directory is searched for `*.nix`
-files, and with none given they search the current directory:
+files, and with none given they search the current directory. Inside a git
+repository the search skips what git ignores (`.gitignore` files,
+`.git/info/exclude` and your global excludes file), as ripgrep does;
+`--no-ignore` searches those too. A file or directory you name is always read:
 
 ```bash
 nix-update-git check flake.nix ./packages/

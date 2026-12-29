@@ -9,7 +9,7 @@ pub struct TestRepo {
 
 /// Runs git in `current_dir` without a caller's `LOCAL_GIT_ENV` (`cargo
 /// test` from a git hook) or user config.
-fn run_git(args: &[&str], current_dir: &Path) -> std::process::Output {
+pub fn run_git(args: &[&str], current_dir: &Path) -> std::process::Output {
     let mut command = std::process::Command::new("git");
     for name in nix_prefetch_git::LOCAL_GIT_ENV {
         command.env_remove(name);
