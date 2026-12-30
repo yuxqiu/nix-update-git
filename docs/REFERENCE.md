@@ -230,7 +230,7 @@ A `# follow:` directive that cannot be carried out is an error, and so is one wh
 
 ### Hashes
 
-A source whose ref or URL moves, or whose hash is empty, gets a new hash. That is an error, with nothing written, when the new hash cannot be written or computed correctly:
+A source whose ref or URL moves, or whose hash is empty, gets a new hash. That is an error, and the source stays as it is, when the new hash cannot be written or computed correctly:
 
 - The hash attribute is not a string literal (`hash = srcHash;`, `inherit hash;`, `inherit (x) sha256;`): it cannot be updated with the source.
 - The call sets a hash this tool does not compute: `sha1` or `sha512` (other than `""`) on a forge fetcher or `fetchpatch`, an `outputHashAlgo` other than `"sha256"` next to `outputHash` (next to `hash` or `sha256`, nixpkgs ignores it), or `narHash` on `builtins.fetchGit`.
@@ -292,3 +292,43 @@ inputs.stable.url = "github:owner/repo?ref=v1.0.0"; # pin
 | Git HTTPS | `git+https://example.com/repo.git`   |
 | Git SSH   | `git+ssh://git@example.com/repo.git` |
 | Git local | `git+file:///path/to/repo`           |
+
+## Running
+
+### Which files are read
+
+`check` and `update` take files and directories, by default the current directory. A directory is searched for `*.nix` files. Inside a git repository the search skips what git ignores (`.gitignore` files, `.git/info/exclude` and your global excludes file); `--no-ignore` searches those too. A file or directory you name is always read.
+
+### Errors
+
+Each error is printed with its file, and the exit code is 1. `update` leaves a source with an error exactly as it is, version and hashes, and still writes every other update. These are errors:
+
+- a repository that cannot be reached, or a hash that cannot be fetched;
+- a `# follow:` that matches nothing, cannot be read or carried out, or sits where it does not apply (a flake input, the `src` of a derivation);
+- an update that cannot be written with its hash (see [Hashes](#hashes) and [Dependency hashes](#dependency-hashes));
+- a derivation's `src` URL that would move without its `version`;
+- a file that cannot be read or parsed, which is left as it is.
+
+A wrong command line exits with code 2.
+
+### How files are written
+
+Before writing, `update` computes every file's new content, opens every file for writing and reads it again, so a file it may not write, or one edited since it was checked, stops the run before any file changes, unlike the errors above. It then rewrites each file in place, keeping its owner, permissions, hard links and symlinks. If a write still fails part way (a full disk, an I/O error), the error names the file that failed, which may be left truncated or partly written, and the files already written.
+
+### Output
+
+The diff goes to stdout; errors, prompts and the closing summary go to stderr. `--color auto` (the default) colors `-`/`+` lines when the output is a terminal and respects `NO_COLOR`, `CLICOLOR` and `CLICOLOR_FORCE`; `always` and `never` override it.
+
+With `update --interactive`, `y` accepts a hunk, `n` skips it, `a` accepts it and all remaining hunks, and `q` stops.
+
+### Shell completion
+
+The Nix package installs completion for bash, zsh and fish. Otherwise, print the script for your shell and load it from your shell's startup file:
+
+```bash
+nix-update-git completions zsh > ~/.zfunc/_nix-update-git
+```
+
+### Programs it runs
+
+`git` must be on `PATH`, `git-lfs` for a call with `fetchLFS = true`, and GNU `tar` and `gzip` for an `npmDepsHash` whose lockfile names a git dependency. The Nix package brings them all. `nix-prefetch-git`, `nix-hash` and `nix-store` are not needed.
