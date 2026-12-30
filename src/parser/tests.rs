@@ -652,3 +652,28 @@ fn an_attribute_path_is_static_or_computed() {
         ]
     );
 }
+
+#[test]
+fn a_comment_after_an_attribute_on_its_line_belongs_to_it_and_its_value() {
+    let root = parse(
+        "{ a = \"1\"; # pin\n b = (f { }); # pin\n c = { }; d = 1; # pin\n # pin\n e = 1;\n # pin\n}",
+    );
+    let attrs = find_attr_set(&root).unwrap();
+    for (key, pinned) in [
+        ("a", true),
+        ("b", true),
+        ("c", false),
+        ("d", true),
+        ("e", false),
+    ] {
+        let attr = attrs.find_attr_by_key(key).unwrap();
+        assert_eq!(attr.has_pin_comment(), pinned, "{key}");
+        assert_eq!(
+            attr.attr_value().unwrap().has_pin_comment(),
+            pinned,
+            "{key}"
+        );
+    }
+    let argument = attrs.find_attr_by_key("b").unwrap().attr_value().unwrap();
+    assert!(!argument.apply_argument().unwrap().has_pin_comment());
+}

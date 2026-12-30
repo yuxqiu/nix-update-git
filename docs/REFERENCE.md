@@ -276,6 +276,12 @@ src = fetchFromGitHub { # pin
 };
 ```
 
+The comment may also follow the `;` on the same line, where it applies to the attribute right before it. The same goes for `# follow:`.
+
+```nix
+inputs.stable.url = "github:owner/repo?ref=v1.0.0"; # pin
+```
+
 ### Supported URL types
 
 | Type      | Example                              |

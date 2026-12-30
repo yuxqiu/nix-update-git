@@ -63,6 +63,15 @@ pub struct NixNode {
     source: Arc<str>,
 }
 
+/// The comment after `node` on the line it ends on.
+fn comment_after(node: &rnix::SyntaxNode) -> Option<rnix::SyntaxToken> {
+    let mut next = node.next_sibling_or_token()?.into_token()?;
+    if next.kind() == rnix::SyntaxKind::TOKEN_WHITESPACE && !next.text().contains('\n') {
+        next = next.next_sibling_or_token()?.into_token()?;
+    }
+    (next.kind() == rnix::SyntaxKind::TOKEN_COMMENT).then_some(next)
+}
+
 impl NixNode {
     #[must_use]
     pub const fn new(node: rnix::SyntaxNode, source: Arc<str>) -> Self {
@@ -114,21 +123,28 @@ impl NixNode {
         Some(nix_str.normalized_parts())
     }
 
-    /// The first comment of this node, or of the parentheses around it, for
-    /// which `f` gives a result. The parentheses count because the getters
-    /// read values inside them (`without_parens`): `( # pin` marks the value.
+    /// The first comment of this node for which `f` gives a result: one in it,
+    /// in the parentheses around it, or after the `;` of the attribute it is
+    /// or is the value of, on the same line (`x = "v"; # pin`). The
+    /// parentheses count because the getters read values inside them
+    /// (`without_parens`): `( # pin` marks the value.
     fn find_comment<R>(&self, f: impl Fn(&str) -> Option<R>) -> Option<R> {
-        std::iter::successors(Some(self.node.clone()), |node| {
-            node.parent()
-                .filter(|parent| parent.kind() == rnix::SyntaxKind::NODE_PAREN)
-        })
-        .flat_map(|node| node.children_with_tokens())
-        .find_map(|element| match element {
-            rowan::NodeOrToken::Token(t) if t.kind() == rnix::SyntaxKind::TOKEN_COMMENT => {
-                f(t.text().trim().trim_start_matches('#').trim())
-            }
-            _ => None,
-        })
+        let mut nodes = vec![self.node.clone()];
+        let mut outer = self.node.parent();
+        while let Some(paren) = outer.filter(|node| node.kind() == rnix::SyntaxKind::NODE_PAREN) {
+            outer = paren.parent();
+            nodes.push(paren);
+        }
+        let attribute = std::iter::once(self.node.clone())
+            .chain(nodes.last().and_then(rnix::SyntaxNode::parent))
+            .find(|node| node.kind() == rnix::SyntaxKind::NODE_ATTRPATH_VALUE);
+        nodes
+            .iter()
+            .flat_map(rnix::SyntaxNode::children_with_tokens)
+            .filter_map(rowan::NodeOrToken::into_token)
+            .filter(|token| token.kind() == rnix::SyntaxKind::TOKEN_COMMENT)
+            .chain(attribute.as_ref().and_then(comment_after))
+            .find_map(|comment| f(comment.text().trim().trim_start_matches('#').trim()))
     }
 
     // -- Public API -------------------------------------------------------

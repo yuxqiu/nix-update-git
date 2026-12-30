@@ -944,6 +944,21 @@ mod tests {
     }
 
     #[test]
+    fn a_pin_after_a_one_line_input_pins_only_that_input() {
+        let source = "{ inputs.x.url = \"github:o/x?ref=v1.0\"; # pin\n\
+                      inputs.y.url = \"github:o/y?ref=v1.0\";\n\
+                      inputs.z = { url = \"github:o/z\"; ref = \"v1.0\"; }; # pin\n }";
+        let root = crate::parser::NixFile::parse(source).unwrap().root_node();
+        let moving: Vec<_> = collect_inputs(&InputSource::Flake, &root)
+            .into_iter()
+            .map(|input| input.unwrap_or_else(|problem| panic!("{problem}")))
+            .filter(|input| tracked(input).is_some())
+            .map(|input| input.path)
+            .collect();
+        assert_eq!(moving, ["inputs.y"]);
+    }
+
+    #[test]
     fn a_pin_on_a_flake_file_input_pins_it() {
         for source in [
             "{ flake-file.inputs.x = { ... }: { # pin\n url = \"github:o/x?ref=v1.0\"; }; }",
