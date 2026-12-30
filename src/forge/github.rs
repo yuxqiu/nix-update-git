@@ -1,7 +1,6 @@
 use crate::parser::{AttrError, ParsedAttrs};
-use crate::remote::NewRef;
 
-use super::{ArchiveRev, Forge, Repo, WebForge, WebRef, WebShape, web_url};
+use super::{ArchiveRev, Forge, Repo, WebForge, WebRef, web_url};
 
 pub struct GitHub;
 
@@ -35,19 +34,9 @@ impl WebForge for GitHub {
         domain == "github.com"
     }
 
-    /// Release assets are `{project}/releases/download/{tag}/{asset}.tar.gz`;
-    /// other web URLs use the shared commit, compare and archive shapes.
+    /// The shared shapes, and release assets.
     fn parse_web_path(&self, path: &str) -> Option<(String, WebRef)> {
-        web_url::parse_release(path)
-            .or_else(|| web_url::parse_archive(path, "/archive/"))
-            .or_else(|| web_url::parse_commit_or_compare(path, "/commit/", "/compare/"))
-    }
-
-    fn web_path(&self, project: &str, web_ref: &WebRef, new_ref: &NewRef) -> String {
-        match web_ref.shape {
-            WebShape::Release => web_url::release_web_path(project, web_ref, new_ref),
-            _ => web_url::default_web_path(project, web_ref, new_ref),
-        }
+        web_url::parse_release(path).or_else(|| web_url::parse_shared_shapes(path))
     }
 }
 
