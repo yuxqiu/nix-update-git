@@ -44,32 +44,25 @@ pub(super) fn check(
     if let (Some(src_of), Some((web, new_ref))) = (src_of, &moved) {
         edits.push(version_edit(src_of, url, web, new_ref)?);
     }
-    let moved_release = moved.as_ref().is_some_and(|(web, _)| web.is_release());
     let new_url = moved.map(|(web, new_ref)| web.replace_ref(&new_ref));
-    if let Some(new_url) = &new_url
-        && moved_release
-        && HashFields::of(FetcherKind::Url(fetcher), parsed).is_empty()
-    {
-        // A tag need not have the asset, and no hash is asked for that would
-        // tell.
-        let request = HashRequest::Source(tarball(new_url));
-        if let Err(source) = remote.hash(&request) {
-            return Err(Problem::HashPrefetchFailed {
-                request: Box::new(request),
-                source,
-            });
-        }
-    }
     let dependencies = src_of.and_then(|src_of| src_of.dependencies.as_ref());
-    decide(
+    let plan = decide(
         edits,
         parsed,
         dependencies,
         fetcher,
         url,
         new_url.as_deref(),
-    )?
-    .finish(remote)
+    )?;
+    if let Some(new_url) = &new_url
+        && web.as_ref().is_some_and(WebUrl::is_release)
+        && HashFields::of(FetcherKind::Url(fetcher), parsed).is_empty()
+    {
+        // A tag need not have the asset, and no hash is asked for that would
+        // tell.
+        plan::hash(remote, HashRequest::Source(tarball(new_url)))?;
+    }
+    plan.finish(remote)
 }
 
 /// The ref `web` moves to under `policy`, or `None` when it stays. The URL
@@ -626,6 +619,26 @@ mod tests {
                 ),
                 edit("fetchTarball.hash", NEW_SRI),
                 edit("buildRustPackage.cargoHash", NEW_SRI),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_version_with_dots_moves_with_a_tag_with_underscores() {
+        let source = r#"mkDerivation {
+  version = "8.5.0";
+  src = fetchTarball { url = "https://github.com/o/r/releases/download/r-8_5_0/r-8.5.0.tar.gz"; sha256 = "old"; };
+}"#;
+        let remote = FixedRemote::new(refs(&[("r-8_6_0", SHA)]));
+        assert_eq!(
+            check(source, "fetchTarball", &remote).unwrap(),
+            [
+                edit("mkDerivation.version", "8.6.0"),
+                edit(
+                    "fetchTarball.url",
+                    "https://github.com/o/r/releases/download/r-8_6_0/r-8.6.0.tar.gz"
+                ),
+                edit("fetchTarball.sha256", NEW_NIX32),
             ]
         );
     }

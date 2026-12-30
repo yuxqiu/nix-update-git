@@ -203,14 +203,18 @@ impl Rehash {
     /// The edits writing the hash `remote` gives.
     fn edits(self, remote: &dyn Remote) -> Result<Vec<Update>, Problem> {
         let Self { request, fields } = self;
-        match remote.hash(&request) {
-            Ok(hash) => Ok(fields.edits(&hash)),
-            Err(source) => Err(Problem::HashPrefetchFailed {
-                request: Box::new(request),
-                source,
-            }),
-        }
+        Ok(fields.edits(&hash(remote, request)?))
     }
+}
+
+/// The hash `request` asks for.
+pub fn hash(remote: &dyn Remote, request: HashRequest) -> Result<NarHash, Problem> {
+    remote
+        .hash(&request)
+        .map_err(|source| Problem::HashPrefetchFailed {
+            request: Box::new(request),
+            source,
+        })
 }
 
 /// Where a source is once its plan's edits are written.

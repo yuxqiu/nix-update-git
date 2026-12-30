@@ -152,10 +152,16 @@ impl FlakeUrl {
         format!("{base}?{query}")
     }
 
-    /// How a ref written `current` names `tag`. Nix reads the ref of a `git+`
-    /// URL that does not start with `refs/` as a branch (`refs/heads/<ref>`,
-    /// `src/libfetchers/git.cc`), so there a tag is written in full. A forge
-    /// resolves both forms, and the one written stays.
+    /// Whether the URL names the commit Nix fetches, whatever its ref.
+    fn has_rev(&self) -> bool {
+        self.params.iter().any(|param| param.starts_with("rev="))
+    }
+
+    /// How a ref written `current` names `tag`. Nix reads the ref of a remote
+    /// `git+` URL that does not start with `refs/` as a branch
+    /// (`refs/heads/<ref>`, `src/libfetchers/git.cc`), so on a `git+` URL a tag
+    /// is written in full. A forge resolves both forms, and the one written
+    /// stays.
     fn tag_ref(&self, current: &str, tag: &str) -> String {
         let namespace = RefKind::Tag.namespace();
         if matches!(self.repo, FlakeRepo::Git { .. }) || current.starts_with(namespace) {
@@ -215,6 +221,14 @@ impl RefLocation {
             Self::InUrl(value) => value,
         }
     }
+
+    /// The ref without `refs/tags/`.
+    fn current(&self) -> &str {
+        let written = self.written();
+        written
+            .strip_prefix(RefKind::Tag.namespace())
+            .unwrap_or(written)
+    }
 }
 
 /// An input this rule reads: a flake URL it understands, with a ref.
@@ -239,20 +253,27 @@ struct InputEntries {
 }
 
 impl InputEntries {
-    /// The input, or `None` when it has no URL this rule reads or no ref. A
-    /// `# follow:` on any of its attributes is a problem when there is no ref
-    /// to write a tag to, or when it names a branch.
+    /// The input, or `None` when it has no URL this rule reads or no ref that
+    /// says what is fetched: none at all, or one beside a `rev=`. A `# follow:`
+    /// on any of its attributes is then a problem, and so is one naming a
+    /// branch.
     fn into_input(self, path: String) -> Option<Result<InputDef, Problem>> {
         let url = self.url?;
         let (flake_url, inline_ref) = FlakeUrl::parse(&url.value)?;
         let nodes: Vec<&NixNode> = self.policy_nodes.iter().collect();
         let on = format!("the flake input '{path}'");
         let version = match (self.ref_attr, inline_ref) {
-            (Some(attr), _) => RefLocation::Attr(attr),
-            (None, Some(inline_ref)) => RefLocation::InUrl(inline_ref),
-            (None, None) => {
-                let on = format!("{on}, which has no `ref` or `?ref=`");
-                return RefPolicy::read_without_follow(&nodes, &on).err().map(Err);
+            _ if flake_url.has_rev() => Err("which `rev=` keeps at a commit"),
+            (Some(attr), _) => Ok(RefLocation::Attr(attr)),
+            (None, Some(inline_ref)) => Ok(RefLocation::InUrl(inline_ref)),
+            (None, None) => Err("which has no `ref` or `?ref=`"),
+        };
+        let version = match version {
+            Ok(version) => version,
+            Err(why) => {
+                return RefPolicy::read_without_follow(&nodes, &format!("{on}, {why}"))
+                    .err()
+                    .map(Err);
             }
         };
         let policy = RefPolicy::read(&nodes).and_then(|policy| policy.for_tags(&on));
@@ -422,32 +443,24 @@ fn keep_first(slot: &mut Option<SourceValue>, value: Option<SourceValue>) {
     }
 }
 
-/// The current ref of `input`, without `refs/tags/`, when this rule updates
-/// it: not pinned, and a version (not a branch) unless a `# follow:` picks its
-/// tag.
-fn tracked(input: &InputDef) -> Option<&str> {
-    let written = input.version.written();
-    let current = written
-        .strip_prefix(RefKind::Tag.namespace())
-        .unwrap_or(written);
+/// Whether this rule updates `input`: it is not pinned, and its ref is a
+/// version (not a branch) unless a `# follow:` picks its tag.
+fn is_tracked(input: &InputDef) -> bool {
     match input.policy {
-        TagPolicy::Version(VersionPolicy::Pinned) => None,
+        TagPolicy::Version(VersionPolicy::Pinned) => false,
         TagPolicy::Version(VersionPolicy::Latest) => {
-            VersionDetector::is_version(current).then_some(current)
+            VersionDetector::is_version(input.version.current())
         }
-        TagPolicy::Follow(_) => Some(current),
+        TagPolicy::Follow(_) => true,
     }
 }
 
-/// The edit moving `input` from `current` to the tag its policy picks from
-/// the refs of its repository at `git_url`, or `None` when it stays.
-fn decide(
-    input: &InputDef,
-    current: &str,
-    refs: &Refs,
-    git_url: &str,
-) -> Result<Option<Update>, Problem> {
-    let new_tag = input.policy.next_tag(current, refs, git_url)?;
+/// The edit moving `input` to the tag its policy picks from the refs of its
+/// repository at `git_url`, or `None` when it stays.
+fn decide(input: &InputDef, refs: &Refs, git_url: &str) -> Result<Option<Update>, Problem> {
+    let new_tag = input
+        .policy
+        .next_tag(input.version.current(), refs, git_url)?;
     Ok(new_tag.map(|tag| {
         let new_ref = input.flake_url.tag_ref(input.version.written(), &tag);
         match &input.version {
@@ -505,14 +518,12 @@ impl UpdateRule for FlakeInputRule {
                 .ok()
                 .map(|input| input.flake_url.display_target());
             let edits = input.and_then(|input| {
-                let Some(current) = tracked(&input) else {
+                if !is_tracked(&input) {
                     return Ok(Vec::new());
-                };
+                }
                 let git_url = input.flake_url.remote_url();
                 let refs = plan::refs(remote, &git_url)?;
-                Ok(decide(&input, current, &refs, &git_url)?
-                    .into_iter()
-                    .collect())
+                Ok(decide(&input, &refs, &git_url)?.into_iter().collect())
             });
             result.extend(CheckResult::of_source(edits, target));
         }
@@ -671,10 +682,10 @@ mod tests {
             .chain(collect_inputs(&InputSource::FlakeFileModule, &root))
             .next()
             .unwrap()?;
-        let Some(current) = tracked(&input) else {
+        if !is_tracked(&input) {
             return Ok(None);
-        };
-        Ok(decide(&input, current, &refs(tags), "url")?
+        }
+        Ok(decide(&input, &refs(tags), "url")?
             .map(|update| (update.field().to_string(), update.replacement().to_string())))
     }
 
@@ -910,6 +921,21 @@ mod tests {
     }
 
     #[test]
+    fn an_input_at_a_rev_does_not_move() {
+        let url = "git+https://example.com/r?ref=refs/tags/v1.0.0&rev=1111";
+        let source = format!("{{ inputs.x.url = \"{url}\"; }}");
+        assert_eq!(
+            input_paths(&InputSource::Flake, &source),
+            Vec::<String>::new()
+        );
+        let source = format!("{{ inputs.x.url = \"{url}\"; # follow:semver ^1.0\n }}");
+        assert!(matches!(
+            decide_input(&source, &[("v1.2.0", "2")]),
+            Err(Problem::FollowUnsupported { .. })
+        ));
+    }
+
+    #[test]
     fn a_pin_wins_over_a_follow_on_an_input() {
         let source = r#"{ inputs.x = { # pin
             url = "github:o/r?ref=v1.0.0"; # follow:semver ^1.0
@@ -1087,7 +1113,7 @@ mod tests {
         let moving: Vec<_> = collect_inputs(&InputSource::Flake, &root)
             .into_iter()
             .map(|input| input.unwrap_or_else(|problem| panic!("{problem}")))
-            .filter(|input| tracked(input).is_some())
+            .filter(is_tracked)
             .map(|input| input.path)
             .collect();
         assert_eq!(moving, ["inputs.y"]);

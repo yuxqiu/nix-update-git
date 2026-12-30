@@ -672,6 +672,7 @@ so `2.0-1+deb12u1` never moves to `+deb12u2`.
 - What: on a flake input with a `ref` or `?ref=`, the two directives write the name of the tag they pick (issue #24). Replaces the rule that any `# follow:` on a flake input is an error; `# follow:branch` stays an error, and any directive on an input without a ref, which was read as no input and ignored, is one too. `follow::TagPolicy` holds the rule for every ref that can only name a tag.
 - Why: `flake.lock` has the input's commit, so the ref names a tag; without this only `# pin` could keep an input off a new major version. A branch needs no tool: the URL names it and `nix flake update` moves it.
 - As on a fetcher, the directive says where the ref is, so a ref outside it moves back (`v2.0.0` with `^1.0`), and one that matches nothing is an error. Unlike on a fetcher, whose commit has no prefix, `semver` keeps the prefix of the current version, as an update without a directive does: a repository tagging `lib-v1.0.0` and `cli-v1.1.0` would otherwise move one to the other. `regex` matches the whole tag, so it states the prefix itself.
+- An input with `rev=` in its URL never moves, directive or not: Nix fetches that commit whatever the ref says (checked with `nix eval`), so a new ref would misname the source. The locked URL `nix flake metadata` prints has both.
 - Rejected: moving only forward (a directive added to lower a version would do nothing, silently).
 
 ## 2026-12-30 — A tag on a `git+` flake URL is written `refs/tags/<tag>`

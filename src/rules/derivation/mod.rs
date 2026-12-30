@@ -120,15 +120,23 @@ impl DerivationVersion {
 
     /// The version once the source's ref moves from `current` to `new`,
     /// when this version names `current`: the ref itself, or the ref after
-    /// its prefix (`1.2` names `v1.2`, and moves to `1.3` for `v1.3`).
+    /// its prefix (`1.2` names `v1.2`, and moves to `1.3` for `v1.3`), which
+    /// may have `_` for `.` (`8.5.0` names `curl-8_5_0`).
     /// `None` when it names some other ref.
     pub(crate) fn after_move(&self, current: &str, new: &str) -> Option<String> {
         if self.value == current {
             return Some(new.to_string());
         }
         let (prefix, version) = VersionDetector::split_prefix(current);
-        (!prefix.is_empty() && version == self.value)
-            .then(|| new.strip_prefix(prefix).map(str::to_string))?
+        if prefix.is_empty() {
+            return None;
+        }
+        let new = new.strip_prefix(prefix)?;
+        if version == self.value {
+            Some(new.to_string())
+        } else {
+            (version.replace('_', ".") == self.value).then(|| new.replace('_', "."))
+        }
     }
 
     /// The edit writing `new` as the version of `function`.
