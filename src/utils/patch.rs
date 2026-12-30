@@ -1,5 +1,4 @@
-use std::io::Read;
-
+use crate::utils::download::download;
 use anyhow::{Context, Result};
 use globset::GlobBuilder;
 use nix_prefetch_git::NarHash;
@@ -63,24 +62,11 @@ impl PatchHasher {
     /// Returns an error if downloading `url` fails, the content isn't valid
     /// UTF-8, or normalizing/hashing the patch fails.
     pub fn hash_patch_url(url: &str, options: &PatchOptions) -> Result<NarHash> {
-        let patch_bytes = Self::download(url)?;
+        let patch_bytes = download(url)?;
         let content = std::str::from_utf8(&patch_bytes)
             .with_context(|| format!("Patch content from {url} is not valid UTF-8"))?;
         let normalized = normalize_patch(content, options)?;
         Ok(nix_prefetch_git::nar::flat_hash(normalized.as_bytes()))
-    }
-
-    fn download(url: &str) -> Result<Vec<u8>> {
-        let response = ureq::get(url)
-            .call()
-            .with_context(|| format!("Failed to download patch from {url}"))?;
-        let mut bytes = Vec::new();
-        response
-            .into_body()
-            .into_reader()
-            .read_to_end(&mut bytes)
-            .with_context(|| format!("Failed to read patch content from {url}"))?;
-        Ok(bytes)
     }
 }
 

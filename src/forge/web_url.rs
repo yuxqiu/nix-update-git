@@ -207,7 +207,7 @@ fn split_suffix(s: &str, extensions: &[&str]) -> Option<(String, String)> {
 /// gitlab.com), and git.sr.ht serves `.patch`.
 const PATCH_EXTENSIONS: &[&str] = &[".patch", ".diff"];
 /// The archive format recognized in a forge archive URL: `.tar.gz`, which
-/// every forge serves and the only one `TarballHasher` unpacks
+/// every forge serves and the only one `UnpackedTarball` unpacks
 /// (`src/utils/tarball.rs`, gzip only).
 const ARCHIVE_EXTENSIONS: &[&str] = &[".tar.gz"];
 

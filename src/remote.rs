@@ -10,10 +10,10 @@ use std::process::Command;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use anyhow::{Context, Result, anyhow};
-use nix_prefetch_git::{LOCAL_GIT_ENV, NarHash, PrefetchArgs};
+use nix_prefetch_git::{LOCAL_GIT_ENV, NarHash, PrefetchArgs, nar::hash_path};
 use tempfile::TempDir;
 
-use crate::utils::{PatchHasher, PatchOptions, TarballHasher, TarballRoot, VersionDetector};
+use crate::utils::{PatchHasher, PatchOptions, TarballRoot, UnpackedTarball, VersionDetector};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -228,7 +228,9 @@ impl Remote for LiveRemote {
             HashRequest::Git(args) => nix_prefetch_git::prefetch(args)
                 .map(|result| result.hash)
                 .map_err(|e| anyhow!("{e}")),
-            HashRequest::Tarball { url, root } => TarballHasher::hash_tarball_url(url, *root),
+            HashRequest::Tarball { url, root } => {
+                Ok(hash_path(UnpackedTarball::download(url, *root)?.path())?)
+            }
             HashRequest::Patch { url, options } => PatchHasher::hash_patch_url(url, options),
         })
     }
