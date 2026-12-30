@@ -11,6 +11,7 @@
 //!   the dots in a version.
 //! - **Archive**: `/{project}/archive/[refs/tags/]{ref}.tar.gz` (GitLab
 //!   `/-/archive/{ref}/{repo}-{ref}.tar.gz`, Bitbucket `/get/{ref}.tar.gz`).
+//! - **Release asset** (GitHub only): `/releases/download/{tag}/{name}.tar.gz`.
 
 use super::{Forge, WEB_FORGES};
 use crate::remote::{NewRef, RefKind};
@@ -25,6 +26,9 @@ pub enum WebShape {
         base: String,
     },
     Archive(ArchiveRef),
+    /// A GitHub release asset tarball (`releases/download/{tag}/{name}.tar.gz`);
+    /// `WebRef::suffix` is `/{name}.tar.gz`.
+    Release,
 }
 
 /// How an archive URL names its ref.
@@ -79,15 +83,22 @@ pub trait WebForge: Forge {
 
     /// The path of `web_ref`'s shape in `project`, naming `new_ref`.
     fn web_path(&self, project: &str, web_ref: &WebRef, new_ref: &NewRef) -> String {
-        let WebRef { shape, suffix, .. } = web_ref;
-        let name = new_ref.name();
-        match shape {
-            WebShape::Commit => format!("{project}/commit/{name}{suffix}"),
-            WebShape::Compare { base } => format!("{project}/compare/{base}...{name}{suffix}"),
-            WebShape::Archive(form) => {
-                format!("{project}/archive/{}{name}{suffix}", form.prefix(new_ref))
-            }
+        default_web_path(project, web_ref, new_ref)
+    }
+}
+
+/// The default path of a commit, compare or archive `web_ref` in `project`
+/// naming `new_ref`.
+pub(super) fn default_web_path(project: &str, web_ref: &WebRef, new_ref: &NewRef) -> String {
+    let WebRef { shape, suffix, .. } = web_ref;
+    let name = new_ref.name();
+    match shape {
+        WebShape::Commit => format!("{project}/commit/{name}{suffix}"),
+        WebShape::Compare { base } => format!("{project}/compare/{base}...{name}{suffix}"),
+        WebShape::Archive(form) => {
+            format!("{project}/archive/{}{name}{suffix}", form.prefix(new_ref))
         }
+        WebShape::Release => release_web_path(project, web_ref, new_ref),
     }
 }
 
@@ -148,10 +159,18 @@ impl WebUrl {
         format!("{}/{}", self.domain, self.project)
     }
 
-    /// The commit's SHA, the compare range's head, or the archive's ref.
+    /// The commit's SHA, the compare range's head, or the archive's or
+    /// release's tag.
     #[must_use]
     pub fn current_ref(&self) -> &str {
         &self.web_ref.current
+    }
+
+    /// Whether the URL names a GitHub release asset tarball. Its ref is a
+    /// release tag, which a commit SHA cannot stand in for.
+    #[must_use]
+    pub const fn is_release(&self) -> bool {
+        matches!(self.web_ref.shape, WebShape::Release)
     }
 
     #[must_use]
@@ -270,6 +289,101 @@ pub(super) fn parse_archive(path: &str, marker: &str) -> Option<(String, WebRef)
             suffix,
         },
     ))
+}
+
+/// A GitHub release asset URL
+/// `{project}/releases/download/{tag}/{asset}.tar.gz`. A tag with `/` in it
+/// stays whole: the asset is the last path segment.
+pub(super) fn parse_release(path: &str) -> Option<(String, WebRef)> {
+    let (project, rest) = split_project(path, "/releases/download/")?;
+    let (current, asset) = rest.rsplit_once('/')?;
+    if current.is_empty() || current.chars().any(char::is_whitespace) {
+        return None;
+    }
+    split_archive_suffix(asset)?;
+    Some((
+        project.to_string(),
+        WebRef {
+            shape: WebShape::Release,
+            current: current.to_string(),
+            suffix: format!("/{asset}"),
+        },
+    ))
+}
+
+/// The path of a GitHub release asset URL naming `new_ref`: the tag segment
+/// moves to `new_ref`, and the asset name moves with it only where it names
+/// the old tag (see [`release_asset_suffix`]).
+pub(super) fn release_web_path(project: &str, web_ref: &WebRef, new_ref: &NewRef) -> String {
+    format!(
+        "{project}/releases/download/{}{}",
+        new_ref.name(),
+        release_asset_suffix(web_ref, new_ref)
+    )
+}
+
+/// `suffix` (`/{asset}.tar.gz`) once the ref moves to `new_ref`. A segment of
+/// the asset name that is the old tag itself, or its version without the
+/// tag's prefix (`1.2.0` in `pkg-1.2.0.tar.gz` for tag `v1.2.0`), moves the
+/// way `version` moves with a ref; an asset name with no such segment (e.g.
+/// `source.tar.gz`) and a non-tag `new_ref` keep the asset name as written.
+fn release_asset_suffix(web_ref: &WebRef, new_ref: &NewRef) -> String {
+    let suffix = &web_ref.suffix;
+    let NewRef::Tag(new_tag) = new_ref else {
+        return suffix.clone();
+    };
+    let Some(stem) = suffix.strip_suffix(".tar.gz") else {
+        return suffix.clone();
+    };
+    if let Some(new_stem) = replace_version_segment(stem, &web_ref.current, new_tag) {
+        return format!("{new_stem}.tar.gz");
+    }
+    let (prefix, bare) = VersionDetector::split_prefix(&web_ref.current);
+    if !prefix.is_empty()
+        && let Some(new_bare) = new_tag.strip_prefix(prefix)
+        && let Some(new_stem) = replace_version_segment(stem, bare, new_bare)
+    {
+        return format!("{new_stem}.tar.gz");
+    }
+    suffix.clone()
+}
+
+/// `stem` with the first whole-segment occurrence of `needle` replaced by
+/// `replacement`, or `None` when `stem` holds none.
+fn replace_version_segment(stem: &str, needle: &str, replacement: &str) -> Option<String> {
+    if needle.is_empty() {
+        return None;
+    }
+    for (start, _) in stem.match_indices(needle) {
+        if names_whole_version(stem, start, needle.len()) {
+            let mut out = String::with_capacity(stem.len() - needle.len() + replacement.len());
+            out.push_str(&stem[..start]);
+            out.push_str(replacement);
+            out.push_str(&stem[start + needle.len()..]);
+            return Some(out);
+        }
+    }
+    None
+}
+
+/// Whether `stem[start..start + len]` is a whole version segment: not part
+/// of a longer alphanumeric word (`11.2` or `1.2rc1`) and not the leading
+/// parts of a longer dotted version (`1.2` in `1.2.1`).
+fn names_whole_version(stem: &str, start: usize, len: usize) -> bool {
+    let end = start + len;
+    if stem[..start]
+        .chars()
+        .next_back()
+        .is_some_and(|c| c.is_ascii_alphanumeric())
+    {
+        return false;
+    }
+    let mut after = stem[end..].chars();
+    match after.next() {
+        Some(c) if c.is_ascii_alphanumeric() => false,
+        Some('.') => !after.next().is_some_and(|c| c.is_ascii_digit()),
+        _ => true,
+    }
 }
 
 #[cfg(test)]
@@ -823,5 +937,107 @@ mod tests {
         let info =
             WebUrl::parse("https://github.com/owner/repo/archive/abc123def456.tar.gz").unwrap();
         assert!(!info.is_version_ref());
+    }
+
+    // -- GitHub release tarball -----------------------------------------------
+
+    #[test]
+    fn test_parse_github_release_tarball() {
+        let info =
+            WebUrl::parse("https://github.com/tmux/tmux/releases/download/3.4/tmux-3.4.tar.gz")
+                .unwrap();
+        assert_eq!(info.forge.nixpkgs_fn_name(), "fetchFromGitHub");
+        assert_eq!(info.domain, "github.com");
+        assert_eq!(info.project, "tmux/tmux");
+        assert_eq!(info.git_remote_url(), "https://github.com/tmux/tmux");
+        assert!(info.is_release());
+        assert_eq!(info.current_ref(), "3.4");
+        assert!(info.is_version_ref());
+        assert_eq!(
+            replaced(&info, "3.5"),
+            "https://github.com/tmux/tmux/releases/download/3.5/tmux-3.5.tar.gz"
+        );
+    }
+
+    #[test]
+    fn a_release_asset_name_moves_with_the_tag_only_where_it_names_the_version() {
+        for (url, new_tag, new_url) in [
+            (
+                "https://github.com/o/r/releases/download/v1.2.0/pkg-v1.2.0.tar.gz",
+                "v1.3.0",
+                "https://github.com/o/r/releases/download/v1.3.0/pkg-v1.3.0.tar.gz",
+            ),
+            (
+                "https://github.com/o/r/releases/download/v1.2.0/pkg-1.2.0.tar.gz",
+                "v1.3.0",
+                "https://github.com/o/r/releases/download/v1.3.0/pkg-1.3.0.tar.gz",
+            ),
+            (
+                "https://github.com/o/r/releases/download/release-1.2.0/pkg-1.2.0.tar.gz",
+                "release-1.3.0",
+                "https://github.com/o/r/releases/download/release-1.3.0/pkg-1.3.0.tar.gz",
+            ),
+            // Asset names without the version segment stay as written.
+            (
+                "https://github.com/o/r/releases/download/v1.2.0/source.tar.gz",
+                "v1.3.0",
+                "https://github.com/o/r/releases/download/v1.3.0/source.tar.gz",
+            ),
+            // A version embedded in a longer number, word or dotted version
+            // is not a segment of its own.
+            (
+                "https://github.com/o/r/releases/download/1.2/pkg-11.2-1.2.1-1.2rc1.tar.gz",
+                "1.3",
+                "https://github.com/o/r/releases/download/1.3/pkg-11.2-1.2.1-1.2rc1.tar.gz",
+            ),
+            (
+                "https://github.com/o/r/releases/download/1.2/pkg-linux_1.2.tar.gz",
+                "1.3",
+                "https://github.com/o/r/releases/download/1.3/pkg-linux_1.3.tar.gz",
+            ),
+        ] {
+            let info = WebUrl::parse(url).unwrap();
+            assert!(info.is_release(), "{url}");
+            assert_eq!(replaced(&info, new_tag), new_url, "{url}");
+        }
+    }
+
+    #[test]
+    fn a_release_asset_url_keeps_query_and_a_slash_in_its_tag() {
+        let info = WebUrl::parse(
+            "https://github.com/o/r/releases/download/release/v1.2/pkg.tar.gz?download=1#top",
+        )
+        .unwrap();
+        assert_eq!(info.current_ref(), "release/v1.2");
+        assert_eq!(
+            replaced(&info, "v1.3"),
+            "https://github.com/o/r/releases/download/v1.3/pkg.tar.gz?download=1"
+        );
+    }
+
+    #[test]
+    fn an_archive_url_is_not_a_release_url() {
+        let info = WebUrl::parse("https://github.com/owner/repo/archive/v1.0.0.tar.gz").unwrap();
+        assert!(!info.is_release());
+    }
+
+    #[test]
+    fn malformed_or_non_tarball_release_urls_are_not_recognized() {
+        for url in [
+            "https://github.com/owner/repo/releases/download/v1.0.0/pkg-1.0.0.zip",
+            "https://github.com/owner/repo/releases/download/v1.0.0/pkg-1.0.0.tar.xz",
+            "https://github.com/owner/repo/releases/download/v1.0.0/pkg-1.0.0.tgz",
+            "https://github.com/owner/repo/releases/download/v1.0.0/pkg.tar.gz.sig",
+            "https://github.com/owner/repo/releases/download/v1.0.0/",
+            "https://github.com/owner/repo/releases/download//pkg.tar.gz",
+            "https://github.com/owner/repo/releases/download/",
+            // Other forges' release URLs are not GitHub's (Gitea claims every
+            // other host, but does not parse release paths).
+            "https://gitea.example.com/owner/repo/releases/download/v1.0.0/pkg.tar.gz",
+            "https://codeberg.org/owner/repo/releases/download/v1.0.0/pkg.tar.gz",
+            "https://gitlab.com/owner/repo/releases/download/v1.0.0/pkg.tar.gz",
+        ] {
+            assert!(WebUrl::parse(url).is_none(), "{url}");
+        }
     }
 }

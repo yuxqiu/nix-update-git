@@ -1,0 +1,16 @@
+---
+source: tests/snapshot/main.rs
+expression: output_for_insta
+input_file: tests/snapshot/data/fetchtarball/github_release_tarball_src_of_derivation.nix
+---
+tests/snapshot/data/fetchtarball/github_release_tarball_src_of_derivation.nix
+  github.com/tmux/tmux
+    mkDerivation.version
+    - "3.4"
+    + "3.8"
+    fetchTarball.url
+    - "https://github.com/tmux/tmux/releases/download/3.4/tmux-3.4.tar.gz"
+    + "https://github.com/tmux/tmux/releases/download/3.8/tmux-3.8.tar.gz"
+    fetchTarball.hash
+    - ""
+    + "sha256-W6Xwy+NvqnsW7opjVg+zZjaGHvux3KCO8t2ShUo2VoA="

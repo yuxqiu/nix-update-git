@@ -85,7 +85,9 @@ fn version_edit(
 
 /// The web URL whose ref may move under `policy`, or `None` when nothing
 /// moves: the call is pinned, or the URL names no version. A `# follow:`
-/// on a URL that is no known forge's web URL is a problem.
+/// on a URL that is no known forge's web URL is a problem, and so is one on
+/// a release asset URL: `# follow:` picks a commit SHA, while a release
+/// asset is served only under a release tag.
 fn moving_web_url<'a>(
     policy: &RefPolicy,
     web: Option<&'a WebUrl>,
@@ -93,9 +95,18 @@ fn moving_web_url<'a>(
 ) -> Result<Option<&'a WebUrl>, Problem> {
     match policy {
         RefPolicy::Version(VersionPolicy::Pinned) => Ok(None),
-        RefPolicy::Follow(_) => web.map(Some).ok_or_else(|| Problem::FollowUnrecognizedUrl {
-            url: url.to_string(),
-        }),
+        RefPolicy::Follow(_) => {
+            let web = web.ok_or_else(|| Problem::FollowUnrecognizedUrl {
+                url: url.to_string(),
+            })?;
+            if web.is_release() {
+                return Err(Problem::FollowUnsupported {
+                    on: "a GitHub release URL, whose ref is a release tag and not a commit"
+                        .to_string(),
+                });
+            }
+            Ok(Some(web))
+        }
         RefPolicy::Version(VersionPolicy::Latest) => Ok(web.filter(|web| web.is_version_ref())),
     }
 }
@@ -549,5 +560,86 @@ mod tests {
         )
         .unwrap();
         assert_eq!(edits, []);
+    }
+
+    #[test]
+    fn a_newer_tag_moves_a_github_release_tarball_url_and_rehashes_it() {
+        let remote = FixedRemote::new(refs(&[("v1.2.0", SHA), ("v1.3.0", SHA)]));
+        let edits = check(
+            r#"fetchTarball { url = "https://github.com/o/r/releases/download/v1.2.0/pkg-1.2.0.tar.gz"; sha256 = "old"; }"#,
+            "fetchTarball",
+            &remote,
+        )
+        .unwrap();
+        let new_url = "https://github.com/o/r/releases/download/v1.3.0/pkg-1.3.0.tar.gz";
+        assert_eq!(
+            edits,
+            [
+                edit("fetchTarball.url", new_url),
+                edit("fetchTarball.sha256", NEW_NIX32)
+            ]
+        );
+        assert_eq!(
+            remote.asked(),
+            [HashRequest::Source(SourceTree::Tarball {
+                url: new_url.to_string(),
+                root: TarballRoot::StrippedIfOneDirectory
+            })]
+        );
+    }
+
+    #[test]
+    fn a_github_release_url_at_a_derivation_src_moves_the_version_it_names() {
+        let source = r#"buildRustPackage {
+  version = "1.2.0";
+  src = fetchTarball { url = "https://github.com/o/r/releases/download/v1.2.0/pkg-1.2.0.tar.gz"; hash = "sha256-old"; };
+  cargoHash = "sha256-old-deps";
+}"#;
+        let remote = FixedRemote::new(refs(&[("v1.2.0", SHA), ("v1.3.0", SHA)]));
+        assert_eq!(
+            check(source, "fetchTarball", &remote).unwrap(),
+            [
+                edit("buildRustPackage.version", "1.3.0"),
+                edit(
+                    "fetchTarball.url",
+                    "https://github.com/o/r/releases/download/v1.3.0/pkg-1.3.0.tar.gz"
+                ),
+                edit("fetchTarball.hash", NEW_SRI),
+                edit("buildRustPackage.cargoHash", NEW_SRI),
+            ]
+        );
+    }
+
+    #[test]
+    fn follow_is_refused_on_a_github_release_url_without_asking_the_remote() {
+        for directive in ["branch main", "regex v.*", "semver >=1.0.0"] {
+            let source = format!(
+                r#"fetchTarball {{ # follow:{directive}
+                    url = "https://github.com/o/r/releases/download/v1.2.0/pkg-1.2.0.tar.gz"; sha256 = "old"; }}"#
+            );
+            let remote = FixedRemote::new(refs(&[("v1.3.0", SHA)]));
+            let result = check(&source, "fetchTarball", &remote);
+            assert!(
+                matches!(&result, Err(Problem::FollowUnsupported { on }) if on.contains("release URL")),
+                "{directive}: {result:?}"
+            );
+            assert_eq!(remote.asked(), [], "{directive}");
+        }
+    }
+
+    #[test]
+    fn pin_beats_follow_on_a_github_release_url_and_fills_an_empty_hash() {
+        let source = r#"fetchTarball { # pin
+            url = "https://github.com/o/r/releases/download/v1.2.0/source.tar.gz"; # follow:branch main
+            sha256 = ""; }"#;
+        let remote = FixedRemote::new(refs(&[("v1.3.0", SHA)]));
+        let edits = check(source, "fetchTarball", &remote).unwrap();
+        assert_eq!(edits, [edit("fetchTarball.sha256", NEW_NIX32)]);
+        let asked = remote.asked();
+        assert!(matches!(
+            &asked[..],
+            [HashRequest::Source(SourceTree::Tarball { url, .. })]
+                if url == "https://github.com/o/r/releases/download/v1.2.0/source.tar.gz"
+        ));
     }
 }

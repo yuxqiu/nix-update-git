@@ -113,6 +113,8 @@ impl WebForge for Bitbucket {
             WebShape::Archive(form) => {
                 format!("{project}/get/{}{name}{suffix}", form.prefix(new_ref))
             }
+            // `parse_web_path` reads no GitHub release asset URL.
+            WebShape::Release => unreachable!("a Bitbucket web URL is no GitHub release asset"),
         }
     }
 }
