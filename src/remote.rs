@@ -46,7 +46,8 @@ pub struct GitRef {
 /// The ref a source moves to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NewRef {
-    /// A tag, by name: a newer version.
+    /// A tag, by name: a newer version, or what a `# follow:` directive picked
+    /// for a ref that can only name a tag.
     Tag(String),
     /// A commit, by SHA: what a `# follow:` directive picked.
     Commit(String),

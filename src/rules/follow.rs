@@ -8,7 +8,6 @@ use crate::utils::VersionDetector;
 
 /// What the comments on a source allow its ref to do. `# pin` wins over
 /// `# follow:`.
-#[derive(Clone)]
 pub enum RefPolicy {
     /// No `# follow:`: the ref stays (`# pin`) or moves to the newest tag.
     Version(VersionPolicy),
@@ -45,10 +44,10 @@ impl RefPolicy {
     /// This policy for a source whose ref can only be the name of a tag. A
     /// `# follow:branch` picks a commit and names no tag, so it is
     /// `Problem::FollowBranchUnsupported` naming the source as `on`.
-    pub fn for_tags(self, on: &str) -> Result<TagPolicy, Problem> {
+    pub fn for_tags(&self, on: &str) -> Result<TagPolicy, Problem> {
         match self {
-            Self::Version(policy) => Ok(TagPolicy::Version(policy)),
-            Self::Follow(FollowSpec::Tag(spec)) => Ok(TagPolicy::Follow(spec)),
+            Self::Version(policy) => Ok(TagPolicy::Version(*policy)),
+            Self::Follow(FollowSpec::Tag(spec)) => Ok(TagPolicy::Follow(spec.clone())),
             Self::Follow(FollowSpec::Branch(_)) => {
                 Err(Problem::FollowBranchUnsupported { on: on.to_string() })
             }
@@ -86,8 +85,8 @@ pub enum TagPolicy {
 impl TagPolicy {
     /// The tag a source at `current` moves to, from the refs of its
     /// repository at `git_url`; `None` when it stays. A `# follow:semver`
-    /// keeps the prefix of a `current` that is a version: `lib-v1.0.0` moves
-    /// to no `cli-v1.1.0`, and `v1.0.0` to no `1.1.0`.
+    /// keeps the prefix of a `current` that is a version tag: `lib-v1.0.0`
+    /// moves to no `cli-v1.1.0`, and `v1.0.0` to no `1.1.0`.
     pub fn next_tag(
         &self,
         current: &str,
@@ -98,7 +97,8 @@ impl TagPolicy {
             Self::Version(policy) => Ok(policy.next_tag(current, refs)),
             Self::Follow(spec) => {
                 let kept_prefix = (matches!(spec.pattern, TagPattern::Semver(_))
-                    && VersionDetector::is_version(current))
+                    && VersionDetector::is_version(current)
+                    && refs.tag_sha(current).is_some())
                 .then(|| VersionDetector::split_prefix(current).0);
                 let tags = refs.tags().filter(|(name, _)| {
                     kept_prefix.is_none_or(|prefix| VersionDetector::split_prefix(name).0 == prefix)
@@ -132,7 +132,6 @@ impl VersionPolicy {
 }
 
 /// A `# follow:` directive.
-#[derive(Clone)]
 pub enum FollowSpec {
     /// `branch NAME`: the head of the branch.
     Branch(String),
@@ -323,7 +322,14 @@ mod tests {
 
     #[test]
     fn a_ref_that_names_a_tag_moves_to_the_tag_a_follow_picks() {
-        let tags = ["v1.0.0", "v1.2.0", "v2.0.0", "1.9.0", "lib-v1.8.0"];
+        let tags = [
+            "v1.0.0",
+            "v1.2.0",
+            "v2.0.0",
+            "1.9.0",
+            "lib-v1.0.0",
+            "lib-v1.8.0",
+        ];
         for (directive, current, picked) in [
             ("semver ^1.0", "v1.0.0", Some("v1.2.0")),
             ("semver ^1.0", "v1.2.0", None),
@@ -331,6 +337,8 @@ mod tests {
             ("semver ^1.0", "v2.0.0", Some("v1.2.0")),
             ("semver ^1.0", "lib-v1.0.0", Some("lib-v1.8.0")),
             ("semver ^1.0", "main", Some("1.9.0")),
+            // A branch, for all that it looks like a version.
+            ("semver ^1.0", "release-1.x", Some("1.9.0")),
             ("regex v1\\..*", "v1.0.0", Some("v1.2.0")),
             // A pattern matches the whole tag, so it can change the prefix.
             ("regex lib-v.*", "v1.0.0", Some("lib-v1.8.0")),

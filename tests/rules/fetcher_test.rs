@@ -633,6 +633,6 @@ fn test_fetcher_follow_on_unrecognized_url_fails_the_run() {
         .failure()
         .code(1)
         .stderr(contains(
-            ": cannot follow https://example.org/dist/r.tar.gz: not a commit, compare or archive URL of a known forge",
+            ": cannot follow https://example.org/dist/r.tar.gz: not a commit, compare or archive URL of a known forge, nor a .tar.gz of a GitHub release",
         ));
 }

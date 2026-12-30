@@ -669,13 +669,20 @@ so `2.0-1+deb12u1` never moves to `+deb12u2`.
 
 ## 2026-12-30 — `# follow:semver` and `# follow:regex` move a flake input's ref by tag name
 
-- What: on a flake input with a `ref` or `?ref=`, the two directives write the name of the tag they pick (issue #24). Replaces the rule that any `# follow:` on a flake input is an error; `# follow:branch`, and any directive on an input without a ref, stay errors. `follow::TagPolicy` holds the rule for every ref that can only name a tag.
+- What: on a flake input with a `ref` or `?ref=`, the two directives write the name of the tag they pick (issue #24). Replaces the rule that any `# follow:` on a flake input is an error; `# follow:branch` stays an error, and any directive on an input without a ref, which was read as no input and ignored, is one too. `follow::TagPolicy` holds the rule for every ref that can only name a tag.
 - Why: `flake.lock` has the input's commit, so the ref names a tag; without this only `# pin` could keep an input off a new major version. A branch needs no tool: the URL names it and `nix flake update` moves it.
 - As on a fetcher, the directive says where the ref is, so a ref outside it moves back (`v2.0.0` with `^1.0`), and one that matches nothing is an error. Unlike on a fetcher, whose commit has no prefix, `semver` keeps the prefix of the current version, as an update without a directive does: a repository tagging `lib-v1.0.0` and `cli-v1.1.0` would otherwise move one to the other. `regex` matches the whole tag, so it states the prefix itself.
 - Rejected: moving only forward (a directive added to lower a version would do nothing, silently).
 
+## 2026-12-30 — A tag on a `git+` flake URL is written `refs/tags/<tag>`
+
+- What: any update of a `git+` input's ref, with a directive or not, writes the full name, and a `refs/tags/` already there is read as part of the tag. Forge shorthands keep the form written.
+- Why: Nix fetches a bare ref of a remote `git+` URL as `refs/heads/<ref>`, so the bare tag written until now could not be fetched.
+- Evidence: `nix flake metadata` (2.35.6) on this repository: `git+https` fails with `couldn't find remote ref refs/heads/v0.9.0` for `?ref=v0.9.0` and locks `?ref=refs/tags/v0.9.0`; `github:` locks with the full name, and a local `git+file` repository with either.
+
 ## 2026-12-30 — GitHub release tarball URLs move by tag
 
-- What: `fetchTarball` and `fetchpatch` move `https://github.com/<owner>/<repo>/releases/download/<tag>/<name>.tar.gz` (issue #20, pull request #23). Every whole occurrence in `<name>` of the tag, or else of its version without the prefix, moves with it; any other name stays. `# follow:semver` and `# follow:regex` pick the tag by name, as on a flake input; `# follow:branch` is an error, since a release asset is served under its tag only.
+- What: `fetchTarball` moves `https://github.com/<owner>/<repo>/releases/download/<tag>/<name>.tar.gz` (issue #20, pull request #23). Every whole occurrence in `<name>` of the tag, or else of its version without the prefix (with `_` read as `.` when only that matches), moves with it; any other name stays. `# follow:semver` and `# follow:regex` pick the tag by name, as on a flake input; `# follow:branch` is an error, since a release asset is served under its tag only.
 - Why: source tarballs usually name their version, so a kept name would give a 404. An occurrence inside a longer number or word (`1.2` in `1.2.1`, `3.1.2`, `11.2`) names something else.
+- A call without a hash is downloaded before it moves: unlike an archive, an asset need not exist for a tag.
 - Rejected: other archive formats (`UnpackedTarball` reads gzip only); `releases/latest/download/` (names no tag); Gitea's release URLs (not asked for).

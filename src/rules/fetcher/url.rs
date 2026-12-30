@@ -44,7 +44,22 @@ pub(super) fn check(
     if let (Some(src_of), Some((web, new_ref))) = (src_of, &moved) {
         edits.push(version_edit(src_of, url, web, new_ref)?);
     }
+    let moved_release = moved.as_ref().is_some_and(|(web, _)| web.is_release());
     let new_url = moved.map(|(web, new_ref)| web.replace_ref(&new_ref));
+    if let Some(new_url) = &new_url
+        && moved_release
+        && HashFields::of(FetcherKind::Url(fetcher), parsed).is_empty()
+    {
+        // A tag need not have the asset, and no hash is asked for that would
+        // tell.
+        let request = HashRequest::Source(tarball(new_url));
+        if let Err(source) = remote.hash(&request) {
+            return Err(Problem::HashPrefetchFailed {
+                request: Box::new(request),
+                source,
+            });
+        }
+    }
     let dependencies = src_of.and_then(|src_of| src_of.dependencies.as_ref());
     decide(
         edits,
@@ -66,7 +81,7 @@ fn next_ref(
 ) -> Result<Option<NewRef>, Problem> {
     let git_url = web.git_remote_url();
     if web.is_release() {
-        let policy = policy.clone().for_tags("the URL of a release asset")?;
+        let policy = policy.for_tags("the URL of a release asset")?;
         let refs = plan::refs(remote, &git_url)?;
         let new_tag = policy.next_tag(web.current_ref(), &refs, &git_url)?;
         return Ok(new_tag.map(NewRef::Tag));
@@ -137,10 +152,6 @@ fn decide(
     }
     let current = (!url.is_empty()).then_some(url);
     let at = new_url.map_or(SourceAt::Current(current), SourceAt::Moved);
-    let tarball = |at: &str| SourceTree::Tarball {
-        url: at.to_string(),
-        root: TarballRoot::StrippedIfOneDirectory,
-    };
     let plan = Plan::new(
         edits,
         HashFields::of(kind, parsed),
@@ -161,6 +172,14 @@ fn decide(
         UrlFetcher::FetchTarball => Ok(tarball(at)),
         UrlFetcher::FetchPatch => Err(Unreproducible::PatchSource),
     })
+}
+
+/// The tarball at `url`, as `builtins.fetchTarball` unpacks it.
+fn tarball(url: &str) -> SourceTree {
+    SourceTree::Tarball {
+        url: url.to_string(),
+        root: TarballRoot::StrippedIfOneDirectory,
+    }
 }
 
 /// The options `fetchpatch` applies to the patch, after checking the
@@ -631,6 +650,20 @@ mod tests {
                 "{directive}"
             );
         }
+    }
+
+    #[test]
+    fn a_release_url_without_a_hash_moves_only_to_an_asset_that_is_fetched() {
+        let remote = FixedRemote::new(refs(&[("v1.3.0", SHA)]));
+        let edits = check(
+            r#"fetchTarball { url = "https://github.com/o/r/releases/download/v1.2.0/pkg.tar.gz"; }"#,
+            "fetchTarball",
+            &remote,
+        )
+        .unwrap();
+        let new_url = "https://github.com/o/r/releases/download/v1.3.0/pkg.tar.gz";
+        assert_eq!(edits, [edit("fetchTarball.url", new_url)]);
+        assert_eq!(remote.asked(), [HashRequest::Source(tarball(new_url))]);
     }
 
     #[test]

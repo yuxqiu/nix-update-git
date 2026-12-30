@@ -57,8 +57,10 @@ inputs.mylib = {
 ```nix
 inputs.mylib.url = "github:owner/repo?ref=v1.0.0";
 # or
-inputs.mylib = "git+https://example.com/repo.git?ref=v1.0.0";
+inputs.mylib = "git+https://example.com/repo.git?ref=refs/tags/v1.0.0";
 ```
+
+On a `git+` URL a tag is written as `refs/tags/<tag>`, also where the current ref is not: Nix reads any other name there as a branch. On a forge shorthand a `refs/tags/` stays if it is there.
 
 Only the `inputs` of the file's top-level attribute set are flake inputs; an `inputs` attribute nested deeper (a module's `specialArgs`, say) is left alone. A `github:`, `gitlab:` or `sourcehut:` shorthand is listed where Nix fetches it: on its `?host=` host when it has one, with a percent-encoded owner decoded (`gitlab:group%2Fsub/repo` is `gitlab.com/group/sub/repo`).
 
@@ -103,7 +105,7 @@ src = fetchTarball {
 };
 ```
 
-A `fetchTarball` or `fetchpatch` whose `url` is a `.tar.gz` asset of a GitHub release moves to the newest tag, as an archive URL does. Where the file name holds the tag, or its version without the prefix (`1.2.0` for `v1.2.0`), as a whole version (not `1.2` in `1.2.1` or `11.2`), it moves too; any other file name stays (`source.tar.gz`). A newer tag whose release has no file of that name is an error.
+A `fetchTarball` whose `url` is a `.tar.gz` asset of a GitHub release moves to the newest tag, as an archive URL does. Where the file name holds the tag, or its version without the prefix (`1.2.0` for `v1.2.0`, `8.5.0` for `curl-8_5_0`), as a whole version (not `1.2` in `1.2.1` or `11.2`), it moves too; any other file name stays (`source.tar.gz`). A newer tag whose release has no file of that name is an error, so a call without a hash is downloaded, too.
 
 ### mkDerivation
 
@@ -243,9 +245,9 @@ On a flake input, whose commit is in `flake.lock`, `# follow:semver` and `# foll
 inputs.mylib.url = "github:owner/repo?ref=v1.0.0"; # follow:semver ^1.0
 ```
 
-Here `ref` moves to the newest `v1.x` tag, and not to `v2.0.0`. The directive says where the ref is: one outside the requirement (`v2.0.0`, or a branch) moves to a tag within it. With `semver`, a version keeps its prefix (`lib-v1.0.0` does not move to `cli-v1.1.0`); a regex matches the whole tag, prefix included. `# follow:branch` is an error: name the branch in the URL (`github:owner/repo/main`) and run `nix flake update`. The URL of a release tarball, which is served only under its tag, takes `# follow:` the same way.
+Here `ref` moves to the newest `v1.x` tag, and not to `v2.0.0`. The directive says where the ref is: one outside the requirement (`v2.0.0`, or a branch) moves to a tag within it. With `semver`, a version tag keeps its prefix (`lib-v1.0.0` does not move to `cli-v1.1.0`); a regex matches the whole tag, prefix included. `# follow:branch` is an error: name the branch in the URL (`github:owner/repo/main`) and run `nix flake update`. The URL of a release tarball, which is served only under its tag, takes `# follow:` the same way.
 
-A `# follow:` directive that cannot be carried out is an error, and so is one where it does not apply: on a flake input without a `ref`, or on the `src` of a derivation (see above). On `fetchpatch` and `fetchTarball`, the source must be given as `url` (not only `urls`) and be a commit, compare or `.tar.gz` archive URL of GitHub, GitLab, SourceHut, Bitbucket or a Gitea-compatible host (Forgejo, Codeberg). On a git fetcher, the call needs a `rev` to write the commit to; a call that names a `tag`, or a `builtins.fetchGit` with only a `ref`, has none. An archive URL that names its ref as `archive/refs/tags/<tag>` keeps that form when it moves to a newer tag; a followed commit is written bare (`archive/<sha>`), since `refs/tags/<sha>` names nothing.
+A `# follow:` directive that cannot be carried out is an error, and so is one where it does not apply: on a flake input without a `ref`, or on the `src` of a derivation (see above). On `fetchpatch` and `fetchTarball`, the source must be given as `url` (not only `urls`) and be a commit, compare or `.tar.gz` archive URL of GitHub, GitLab, SourceHut, Bitbucket or a Gitea-compatible host (Forgejo, Codeberg), or a [release tarball](#release-tarballs). On a git fetcher, the call needs a `rev` to write the commit to; a call that names a `tag`, or a `builtins.fetchGit` with only a `ref`, has none. An archive URL that names its ref as `archive/refs/tags/<tag>` keeps that form when it moves to a newer tag; a followed commit is written bare (`archive/<sha>`), since `refs/tags/<sha>` names nothing.
 
 ### Hashes
 

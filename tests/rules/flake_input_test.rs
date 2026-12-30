@@ -300,7 +300,7 @@ fn test_flake_file_input_is_updated_in_place() {
         .assert()
         .success()
         .stdout(contains("flake-file.inputs.mylib.url"));
-    assert_eq!(file.read(), content("v2.0.0"));
+    assert_eq!(file.read(), content("refs/tags/v2.0.0"));
 }
 
 /// The input of issue #24: a directive limits the tags it moves to.
@@ -314,5 +314,5 @@ fn test_flake_input_follow_semver_stays_in_range() {
         )
     };
     let file = TestFile::new("flake.nix", &content("v1.0.0"));
-    assert_eq!(file.updated(), content("v1.2.0"));
+    assert_eq!(file.updated(), content("refs/tags/v1.2.0"));
 }

@@ -12,7 +12,7 @@ use percent_encoding::percent_decode_str;
 
 use crate::forge::strip_url_scheme;
 use crate::parser::{AttrPath, NixNode, TextRange};
-use crate::remote::{Refs, Remote};
+use crate::remote::{RefKind, Refs, Remote};
 use crate::rules::follow::{RefPolicy, TagPolicy, VersionPolicy};
 use crate::rules::plan;
 use crate::rules::traits::{CheckResult, Problem, Update, UpdateRule};
@@ -152,6 +152,19 @@ impl FlakeUrl {
         format!("{base}?{query}")
     }
 
+    /// How a ref written `current` names `tag`. Nix reads the ref of a `git+`
+    /// URL that does not start with `refs/` as a branch (`refs/heads/<ref>`,
+    /// `src/libfetchers/git.cc`), so there a tag is written in full. A forge
+    /// resolves both forms, and the one written stays.
+    fn tag_ref(&self, current: &str, tag: &str) -> String {
+        let namespace = RefKind::Tag.namespace();
+        if matches!(self.repo, FlakeRepo::Git { .. }) || current.starts_with(namespace) {
+            format!("{namespace}{tag}")
+        } else {
+            tag.to_string()
+        }
+    }
+
     /// The URL `git ls-remote` reads the repository from. For a forge
     /// shorthand it is the repository Nix fetches: on the `?host=` host,
     /// with the host, owner and repo percent-decoded
@@ -194,6 +207,16 @@ enum RefLocation {
     InUrl(String),
 }
 
+impl RefLocation {
+    /// The ref as written.
+    fn written(&self) -> &str {
+        match self {
+            Self::Attr(attr) => &attr.value,
+            Self::InUrl(value) => value,
+        }
+    }
+}
+
 /// An input this rule reads: a flake URL it understands, with a ref.
 struct InputDef {
     /// The path edit labels name it by: `inputs.NAME`,
@@ -228,7 +251,7 @@ impl InputEntries {
             (Some(attr), _) => RefLocation::Attr(attr),
             (None, Some(inline_ref)) => RefLocation::InUrl(inline_ref),
             (None, None) => {
-                let on = format!("{on}, which has no `ref`");
+                let on = format!("{on}, which has no `ref` or `?ref=`");
                 return RefPolicy::read_without_follow(&nodes, &on).err().map(Err);
             }
         };
@@ -399,13 +422,14 @@ fn keep_first(slot: &mut Option<SourceValue>, value: Option<SourceValue>) {
     }
 }
 
-/// The current ref of `input` when this rule updates it: not pinned, and a
-/// version (not a branch) unless a `# follow:` picks its tag.
+/// The current ref of `input`, without `refs/tags/`, when this rule updates
+/// it: not pinned, and a version (not a branch) unless a `# follow:` picks its
+/// tag.
 fn tracked(input: &InputDef) -> Option<&str> {
-    let current = match &input.version {
-        RefLocation::Attr(attr) => attr.value.as_str(),
-        RefLocation::InUrl(value) => value.as_str(),
-    };
+    let written = input.version.written();
+    let current = written
+        .strip_prefix(RefKind::Tag.namespace())
+        .unwrap_or(written);
     match input.policy {
         TagPolicy::Version(VersionPolicy::Pinned) => None,
         TagPolicy::Version(VersionPolicy::Latest) => {
@@ -424,14 +448,19 @@ fn decide(
     git_url: &str,
 ) -> Result<Option<Update>, Problem> {
     let new_tag = input.policy.next_tag(current, refs, git_url)?;
-    Ok(new_tag.map(|tag| match &input.version {
-        RefLocation::Attr(attr) => Update::string_literal(&input.path, "ref", &tag, attr.range),
-        RefLocation::InUrl(_) => Update::string_literal(
-            &input.path,
-            "url",
-            &input.flake_url.with_ref(&tag),
-            input.url.range,
-        ),
+    Ok(new_tag.map(|tag| {
+        let new_ref = input.flake_url.tag_ref(input.version.written(), &tag);
+        match &input.version {
+            RefLocation::Attr(attr) => {
+                Update::string_literal(&input.path, "ref", &new_ref, attr.range)
+            }
+            RefLocation::InUrl(_) => Update::string_literal(
+                &input.path,
+                "url",
+                &input.flake_url.with_ref(&new_ref),
+                input.url.range,
+            ),
+        }
     }))
 }
 
@@ -749,6 +778,38 @@ mod tests {
                 "\"github:o/r?ref=v1.1&dir=d\"".to_string()
             ))
         );
+    }
+
+    #[test]
+    fn a_tag_is_written_in_full_where_nix_would_read_a_branch() {
+        let tags = [("v1.0", "1"), ("v1.1", "2")];
+        let git = "git+https://example.com/r";
+        for (url, new_url) in [
+            (
+                format!("{git}?ref=v1.0"),
+                format!("{git}?ref=refs/tags/v1.1"),
+            ),
+            (
+                format!("{git}?ref=refs/tags/v1.0"),
+                format!("{git}?ref=refs/tags/v1.1"),
+            ),
+            (
+                "github:o/r?ref=refs/tags/v1.0".to_string(),
+                "github:o/r?ref=refs/tags/v1.1".to_string(),
+            ),
+        ] {
+            for comment in ["", "# follow:regex v1.*"] {
+                let source = format!("{{ inputs.x.url = \"{url}\"; {comment}\n }}");
+                assert_eq!(
+                    decide_input(&source, &tags).unwrap(),
+                    Some(("inputs.x.url".to_string(), format!("\"{new_url}\""))),
+                    "{source}"
+                );
+            }
+        }
+        let newest =
+            format!("{{ inputs.x.url = \"{git}?ref=refs/tags/v1.1\"; # follow:regex v1.*\n }}");
+        assert_eq!(decide_input(&newest, &tags).unwrap(), None);
     }
 
     #[test]

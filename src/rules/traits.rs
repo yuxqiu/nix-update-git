@@ -91,7 +91,7 @@ pub enum Problem {
     },
 
     /// A `# follow:` directive on a `fetchpatch` or `fetchTarball` whose URL
-    /// is not a commit, compare or archive URL of a known forge.
+    /// is no web URL of a known forge ([`crate::forge::WebUrl`]).
     FollowUnrecognizedUrl { url: String },
 
     /// A `# follow:` directive on a git fetcher with no attribute to write
@@ -169,7 +169,7 @@ impl fmt::Display for Problem {
             }
             Self::FollowUnrecognizedUrl { url } => write!(
                 f,
-                "cannot follow {url}: not a commit, compare or archive URL of a known forge"
+                "cannot follow {url}: not a commit, compare or archive URL of a known forge, nor a .tar.gz of a GitHub release"
             ),
             Self::FollowWithoutRef { git_url, fetcher } => write!(
                 f,
