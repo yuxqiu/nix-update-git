@@ -624,6 +624,10 @@ fn quoted_nested_and_computed_keys() {
     assert_eq!(parsed.string("postFetch"), Ok(Some("rm -r x")));
     assert_eq!(parsed.string("rev"), Err(not_literal("rev")));
 
+    let parsed = ParsedAttrs::of(r#"{ env."A_${x}" = "1"; }"#);
+    assert!(!parsed.has_computed_key());
+    assert_eq!(parsed.string("env"), Err(not_literal("env")));
+
     let parsed = ParsedAttrs::of(r#"{ ${"tag"} = "t"; rev = "v1"; }"#);
     assert!(parsed.has_computed_key());
     assert_eq!(parsed.string("rev"), Ok(Some("v1")));
@@ -643,7 +647,7 @@ fn an_attribute_path_is_static_or_computed() {
         paths,
         [
             Some(AttrPath::Static(vec!["a".to_string(), "b".to_string()])),
-            Some(AttrPath::Computed),
+            Some(AttrPath::Computed { named: vec![] }),
             None,
         ]
     );

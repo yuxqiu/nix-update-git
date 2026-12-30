@@ -14,6 +14,7 @@ mod unreproducible;
 mod url;
 
 pub(crate) use attrs::{GitCall, RefAttr, RefValue, read_git_call};
+pub(crate) use hashing::source_tree;
 pub use unreproducible::Unreproducible;
 
 /// Whether a written ref is a full commit id: a SHA-1 object name as `git

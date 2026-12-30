@@ -5,6 +5,7 @@
 use std::cmp::Ordering;
 
 use crate::remote::{Refs, Remote};
+use crate::rules::fetcher::source_tree;
 use crate::rules::follow::VersionPolicy;
 use crate::rules::plan::{self, Plan, SourceAt};
 use crate::rules::traits::{Problem, Update};
@@ -110,7 +111,8 @@ impl SourceRef {
 }
 
 /// The edits for `change`: the version, a ref written out, and the hash when
-/// the source moved or the hash is empty.
+/// the source moved or the hash is empty; the same for the hash of its
+/// dependencies.
 fn plan_edits(call: &DerivationCall, change: &Change) -> Result<Plan, Problem> {
     let (new_version, new_ref) = match change {
         Change::Stays => (None, None),
@@ -130,12 +132,20 @@ fn plan_edits(call: &DerivationCall, change: &Change) -> Result<Plan, Problem> {
         edits.push(call.src.ref_edit(written, new_ref));
     }
     let at = moved_to.map_or_else(|| SourceAt::Current(current.as_deref()), SourceAt::Moved);
-    call.src.plan(edits, at)
+    let plan = call.src.plan(edits, at)?;
+    match &call.dependencies {
+        Some(dependencies) => {
+            dependencies.plan(plan, &call.src.source.repo.git_url, at, |source_ref| {
+                source_tree(&call.src, source_ref)
+            })
+        }
+        None => Ok(plan),
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::remote::HashRequest;
+    use crate::remote::{HashRequest, SourceTree};
     use crate::rules::derivation::extract::try_extract_call;
     use crate::rules::plan::test_support::{FixedRemote, NEW_SRI, apply_node, edit, labels, refs};
     use crate::rules::traits::Problem;
@@ -163,10 +173,10 @@ mod tests {
     const NEW: &str = "2222222222222222222222222222222222222222";
 
     fn archive(rev: &str) -> HashRequest {
-        HashRequest::Tarball {
+        HashRequest::Source(SourceTree::Tarball {
             url: format!("https://github.com/o/r/archive/{rev}.tar.gz"),
             root: TarballRoot::Stripped,
-        }
+        })
     }
 
     #[test]

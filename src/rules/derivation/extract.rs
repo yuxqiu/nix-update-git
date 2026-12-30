@@ -3,8 +3,8 @@
 
 use std::collections::HashMap;
 
-use crate::parser::{AttrPath, NixNode, Scope, StrOrigin, StrValue, TextRange};
-use crate::rules::derivation::{DerivationVersion, MovingSrc, src_description};
+use crate::parser::{NixNode, Scope, StrOrigin, StrValue, TextRange};
+use crate::rules::derivation::{Dependencies, DerivationVersion, MovingSrc, src_description};
 use crate::rules::fetcher::kind::FetcherKind;
 use crate::rules::fetcher::{
     GitCall, RefAttr, RefKey, RefValue, WrittenRef, is_commit_hash, read_git_call,
@@ -22,6 +22,7 @@ pub(super) struct DerivationCall {
     /// The git fetcher call at `src`.
     pub(super) src: GitCall,
     pub(super) policy: VersionPolicy,
+    pub(super) dependencies: Option<Dependencies>,
 }
 
 /// The fetcher's ref attribute and how it relates to the
@@ -91,13 +92,16 @@ pub(super) fn try_extract_call(
     functions: &[&'static str],
     node: &NixNode,
 ) -> Option<Result<DerivationCall, Problem>> {
+    let moving = MovingSrc::of(node, functions)?;
+    let scope = moving.scope();
+    let dependencies = moving.dependencies();
     let MovingSrc {
         function,
         attr_set: arg,
-        lambda_param,
         version,
         src: src_value,
-    } = MovingSrc::of(node, functions)?;
+        ..
+    } = moving;
     let FetcherKind::Git(fetcher) =
         FetcherKind::from_name(&src_value.apply_function_short_name()?)?
     else {
@@ -112,7 +116,6 @@ pub(super) fn try_extract_call(
         Err(problem) => return Some(Err(problem)),
     };
 
-    let scope = scope(&arg, lambda_param.as_deref(), &version.value);
     let src = match read_git_call(fetcher, &src_arg, &scope) {
         Ok(Some(src)) => src,
         Ok(None) => return None,
@@ -131,50 +134,8 @@ pub(super) fn try_extract_call(
         source_ref,
         src,
         policy,
+        dependencies,
     }))
-}
-
-/// The variables the `src` of the derivation argument `arg` may name: the
-/// other plain string attributes of `arg` and its `version`, under each
-/// name they are reachable by: bare when `arg` is `rec`, and
-/// `{lambda_param}.` when it is returned by a lambda.
-fn scope(arg: &NixNode, lambda_param: Option<&str>, version: &str) -> Scope {
-    let mut prefixes = Vec::new();
-    if arg.is_rec_attr_set() {
-        prefixes.push(String::new());
-    }
-    if let Some(param) = lambda_param {
-        prefixes.push(format!("{param}."));
-    }
-    let attrs: Vec<(String, String)> = arg
-        .children()
-        .into_iter()
-        .filter(|child| child.kind() == rnix::SyntaxKind::NODE_ATTRPATH_VALUE)
-        .filter_map(|child| {
-            let Some(AttrPath::Static(segments)) = child.attr_path() else {
-                return None;
-            };
-            let [key] = segments.as_slice() else {
-                return None;
-            };
-            let value = child.attr_value()?.pure_string_content()?;
-            (key != "version").then(|| (key.clone(), value))
-        })
-        .collect();
-    Scope {
-        vars: prefixes
-            .iter()
-            .flat_map(|prefix| {
-                attrs
-                    .iter()
-                    .map(move |(key, value)| (format!("{prefix}{key}"), value.clone()))
-            })
-            .collect(),
-        version_vars: prefixes
-            .iter()
-            .map(|prefix| (format!("{prefix}version"), version.to_string()))
-            .collect(),
-    }
 }
 
 /// The fetcher's ref attribute classified against the derivation's

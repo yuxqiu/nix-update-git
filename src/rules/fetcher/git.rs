@@ -3,14 +3,14 @@
 //! what a `# follow:` directive picks, and the hash of the source at that
 //! ref.
 
-use crate::remote::Remote;
+use crate::remote::{HashRequest, Remote};
 use crate::rules::follow::{RefPolicy, VersionPolicy};
 use crate::rules::plan::{self, HashFields, Plan, SourceAt};
 use crate::rules::traits::{Problem, Update};
 use crate::utils::VersionDetector;
 
 use super::attrs::GitCall;
-use super::hashing::hash_request;
+use super::hashing::source_tree;
 use super::kind::{FetcherKind, GitFetcher};
 use super::{RefKey, WrittenRef, is_commit_hash};
 
@@ -34,7 +34,7 @@ impl GitCall {
             HashFields::of(FetcherKind::Git(fetcher), &self.parsed),
             &self.source.repo.git_url,
             at,
-            |rev| hash_request(self, rev),
+            |rev| source_tree(self, rev).map(HashRequest::Source),
         )
     }
 }
@@ -105,7 +105,7 @@ fn moving_ref<'a>(
 #[cfg(test)]
 mod tests {
     use crate::parser::AttrError;
-    use crate::remote::HashRequest;
+    use crate::remote::{HashRequest, SourceTree};
     use crate::rules::fetcher::Unreproducible;
     use crate::rules::fetcher::extract::{FetcherCall, try_extract_call};
     use crate::rules::plan::test_support::{FixedRemote, NEW_SRI, apply_node, edit, labels, refs};
@@ -146,10 +146,10 @@ mod tests {
         );
         assert_eq!(
             remote.asked(),
-            [HashRequest::Tarball {
+            [HashRequest::Source(SourceTree::Tarball {
                 url: "https://github.com/o/r/archive/refs/tags/v1.1.0.tar.gz".to_string(),
                 root: TarballRoot::Stripped
-            }]
+            })]
         );
     }
 
@@ -257,7 +257,9 @@ mod tests {
         )
         .unwrap();
         assert_eq!(edits, [edit("fetchgit.hash", NEW_SRI)]);
-        assert!(matches!(&remote.asked()[..], [HashRequest::Git(args)] if args.rev == "v1.0.0"));
+        assert!(
+            matches!(&remote.asked()[..], [HashRequest::Source(SourceTree::Git(args))] if args.rev == "v1.0.0")
+        );
     }
 
     #[test]

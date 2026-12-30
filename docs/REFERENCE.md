@@ -24,11 +24,11 @@ nix-update-git check --rule all file.nix
 | `flake-file` | no | — | Inputs a module sets for [flake-file](#flake-file-inputs) |
 | `mk-derivation` | yes | `mkDerivation` | `stdenv.mkDerivation rec { version = ...; src = fetchX { ... }; }` |
 | `build-vim-plugin` | yes | `vimUtils.buildVimPlugin` | Vim/Neovim plugins |
-| `build-rust-package` | no | `buildRustPackage` | Rust packages (note: does not update `cargoHash`/`cargoSha256`) |
+| `build-rust-package` | no | `buildRustPackage` | Rust packages, with their [`cargoHash`](#dependency-hashes) |
 | `build-go-module` | no | `buildGoModule`, `buildGoPackage` | Go modules (note: does not update `vendorHash`) |
 | `build-python-package` | no | `buildPythonPackage`, `buildPythonApplication` | Python packages |
 | `build-dune-package` | no | `buildDunePackage` | OCaml/Dune packages |
-| `build-npm-package` | no | `buildNpmPackage` | Node.js packages |
+| `build-npm-package` | no | `buildNpmPackage` | Node.js packages, with their [`npmDepsHash`](#dependency-hashes) |
 | `build-mix-package` | no | `buildMixPackage` | Elixir packages |
 | `build-rebar3-release` | no | `buildRebar3Release` | Erlang packages |
 | `build-gem` | no | `buildGem` | Ruby gems |
@@ -239,9 +239,22 @@ A call whose source cannot be told without evaluating Nix (an `owner`, `repo`, `
 
 A forge fetcher is hashed from the forge's archive unless an attribute makes its nixpkgs fetcher check the repository out, by that fetcher's own rule: `forceFetchGit`, `leaveDotGit`, `deepClone`, `fetchLFS`, `fetchSubmodules`, a non-empty `rootDir`, `sparseCheckout` or `postCheckout` for GitHub, Gitea, Codeberg and Forgejo; the same without `postCheckout` for Bitbucket; without `fetchLFS`, `rootDir` and `postCheckout` for GitLab; only `fetchSubmodules` for SourceHut; never for Gitiles and repo.or.cz. A git checkout (`fetchgit`, or such a forge fetcher) includes submodules as the fetcher does by default: `fetchgit` checks them out, the `fetchFrom*` fetchers do not, unless `fetchSubmodules` says otherwise. GitLab and Bitbucket check out without `.git` unless `leaveDotGit` says otherwise, as their nixpkgs fetchers pass `leaveDotGit = false`; elsewhere, and where `leaveDotGit = null`, `deepClone` keeps it, as `fetchgit` does. A `rootDir` must stay inside the checkout, also through symlinks (one naming a symlink hashes the symlink, which `fetchgit` moves to the output), and must be a path `fetchgit`'s `mv` can move: not ending in `.`, and not a symlink followed by `/`; it checks out only `rootDir` (or the `sparseCheckout` patterns) in non-cone mode, as `fetchgit` does. The archive is downloaded from the URL the nixpkgs fetcher builds: `archive/refs/tags/<tag>` for a `tag` on GitHub and the Gitea family, the GitLab API's repository archive, and so on. A checkout reads `rev` as nixpkgs' `nix-prefetch-git` does: a lowercase hex string is a commit, `HEAD` and `refs/…` are refs, and any other name is a tag, so a branch is written `refs/heads/<branch>` (`rev = "main"` fails, as it does in nixpkgs). A checkout runs git with an empty home, without your git configuration, and with no variable of the environment it runs in but those the nixpkgs builder gets and git reads (the proxy variables, `NIX_SSL_CERT_FILE`, `GIT_PROXY_COMMAND`, `SOCKS_SERVER`), `PATH` and `TMPDIR`, and those that let it reach a remote the sandbox cannot: CA certificates (`SSL_CERT_FILE`, `SSL_CERT_DIR`, `GIT_SSL_CAINFO`, `GIT_SSL_CAPATH`), a TLS client certificate (`GIT_SSL_CERT`, `GIT_SSL_KEY` and their `_TYPE` and `GIT_SSL_CERT_PASSWORD_PROTECTED`), ssh (`SSH_AUTH_SOCK`, `GIT_SSH_COMMAND`, `GIT_SSH`, `GIT_SSH_VARIANT`) and Kerberos (`KRB5CCNAME`). As in the nixpkgs builder, a git hook's `GIT_DIR` or a `GIT_LFS_SKIP_SMUDGE` set to speed up clones never changes the hash, and the repository the tool runs in is never touched. `FETCHGIT_HTTP_PROXIES`, which nixpkgs' `nix-prefetch-git` turns into per-URL proxies, is not read: set `http_proxy` and the like instead. Tags and branches are listed with your git configuration (`insteadOf`, credential helpers, `~/.netrc`), as Nix fetches flake inputs and `builtins.fetchGit` with it, but never with the configuration of the repository the tool runs in.
 
+### Dependency hashes
+
+When the `src` of a `buildRustPackage` or `buildNpmPackage` moves, or its `cargoHash` or `npmDepsHash` is `""`, and the rule of that function is enabled, the hash is computed from the lockfile in the source: `Cargo.lock`, or `npm-shrinkwrap.json` or else `package-lock.json`, in the directory `sourceRoot` (and `cargoRoot`) names. Every dependency the lockfile names is downloaded, and checked against its checksum there (a git dependency has none, only its commit). `forceGitDeps`, `forceEmptyCache` and `npmDepsFetcherVersion` are followed.
+
+The call itself must have a `version` written as a plain string shaped like a version, and a supported fetcher call as its `src` (for a `fetchTarball`, the `fetcher` rule must be enabled, too). In any other call (`version = "unstable";`, `inherit version;`, `inherit src;` from a `let`, a `fetchCrate`) the dependency hash is not read: it stays as it is, without an error, even when it is `""` or when the `fetcher` rule moves the source defined elsewhere.
+
+nixpkgs reads the lockfile after unpacking and patching the source, which this tool does not do. So a needed dependency hash is an error when the call sets, to other than `""` or `[ ]` (or `null` for `cargoDeps`, `cargoLock`, `cargoVendorDir` and `srcs`):
+
+- for `buildRustPackage`: `cargoPatches`, `depsExtraArgs`, `srcs`, `preUnpack`, `unpackPhase` or `postUnpack`, or `cargoDeps`, `cargoLock` or `cargoVendorDir` next to `cargoHash`;
+- for `buildNpmPackage`: `patches`, `prePatch`, `postPatch` or `srcs`, or `npmDeps` next to `npmDepsHash`.
+
+It is also an error for a `sourceRoot` that needs evaluation, for a computed attribute (`${key} = ...;`, which may be any of these or the hash) unless the call sets `cargoLock` or the like and no hash, for a `src` that is a `builtins.fetchGit` naming a `ref` instead of a `rev`, for a crate from a registry other than crates.io, and for `cargoSha256`, which this tool does not compute. `# pin` leaves such a package alone, unless its dependency hash is `""`. A call without `cargoHash` or `npmDepsHash` moves like any other package: a hash written inside `cargoDeps`, `npmDeps` or `cargoLock.outputHashes` is not updated, in any call.
+
 ### Pinned inputs
 
-`# pin` pins the version: it prevents version updates and `# follow:` resolution, for flake inputs, fetcher calls and derivations alike. An empty `hash`, `sha256` or `outputHash` is still filled at the current ref; an existing non-empty hash is left untouched.
+`# pin` pins the version: it prevents version updates and `# follow:` resolution, for flake inputs, fetcher calls and derivations alike. An empty `hash`, `sha256`, `outputHash`, `cargoHash` or `npmDepsHash` is still filled at the current ref (the last two by their [rules](#dependency-hashes)); an existing non-empty hash is left untouched.
 
 ```nix
 inputs.stable = { # pin

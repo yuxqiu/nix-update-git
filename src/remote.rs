@@ -1,11 +1,12 @@
 //! Everything a run asks of the network.
 //!
-//! A run asks for the refs of a repository and the hash of a source. Rules
-//! get a [`Remote`] and decide from its answers, so
-//! tests can give recorded answers instead of the network's.
+//! A run asks for the refs of a repository, and for the hash of a source or
+//! of its dependencies. Rules get a [`Remote`] and decide from its answers,
+//! so tests can give recorded answers instead of the network's.
 
 use std::collections::HashMap;
 use std::fmt;
+use std::path::Path;
 use std::process::Command;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -13,6 +14,7 @@ use anyhow::{Context, Result, anyhow};
 use nix_prefetch_git::{LOCAL_GIT_ENV, NarHash, PrefetchArgs, nar::hash_path};
 use tempfile::TempDir;
 
+use crate::utils::dependencies::{cargo_deps_hash, npm_deps_hash};
 use crate::utils::{PatchHasher, PatchOptions, TarballRoot, UnpackedTarball, VersionDetector};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -130,25 +132,76 @@ impl Refs {
     }
 }
 
-/// A source whose hash is asked for. Serialized with its kind in `kind`
-/// (`git`, `tarball`, `patch`).
+/// What a hash is asked of. Serialized with its kind in `kind`
+/// (`git`, `tarball`, `patch`, `dependencies`).
 #[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum HashRequest {
-    /// A git checkout, hashed as `nix-prefetch-git` does.
+    /// A patch, normalized as nixpkgs' `fetchpatch` does.
+    Patch { url: String, options: PatchOptions },
+    /// The dependencies a lockfile in the source `src` names.
+    Dependencies { src: SourceTree, lockfile: Lockfile },
+    /// A source itself, serialized as the [`SourceTree`] it is.
+    #[serde(untagged)]
+    Source(SourceTree),
+}
+
+/// A source that unpacks to a directory.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum SourceTree {
+    /// A git checkout, as `nix-prefetch-git` makes it.
     Git(PrefetchArgs),
     /// The unpacked contents of a tarball, from the root `root` says.
     Tarball { url: String, root: TarballRoot },
-    /// A patch, normalized as nixpkgs' `fetchpatch` does.
-    Patch { url: String, options: PatchOptions },
 }
 
-/// The source as a person reads it: the URL, and the rev of a git checkout.
+/// A lockfile in a source.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub struct Lockfile {
+    /// Its directory in the source, `""` for the top.
+    pub dir: String,
+    pub kind: LockfileKind,
+}
+
+/// Whose lockfile it is, and so what is fetched for it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LockfileKind {
+    /// nixpkgs' `fetchCargoVendor`.
+    Cargo,
+    /// nixpkgs' `fetchNpmDeps`.
+    Npm(prefetch_npm_deps::Options),
+}
+
+/// The source as a person reads it.
 impl fmt::Display for HashRequest {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Patch { url, .. } => f.write_str(url),
+            Self::Dependencies { src, .. } => write!(f, "the dependencies of {src}"),
+            Self::Source(src) => write!(f, "{src}"),
+        }
+    }
+}
+
+/// The URL, and the rev of a git checkout.
+impl fmt::Display for SourceTree {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
             Self::Git(args) => write!(f, "{} @ {}", args.url, args.rev),
-            Self::Tarball { url, .. } | Self::Patch { url, .. } => f.write_str(url),
+            Self::Tarball { url, .. } => f.write_str(url),
+        }
+    }
+}
+
+impl SourceTree {
+    /// Fetches the source and gives `read` the directory it unpacks to,
+    /// which is removed afterwards.
+    fn fetch<T>(&self, read: impl FnOnce(&Path) -> Result<T>) -> Result<T> {
+        match self {
+            Self::Git(args) => read(nix_prefetch_git::checkout(args)?.path()),
+            Self::Tarball { url, root } => read(UnpackedTarball::download(url, *root)?.path()),
         }
     }
 }
@@ -161,7 +214,7 @@ pub trait Remote: Sync {
     /// Returns an error if the repository cannot be listed.
     fn refs(&self, url: &str) -> Result<Arc<Refs>>;
 
-    /// The NAR hash of the source `request` names.
+    /// The NAR hash of what `request` names.
     ///
     /// # Errors
     ///
@@ -225,13 +278,19 @@ impl Remote for LiveRemote {
 
     fn hash(&self, request: &HashRequest) -> Result<NarHash> {
         answer_once(&self.hashes, request, || match request {
-            HashRequest::Git(args) => nix_prefetch_git::prefetch(args)
-                .map(|result| result.hash)
-                .map_err(|e| anyhow!("{e}")),
-            HashRequest::Tarball { url, root } => {
-                Ok(hash_path(UnpackedTarball::download(url, *root)?.path())?)
-            }
             HashRequest::Patch { url, options } => PatchHasher::hash_patch_url(url, options),
+            HashRequest::Source(src) => src.fetch(|path| Ok(hash_path(path)?)),
+            HashRequest::Dependencies { src, lockfile } => src.fetch(|path| {
+                // Also answers the hash of `src` itself, so a source asked
+                // for after its dependencies is fetched once.
+                answer_once(&self.hashes, &HashRequest::Source(src.clone()), || {
+                    Ok(hash_path(path)?)
+                })?;
+                match &lockfile.kind {
+                    LockfileKind::Cargo => cargo_deps_hash(path, &lockfile.dir),
+                    LockfileKind::Npm(options) => npm_deps_hash(path, &lockfile.dir, options),
+                }
+            }),
         })
     }
 }

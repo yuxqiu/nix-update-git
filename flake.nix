@@ -18,10 +18,13 @@
       forAllSystems = nixpkgs.lib.genAttrs supportedSystems;
       pkgsFor = system: import nixpkgs { inherit system; };
       # The programs nix-update-git runs: git, and git-lfs for `fetchLFS`,
-      # which nixpkgs' fetchgit also fetches with.
+      # which nixpkgs' fetchgit also fetches with, and GNU tar and gzip, which
+      # its prefetch-npm-deps packs npm git dependencies with.
       runtimeDepsFor = pkgs: [
         pkgs.git
         pkgs.git-lfs
+        pkgs.gnutar
+        pkgs.gzip
       ];
 
       # nix-update-git built from `pkgs`, so its dependencies come from that

@@ -152,11 +152,14 @@ impl NixNode {
             return None;
         }
         let attrpath = rnix::ast::AttrpathValue::cast(self.node.clone())?.attrpath()?;
-        let segments = attrpath
-            .attrs()
-            .map(|attr| self.attr_name(&attr))
-            .collect::<Option<_>>();
-        Some(segments.map_or(AttrPath::Computed, AttrPath::Static))
+        let mut segments = Vec::new();
+        for attr in attrpath.attrs() {
+            match self.attr_name(&attr) {
+                Some(name) => segments.push(name),
+                None => return Some(AttrPath::Computed { named: segments }),
+            }
+        }
+        Some(AttrPath::Static(segments))
     }
 
     /// The name one segment of an attribute path spells (`a`, `"a"`), or
@@ -376,7 +379,13 @@ impl NixNode {
             }
             match child.attr_path() {
                 None => {}
-                Some(AttrPath::Computed) => parsed.computed_key = true,
+                // `a.${x} = ...` sets `a`, whatever `x` is.
+                Some(AttrPath::Computed { named }) => match named.into_iter().next() {
+                    Some(first) => {
+                        parsed.attrs.insert(first, Attr::Expression);
+                    }
+                    None => parsed.computed_key = true,
+                },
                 Some(AttrPath::Static(segments)) => match segments.as_slice() {
                     [key] => {
                         let value = child.attr_value().map_or(Attr::Expression, |value| {
@@ -532,8 +541,9 @@ pub enum AttrPath {
     /// The segments, each named or a plain string.
     Static(Vec<String>),
     /// A segment is computed (`${x}`, or a string that interpolates), so
-    /// the key cannot be known without evaluation.
-    Computed,
+    /// the path cannot be known without evaluation. `named` are the segments
+    /// before it.
+    Computed { named: Vec<String> },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -596,8 +606,8 @@ pub struct ParsedAttrs {
     /// Whether a key is computed (`${x} = ...;`): it may be any key, so no
     /// key can be read as unset.
     computed_key: bool,
-    /// The keys for which `null` reads as unset: those the fetcher takes
-    /// `null` as its default for.
+    /// The keys for which `null` reads as unset: those the called
+    /// function takes `null` as its default for.
     nullable_keys: &'static [&'static str],
 }
 
@@ -607,11 +617,11 @@ pub enum AttrError {
     /// Its value, or with a computed key possibly the key itself, cannot be
     /// read without evaluating Nix.
     NotLiteral(String),
-    /// It is `null`, which the fetcher does not take as its default.
+    /// It is `null`, which the called function does not take as its default.
     Null(String),
     /// It is a literal of another type.
     NotA { key: String, expected: &'static str },
-    /// It is unset, and the fetcher has no default for it.
+    /// It is unset, and the called function has no default for it.
     Unset(String),
 }
 

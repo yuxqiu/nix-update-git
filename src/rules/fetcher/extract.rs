@@ -9,7 +9,7 @@
 //! where the source is, and its ref or URL never moves.
 
 use crate::parser::{NixNode, Scope};
-use crate::rules::derivation::{self, DerivationVersion, MovingSrc};
+use crate::rules::derivation::{self, Dependencies, DerivationVersion, MovingSrc};
 use crate::rules::derivation_functions;
 use crate::rules::follow::{RefPolicy, VersionPolicy};
 use crate::rules::traits::Problem;
@@ -49,6 +49,7 @@ pub(super) struct SrcOf {
     /// The function's short name, e.g. `mkDerivation`.
     pub(super) function: &'static str,
     pub(super) version: DerivationVersion,
+    pub(super) dependencies: Option<Dependencies>,
 }
 
 /// The fetcher call `node` is, or `None` when it is no call this rule
@@ -67,16 +68,12 @@ pub(super) fn try_extract_call(
     let site = Site::of(node, enabled);
     match (kind, site) {
         (FetcherKind::Git(_), Site::MovingSrc(..)) => None,
-        (FetcherKind::Url(fetcher), Site::MovingSrc(owner, version)) => {
+        (FetcherKind::Url(fetcher), Site::MovingSrc(owner, src_of)) => {
             Some(read_url_call(fetcher, &arg).transpose()?.and_then(|call| {
                 let policy = RefPolicy::read_without_follow(
                     &[&arg, node, &owner.attr_set, &owner.call],
                     &derivation::src_description(kind.name(), owner.function),
                 )?;
-                let src_of = SrcOf {
-                    function: owner.function,
-                    version,
-                };
                 Ok(FetcherCall::Url(call, Placement::SrcOf(src_of, policy)))
             }))
         }
@@ -113,8 +110,8 @@ fn read_standalone(
 enum Site {
     /// Not the `src` of a derivation call.
     Standalone,
-    /// The `src` of a derivation an enabled rule moves, at this `version`.
-    MovingSrc(OwningDerivation, DerivationVersion),
+    /// The `src` of a derivation an enabled rule moves.
+    MovingSrc(OwningDerivation, SrcOf),
     /// The `src` of a derivation no enabled rule moves.
     PinnedSrc(OwningDerivation),
 }
@@ -127,7 +124,15 @@ impl Site {
             return Self::Standalone;
         };
         match MovingSrc::of(&owner.call, enabled) {
-            Some(moving) => Self::MovingSrc(owner, moving.version),
+            Some(moving) => {
+                let dependencies = moving.dependencies();
+                let src_of = SrcOf {
+                    function: moving.function,
+                    version: moving.version,
+                    dependencies,
+                };
+                Self::MovingSrc(owner, src_of)
+            }
             None => Self::PinnedSrc(owner),
         }
     }

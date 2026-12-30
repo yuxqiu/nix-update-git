@@ -56,7 +56,7 @@ Both build nix-update-git from your nixpkgs, so your overlays and pinned package
 cargo install --git https://github.com/yuxqiu/nix-update-git
 ```
 
-The installed program requires `git` on `PATH` at runtime, and `git-lfs` for a call with `fetchLFS = true` (the Nix package brings both).
+The installed program requires `git` on `PATH` at runtime, `git-lfs` for a call with `fetchLFS = true`, and GNU `tar` and `gzip` for an `npmDepsHash` whose lockfile names a git dependency (the Nix package brings them all).
 
 ## Usage
 
@@ -150,10 +150,11 @@ nix-update-git check --rule flake --rule fetcher --rule build-rust-package packa
 nix-update-git update --rule all
 ```
 
-Some package-builder rules are opt-in because they do not update auxiliary
-dependency hashes such as `cargoHash` or `vendorHash`. While such a rule is
-off, the `src` of its functions keeps its ref or URL; only an empty hash
-there is filled. The
+The other package-builder rules are opt-in. `build-rust-package` and
+`build-npm-package` also update `cargoHash` and `npmDepsHash`, which downloads
+every dependency the lockfile names; the rest do not update dependency hashes
+such as `vendorHash`. While a package-builder rule is off, the `src` of its
+functions keeps its ref or URL; only an empty hash there is filled. The
 [rule reference](docs/REFERENCE.md#available-rules) lists every rule and its
 default status.
 

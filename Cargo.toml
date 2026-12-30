@@ -53,6 +53,9 @@ ureq = "3"
 patchkit = "0.2"
 tempfile = { workspace = true }
 nix-prefetch-git = { path = "nix-prefetch-git" }
+prefetch-npm-deps = { path = "prefetch-npm-deps" }
+sha2 = "0.10"
+toml = "0.9"
 gix-quote = "0.7"
 bstr = "1"
 globset = "0.4"

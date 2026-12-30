@@ -4,8 +4,9 @@
 //!
 //! A rule extracts a typed description of its source from the syntax,
 //! decides in plain code from that description and the refs, and returns a
-//! [`Plan`]; [`Plan::finish`] asks the remote for the one hash the plan
-//! needs and writes it into every hash attribute of the call.
+//! [`Plan`]; [`Plan::finish`] asks the remote for the hashes the plan
+//! needs (the source's, and its dependencies') and writes each into its
+//! attributes.
 
 use std::sync::Arc;
 
@@ -13,6 +14,7 @@ use nix_prefetch_git::NarHash;
 
 use crate::parser::{AttrError, ParsedAttrs, TextRange};
 use crate::remote::{HashRequest, Refs, Remote};
+use crate::rules::fetcher::Unreproducible;
 use crate::rules::fetcher::kind::FetcherKind;
 use crate::rules::traits::{Problem, Update};
 
@@ -26,17 +28,17 @@ pub fn refs(remote: &dyn Remote, git_url: &str) -> Result<Arc<Refs>, Problem> {
         })
 }
 
-/// One hash attribute of a fetcher call.
+/// One hash attribute of a call.
 struct HashField {
     key: &'static str,
     range: TextRange,
     empty: bool,
 }
 
-/// The hash attributes a fetcher call writes, each from the same NAR hash:
-/// those of `FetcherKind::hash_keys` the call sets.
+/// The hash attributes a call sets for one source, each written from the same
+/// NAR hash.
 pub struct HashFields {
-    fetcher: &'static str,
+    function: &'static str,
     /// The hash attributes written as string literals.
     fields: Vec<HashField>,
     /// A hash attribute set that no edit can update.
@@ -48,42 +50,15 @@ pub struct HashFields {
 enum Unwritable {
     /// Set without a string literal (`hash = srcHash;`, `inherit hash;`).
     NotLiteral(&'static str),
-    /// One of `FetcherKind::uncomputed_hash_keys` set to other than `""`, or
-    /// `outputHashAlgo` naming an algorithm other than SHA-256.
+    /// One of the `uncomputed` keys of [`HashFields::read`] set to other than
+    /// `""`, or `outputHashAlgo` naming an algorithm other than SHA-256.
     NotComputed(&'static str),
 }
 
 impl HashFields {
+    /// The hash attributes of a call of the fetcher `kind`.
     #[must_use]
     pub fn of(kind: FetcherKind, parsed: &ParsedAttrs) -> Self {
-        let set = || {
-            kind.hash_keys()
-                .iter()
-                .copied()
-                .filter(|&key| parsed.get(key).is_some())
-        };
-        let fields = set()
-            .filter_map(|key| {
-                let (value, range) = parsed.written(key)?;
-                Some(HashField {
-                    key,
-                    range,
-                    empty: value.is_empty(),
-                })
-            })
-            .collect();
-        let not_literal = || {
-            set()
-                .find(|&key| parsed.written(key).is_none())
-                .map(Unwritable::NotLiteral)
-        };
-        let other_algorithm = || {
-            kind.uncomputed_hash_keys()
-                .iter()
-                .copied()
-                .find(|&key| parsed.get(key).is_some() && parsed.string(key) != Ok(Some("")))
-                .map(Unwritable::NotComputed)
-        };
         // `outputHashAlgo` matters only next to `outputHash`: nixpkgs
         // `lib/fetchers.nix` `normalizeHash` replaces it when `hash` or
         // `sha256` is given, and `fetchurl/default.nix` reads it only when
@@ -103,12 +78,56 @@ impl HashFields {
                 Ok(Some(_)) | Err(_) => Some(Unwritable::NotComputed(KEY)),
             }
         };
+        let mut fields = Self::read(
+            kind.name(),
+            kind.hash_keys(),
+            kind.uncomputed_hash_keys(),
+            parsed,
+        );
+        fields.unwritable = fields.unwritable.or_else(output_hash_algo);
+        fields
+    }
+
+    /// The hash attributes `keys` a call of `function` sets in `parsed`;
+    /// `uncomputed` are those asking for a hash this tool does not compute.
+    #[must_use]
+    pub fn read(
+        function: &'static str,
+        keys: &[&'static str],
+        uncomputed: &[&'static str],
+        parsed: &ParsedAttrs,
+    ) -> Self {
+        let set = || {
+            keys.iter()
+                .copied()
+                .filter(|&key| parsed.get(key).is_some())
+        };
+        let fields = set()
+            .filter_map(|key| {
+                let (value, range) = parsed.written(key)?;
+                Some(HashField {
+                    key,
+                    range,
+                    empty: value.is_empty(),
+                })
+            })
+            .collect();
+        let not_literal = || {
+            set()
+                .find(|&key| parsed.written(key).is_none())
+                .map(Unwritable::NotLiteral)
+        };
+        let other_algorithm = || {
+            uncomputed
+                .iter()
+                .copied()
+                .find(|&key| parsed.get(key).is_some() && parsed.string(key) != Ok(Some("")))
+                .map(Unwritable::NotComputed)
+        };
         Self {
-            fetcher: kind.name(),
+            function,
             fields,
-            unwritable: not_literal()
-                .or_else(other_algorithm)
-                .or_else(output_hash_algo),
+            unwritable: not_literal().or_else(other_algorithm),
         }
     }
 
@@ -134,7 +153,7 @@ impl HashFields {
                 } else {
                     &hash.sri
                 };
-                Update::string_literal(self.fetcher, field.key, value, field.range)
+                Update::string_literal(self.function, field.key, value, field.range)
             })
             .collect()
     }
@@ -146,6 +165,54 @@ struct Rehash {
     fields: HashFields,
 }
 
+impl Rehash {
+    /// The new hash the attributes `fields` of a call need. When the source
+    /// at `url` moved or one of `fields` is empty, that is its hash where
+    /// `at` says it is, as `request` builds it, or
+    /// `Problem::HashNotReproducible` when it cannot. With nothing to hash
+    /// at, that is `Problem::NothingToHash`; with a hash attribute no edit
+    /// can update, `Problem::HashNotLiteral` or `Problem::HashNotComputed`.
+    fn needed(
+        fields: HashFields,
+        url: &str,
+        at: SourceAt<'_>,
+        request: impl FnOnce(&str) -> Result<HashRequest, Unreproducible>,
+    ) -> Result<Option<Self>, Problem> {
+        let at = match at {
+            _ if fields.is_empty() => return Ok(None),
+            SourceAt::Moved(at) => at,
+            SourceAt::Current(at) if fields.has_empty() => {
+                at.ok_or_else(|| Problem::NothingToHash {
+                    url: url.to_string(),
+                })?
+            }
+            SourceAt::Current(_) => return Ok(None),
+        };
+        let url = url.to_string();
+        match fields.unwritable {
+            Some(Unwritable::NotLiteral(key)) => return Err(Problem::HashNotLiteral { url, key }),
+            Some(Unwritable::NotComputed(key)) => {
+                return Err(Problem::HashNotComputed { url, key });
+            }
+            None => {}
+        }
+        let request = request(at).map_err(|reason| Problem::HashNotReproducible { url, reason })?;
+        Ok(Some(Self { request, fields }))
+    }
+
+    /// The edits writing the hash `remote` gives.
+    fn edits(self, remote: &dyn Remote) -> Result<Vec<Update>, Problem> {
+        let Self { request, fields } = self;
+        match remote.hash(&request) {
+            Ok(hash) => Ok(fields.edits(&hash)),
+            Err(source) => Err(Problem::HashPrefetchFailed {
+                request: Box::new(request),
+                source,
+            }),
+        }
+    }
+}
+
 /// Where a source is once its plan's edits are written.
 #[derive(Clone, Copy)]
 pub enum SourceAt<'a> {
@@ -155,74 +222,54 @@ pub enum SourceAt<'a> {
     Current(Option<&'a str>),
 }
 
-/// What a rule decided for one source: its edits, and the hash they need.
+/// What a rule decided for one source: its edits, and the hashes they need.
 pub struct Plan {
     edits: Vec<Update>,
-    rehash: Option<Rehash>,
+    source: Option<Rehash>,
+    dependencies: Option<Rehash>,
 }
 
 impl Plan {
-    /// A plan that writes `edits` and no hash.
-    const fn edits_only(edits: Vec<Update>) -> Self {
-        Self {
-            edits,
-            rehash: None,
-        }
-    }
-
-    /// The plan for a source at `source_url` with `edits`. When the source
-    /// moved or one of its hash attributes `fields` is empty, the plan also
-    /// asks for the hash of the source where `at` says it is, as `request`
-    /// builds it, or the problem `request` returns when it cannot build one.
-    /// With nothing to hash at, that is `Problem::NothingToHash`; with a
-    /// hash attribute no edit can update, `Problem::HashNotLiteral` or
-    /// `Problem::HashNotComputed`.
+    /// The plan for a source at `source_url` with `edits`, and the new hash
+    /// `fields` need ([`Rehash::needed`]).
     pub fn new(
         edits: Vec<Update>,
         fields: HashFields,
         source_url: &str,
         at: SourceAt<'_>,
-        request: impl FnOnce(&str) -> Result<HashRequest, Problem>,
+        request: impl FnOnce(&str) -> Result<HashRequest, Unreproducible>,
     ) -> Result<Self, Problem> {
-        let at = match at {
-            _ if fields.is_empty() => return Ok(Self::edits_only(edits)),
-            SourceAt::Moved(at) => at,
-            SourceAt::Current(at) if fields.has_empty() => {
-                at.ok_or_else(|| Problem::NothingToHash {
-                    url: source_url.to_string(),
-                })?
-            }
-            SourceAt::Current(_) => return Ok(Self::edits_only(edits)),
-        };
-        let url = source_url.to_string();
-        match fields.unwritable {
-            Some(Unwritable::NotLiteral(key)) => return Err(Problem::HashNotLiteral { url, key }),
-            Some(Unwritable::NotComputed(key)) => {
-                return Err(Problem::HashNotComputed { url, key });
-            }
-            None => {}
-        }
-        let request = request(at)?;
         Ok(Self {
             edits,
-            rehash: Some(Rehash { request, fields }),
+            source: Rehash::needed(fields, source_url, at, request)?,
+            dependencies: None,
         })
     }
 
-    /// Every edit of the plan, the new hash included. When the hash cannot
+    /// This plan with the new hash of the source's dependencies `fields`
+    /// need ([`Rehash::needed`]); `url` says whose they are.
+    pub fn with_dependencies(
+        self,
+        fields: HashFields,
+        url: &str,
+        at: SourceAt<'_>,
+        request: impl FnOnce(&str) -> Result<HashRequest, Unreproducible>,
+    ) -> Result<Self, Problem> {
+        Ok(Self {
+            dependencies: Rehash::needed(fields, url, at, request)?,
+            ..self
+        })
+    }
+
+    /// Every edit of the plan, the new hashes included. When a hash cannot
     /// be computed, no edit is kept: a ref never moves without its hash.
     pub fn finish(self, remote: &dyn Remote) -> Result<Vec<Update>, Problem> {
-        let Self { mut edits, rehash } = self;
-        if let Some(Rehash { request, fields }) = rehash {
-            let hash = remote
-                .hash(&request)
-                .map_err(|source| Problem::HashPrefetchFailed {
-                    request: Box::new(request),
-                    source,
-                })?;
-            edits.extend(fields.edits(&hash));
-        }
-        Ok(edits)
+        let edits_of = |rehash: Option<Rehash>| rehash.map_or(Ok(vec![]), |r| r.edits(remote));
+        // The dependencies first: `LiveRemote` fetches their source for them,
+        // and then has its hash, too.
+        let dependencies = edits_of(self.dependencies)?;
+        let source = edits_of(self.source)?;
+        Ok([self.edits, source, dependencies].concat())
     }
 }
 

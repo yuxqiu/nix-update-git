@@ -4,7 +4,8 @@
 
 use crate::forge::WebUrl;
 use crate::parser::ParsedAttrs;
-use crate::remote::{HashRequest, NewRef, Remote};
+use crate::remote::{HashRequest, NewRef, Remote, SourceTree};
+use crate::rules::derivation::Dependencies;
 use crate::rules::follow::{RefPolicy, VersionPolicy};
 use crate::rules::plan::{self, HashFields, Plan, SourceAt};
 use crate::rules::traits::{Problem, Update};
@@ -50,7 +51,16 @@ pub(super) fn check(
         edits.push(version_edit(src_of, url, web, new_ref)?);
     }
     let new_url = moved.map(|(web, new_ref)| web.replace_ref(&new_ref));
-    decide(edits, parsed, fetcher, url, new_url.as_deref())?.finish(remote)
+    let dependencies = src_of.and_then(|src_of| src_of.dependencies.as_ref());
+    decide(
+        edits,
+        parsed,
+        dependencies,
+        fetcher,
+        url,
+        new_url.as_deref(),
+    )?
+    .finish(remote)
 }
 
 /// The edit moving the version of the derivation `src_of` with its URL,
@@ -91,11 +101,14 @@ fn moving_web_url<'a>(
 }
 
 /// The edits once the URL has moved to `new_url` (or stayed): `edits`, the
-/// URL, and the hash when it went stale or is empty. A patch whose hash is
-/// needed but cannot be computed here is `Problem::HashNotReproducible`.
+/// URL, and the hash when it went stale or is empty; the same for the hash of
+/// `dependencies`, those of the derivation the call is the `src` of. A patch
+/// whose hash is needed but cannot be computed here is
+/// `Problem::HashNotReproducible`.
 fn decide(
     mut edits: Vec<Update>,
     parsed: &ParsedAttrs,
+    dependencies: Option<&Dependencies>,
     fetcher: UrlFetcher,
     url: &str,
     new_url: Option<&str>,
@@ -112,20 +125,29 @@ fn decide(
     }
     let current = (!url.is_empty()).then_some(url);
     let at = new_url.map_or(SourceAt::Current(current), SourceAt::Moved);
-    Plan::new(edits, HashFields::of(kind, parsed), url, at, |at| {
-        let at = at.to_string();
-        match fetcher {
-            UrlFetcher::FetchTarball => Ok(HashRequest::Tarball {
-                url: at,
-                root: TarballRoot::StrippedIfOneDirectory,
+    let tarball = |at: &str| SourceTree::Tarball {
+        url: at.to_string(),
+        root: TarballRoot::StrippedIfOneDirectory,
+    };
+    let plan = Plan::new(
+        edits,
+        HashFields::of(kind, parsed),
+        url,
+        at,
+        |at| match fetcher {
+            UrlFetcher::FetchTarball => Ok(HashRequest::Source(tarball(at))),
+            UrlFetcher::FetchPatch => patch_options(parsed).map(|options| HashRequest::Patch {
+                url: at.to_string(),
+                options,
             }),
-            UrlFetcher::FetchPatch => patch_options(parsed)
-                .map(|options| HashRequest::Patch { url: at, options })
-                .map_err(|reason| Problem::HashNotReproducible {
-                    url: url.to_string(),
-                    reason,
-                }),
-        }
+        },
+    )?;
+    let Some(dependencies) = dependencies else {
+        return Ok(plan);
+    };
+    dependencies.plan(plan, url, at, |at| match fetcher {
+        UrlFetcher::FetchTarball => Ok(tarball(at)),
+        UrlFetcher::FetchPatch => Err(Unreproducible::PatchSource),
     })
 }
 
@@ -192,7 +214,11 @@ mod tests {
         name: &str,
         remote: &FixedRemote,
     ) -> Result<Vec<(String, String)>, Problem> {
-        let call = try_extract_call(&apply_node(source, name), &["mkDerivation"]).unwrap()?;
+        let call = try_extract_call(
+            &apply_node(source, name),
+            &["mkDerivation", "buildRustPackage"],
+        )
+        .unwrap()?;
         let FetcherCall::Url(call, placement) = &call else {
             panic!("{name} is not a URL fetcher");
         };
@@ -226,10 +252,10 @@ mod tests {
         );
         assert_eq!(
             remote.asked(),
-            [HashRequest::Tarball {
+            [HashRequest::Source(SourceTree::Tarball {
                 url: new_url.to_string(),
                 root: TarballRoot::StrippedIfOneDirectory
-            }]
+            })]
         );
     }
 
@@ -271,10 +297,10 @@ mod tests {
         );
         assert_eq!(
             remote.asked(),
-            [HashRequest::Tarball {
+            [HashRequest::Source(SourceTree::Tarball {
                 url: new_url,
                 root: TarballRoot::StrippedIfOneDirectory
-            }]
+            })]
         );
     }
 
@@ -470,6 +496,32 @@ mod tests {
                 "{old_tag}"
             );
         }
+    }
+
+    #[test]
+    fn a_url_at_a_derivation_src_moves_the_dependency_hash() {
+        let source = r#"buildRustPackage {
+  version = "1.0.0";
+  src = fetchTarball { url = "https://github.com/o/r/archive/v1.0.0.tar.gz"; sha256 = "old"; };
+  cargoHash = "sha256-old";
+}"#;
+        let remote = FixedRemote::new(refs(&[("v1.2.0", SHA)]));
+        assert_eq!(
+            check(source, "fetchTarball", &remote).unwrap(),
+            [
+                edit("buildRustPackage.version", "1.2.0"),
+                edit(
+                    "fetchTarball.url",
+                    "https://github.com/o/r/archive/v1.2.0.tar.gz"
+                ),
+                edit("fetchTarball.sha256", NEW_NIX32),
+                edit("buildRustPackage.cargoHash", NEW_SRI),
+            ]
+        );
+        assert!(matches!(
+            &remote.asked()[..],
+            [HashRequest::Dependencies { src, .. }, HashRequest::Source(source)] if src == source
+        ));
     }
 
     #[test]

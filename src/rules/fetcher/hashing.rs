@@ -1,4 +1,4 @@
-//! What to ask the remote for to hash a git fetcher's source at a rev: the
+//! What to fetch for a git fetcher's source at a rev: the
 //! forge's archive (a tarball) when the fetcher downloads one, otherwise a
 //! git checkout with the fetcher's options.
 
@@ -6,8 +6,7 @@ use nix_prefetch_git::PrefetchArgs;
 
 use crate::forge::{ArchiveRev, CheckoutRule, DownloadRule, Forge, UnsetCheckoutArgs};
 use crate::parser::{AttrError, ParsedAttrs};
-use crate::remote::HashRequest;
-use crate::rules::traits::Problem;
+use crate::remote::SourceTree;
 use crate::utils::TarballRoot;
 
 use super::RefKey;
@@ -15,47 +14,39 @@ use super::attrs::GitCall;
 use super::kind::GitFetcher;
 use super::unreproducible::{Unreproducible, require_default};
 
-/// The hash request for the source of `call` at `rev`: the forge's archive
+/// What to fetch for the source of `call` at `rev`: the forge's archive
 /// when the fetcher downloads one, else a git checkout. An attribute that
 /// changes what nixpkgs hashes on that path, set to other than its default
-/// or to a value that cannot be read, is `Problem::HashNotReproducible`.
-pub fn hash_request(call: &GitCall, rev: &str) -> Result<HashRequest, Problem> {
+/// or to a value that cannot be read, is `Unreproducible`.
+pub fn source_tree(call: &GitCall, rev: &str) -> Result<SourceTree, Unreproducible> {
     let GitCall { source, parsed } = call;
     let (fetcher, repo) = (source.fetcher, &source.repo);
-    let git_url = &repo.git_url;
-    let not_reproducible = |reason| Problem::HashNotReproducible {
-        url: git_url.clone(),
-        reason,
-    };
     let download = match fetcher {
-        GitFetcher::Forge(forge) => {
-            Download::of(forge, parsed).map_err(|error| not_reproducible(error.into()))?
-        }
+        GitFetcher::Forge(forge) => Download::of(forge, parsed)?,
         GitFetcher::FetchGit => Download::Checkout(UnsetCheckoutArgs::FETCHGIT),
-        // `FetcherKind::hash_keys` is empty for `builtins.fetchGit` and its
-        // `narHash` is in `uncomputed_hash_keys`, so `Plan::new` writes no
-        // hash or refuses before asking for one (tests in `git.rs`:
-        // `follow_writes_the_branch_head_into_rev_of_builtins_fetch_git`,
-        // `a_nar_hash_of_builtins_fetch_git_is_a_problem_when_the_ref_moves`).
-        GitFetcher::BuiltinsFetchGit => {
-            unreachable!("no plan asks for the hash of a builtins.fetchGit source")
-        }
+        // Fetched only for the lockfile in it: no hash of the source itself
+        // is written (`FetcherKind::hash_keys`). Its `ref` names a branch,
+        // whose lockfile changes without the call.
+        GitFetcher::BuiltinsFetchGit => match source.ref_attr.as_ref().map(|attr| attr.key) {
+            Some(RefKey::Ref) => return Err(Unreproducible::Sets("ref")),
+            _ => Download::Checkout(UnsetCheckoutArgs::WITHOUT_SUBMODULES),
+        },
     };
     match download {
         Download::Archive(forge) => {
-            let root = archive_root(parsed, forge.download_rule()).map_err(not_reproducible)?;
+            let root = archive_root(parsed, forge.download_rule())?;
             let rev = match source.ref_attr.as_ref().map(|ref_attr| ref_attr.key) {
                 Some(RefKey::Tag) => ArchiveRev::Tag(rev),
                 _ => ArchiveRev::Rev(rev),
             };
-            Ok(HashRequest::Tarball {
+            Ok(SourceTree::Tarball {
                 url: forge.archive_url(&repo.archive_base, rev),
                 root,
             })
         }
-        Download::Checkout(unset) => checkout_args(unset, parsed, git_url, rev)
-            .map(HashRequest::Git)
-            .map_err(not_reproducible),
+        Download::Checkout(unset) => {
+            checkout_args(unset, parsed, &repo.git_url, rev).map(SourceTree::Git)
+        }
     }
 }
 
@@ -190,9 +181,9 @@ mod tests {
         }
     }
 
-    /// The hash request of a call of `fetcher` with argument `attrs`, at
+    /// What is fetched for a call of `fetcher` with argument `attrs`, at
     /// `rev`, from the repository it names.
-    fn request(fetcher: &str, attrs: &str, rev: &str) -> Result<HashRequest, Problem> {
+    fn request(fetcher: &str, attrs: &str, rev: &str) -> Result<SourceTree, Unreproducible> {
         let root = NixFile::parse(attrs).unwrap().root_node();
         let attr_set = root
             .traverse()
@@ -201,36 +192,33 @@ mod tests {
         let call = read_git_call(kind(fetcher), &attr_set, &Scope::default())
             .expect("a readable call")
             .expect("a call this tool reads");
-        hash_request(&call, rev)
+        source_tree(&call, rev)
     }
 
     fn tarball(fetcher: &str, attrs: &str, rev: &str) -> (String, TarballRoot) {
         match request(fetcher, attrs, rev).unwrap() {
-            HashRequest::Tarball { url, root } => (url, root),
-            other => panic!("expected a tarball, got {other:?}"),
+            SourceTree::Tarball { url, root } => (url, root),
+            other @ SourceTree::Git(_) => panic!("expected a tarball, got {other:?}"),
         }
     }
 
     fn is_archive(fetcher: &str, attrs: &str) -> bool {
         matches!(
             request(fetcher, attrs, "v1"),
-            Ok(HashRequest::Tarball { .. })
+            Ok(SourceTree::Tarball { .. })
         )
     }
 
     fn checkout(fetcher: &str, attrs: &str) -> PrefetchArgs {
         match request(fetcher, attrs, "v1").unwrap() {
-            HashRequest::Git(args) => args,
-            other => panic!("expected a git checkout, got {other:?}"),
+            SourceTree::Git(args) => args,
+            other @ SourceTree::Tarball { .. } => panic!("expected a git checkout, got {other:?}"),
         }
     }
 
     /// Why `request` refuses the call.
     fn refusal(fetcher: &str, attrs: &str) -> Option<Unreproducible> {
-        match request(fetcher, attrs, "v1") {
-            Err(Problem::HashNotReproducible { reason, .. }) => Some(reason),
-            _ => None,
-        }
+        request(fetcher, attrs, "v1").err()
     }
 
     const GH: &str = r#"owner = "o"; repo = "r";"#;
@@ -539,7 +527,7 @@ mod tests {
                 ),
                 "v1"
             ),
-            Ok(HashRequest::Git(_))
+            Ok(SourceTree::Git(_))
         ));
     }
 

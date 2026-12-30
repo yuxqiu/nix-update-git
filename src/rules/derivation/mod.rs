@@ -1,10 +1,12 @@
 mod core;
+mod dependencies;
 mod extract;
 mod resolve;
 
 pub use core::DerivationRule;
+pub(crate) use dependencies::Dependencies;
 
-use crate::parser::{ArgumentSet, NixNode, TextRange};
+use crate::parser::{ArgumentSet, AttrPath, NixNode, Scope, TextRange};
 use crate::rules::traits::Update;
 use crate::utils::VersionDetector;
 
@@ -41,6 +43,59 @@ impl MovingSrc {
             version,
             src,
         })
+    }
+
+    /// The variables the attributes of the call may name: its other plain
+    /// string attributes and its `version`, under each name they are
+    /// reachable by ([`Self::attr_prefixes`]).
+    pub(crate) fn scope(&self) -> Scope {
+        let attrs: Vec<(String, String)> = self
+            .attr_set
+            .children()
+            .into_iter()
+            .filter_map(|child| {
+                let Some(AttrPath::Static(segments)) = child.attr_path() else {
+                    return None;
+                };
+                let [key] = segments.as_slice() else {
+                    return None;
+                };
+                let value = child.attr_value()?.pure_string_content()?;
+                (key != "version").then(|| (key.clone(), value))
+            })
+            .collect();
+        let mut scope = Scope::default();
+        for prefix in self.attr_prefixes() {
+            let named = |(key, value): &(String, String)| (format!("{prefix}{key}"), value.clone());
+            scope.vars.extend(attrs.iter().map(named));
+            let version = self.version.value.clone();
+            scope
+                .version_vars
+                .insert(format!("{prefix}version"), version);
+        }
+        scope
+    }
+
+    /// What an attribute of the call is named after inside it: nothing when
+    /// the set is `rec`, and `{lambda_param}.` when a lambda returns it.
+    fn attr_prefixes(&self) -> Vec<String> {
+        let bare = self.attr_set.is_rec_attr_set().then(String::new);
+        let param = self.lambda_param.as_ref().map(|param| format!("{param}."));
+        bare.into_iter().chain(param).collect()
+    }
+
+    /// The dependencies of the call, or `None` when its function has no
+    /// dependency hash this tool computes.
+    pub(crate) fn dependencies(&self) -> Option<Dependencies> {
+        let mut scope = self.scope();
+        // `sourceRoot` starts with the name the source is unpacked as, which
+        // is read and left out (`dependencies::source_root`), so any will do.
+        for prefix in self.attr_prefixes() {
+            scope
+                .vars
+                .insert(format!("{prefix}src.name"), "source".to_string());
+        }
+        Dependencies::read(self.function, &self.attr_set, &scope)
     }
 }
 

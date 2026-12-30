@@ -224,7 +224,7 @@ mod tests {
     mod placement {
         use super::super::*;
         use crate::parser::NixFile;
-        use crate::remote::HashRequest;
+        use crate::remote::{HashRequest, SourceTree};
         use crate::rules::plan::test_support::{
             FixedRemote, NEW_NIX32, NEW_SRI, edit, labels, refs,
         };
@@ -293,10 +293,10 @@ mod tests {
             assert_eq!(edits, [edit("fetchFromGitHub.hash", NEW_SRI)]);
             assert_eq!(
                 remote.asked(),
-                [HashRequest::Tarball {
+                [HashRequest::Source(SourceTree::Tarball {
                     url: "https://github.com/o/r/archive/refs/tags/v1.0.tar.gz".to_string(),
                     root: TarballRoot::Stripped
-                }]
+                })]
             );
         }
 

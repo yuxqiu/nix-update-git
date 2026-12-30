@@ -17,6 +17,8 @@ pub enum Unreproducible {
     Unreadable(AttrError),
     /// A combination of attributes nixpkgs refuses to evaluate, named here.
     NixpkgsRejects(&'static str),
+    /// Dependencies asked for of a source that is a patch.
+    PatchSource,
 }
 
 impl From<AttrError> for Unreproducible {
@@ -32,6 +34,7 @@ impl fmt::Display for Unreproducible {
             Self::Decode(command) => write!(f, "it decodes with '{command}', not 'cat'"),
             Self::Unreadable(error) => write!(f, "{error}"),
             Self::NixpkgsRejects(what) => write!(f, "it sets {what}, which nixpkgs rejects"),
+            Self::PatchSource => write!(f, "its src is a patch, which holds no lockfile"),
         }
     }
 }

@@ -107,8 +107,9 @@ pub enum Problem {
     /// is not rewritten.
     UrlListNotRewritable { url: String, new_url: String },
 
-    /// The source at `url`, whose hash is needed (it moves, or its hash is
-    /// `""`), is fetched in a way this tool does not reproduce, so the hash
+    /// The source at `url` (or "the dependencies of" one, here and in the
+    /// next three), whose hash is needed (it moves, or its hash is `""`), is
+    /// fetched in a way this tool does not reproduce, so the hash
     /// it would compute could be wrong.
     HashNotReproducible { url: String, reason: Unreproducible },
 
@@ -122,8 +123,8 @@ pub enum Problem {
 
     /// The hash of the source at `url` is needed, but the call sets `key`,
     /// which asks for a hash this tool does not compute: `sha1`, `sha512`,
-    /// `outputHashAlgo` naming another algorithm, or `builtins.fetchGit`'s
-    /// `narHash`.
+    /// `outputHashAlgo` naming another algorithm, `builtins.fetchGit`'s
+    /// `narHash`, or `cargoSha256`.
     HashNotComputed { url: String, key: &'static str },
 
     /// Where a call of `fetcher` fetches from cannot be read from its
