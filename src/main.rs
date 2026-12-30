@@ -196,13 +196,14 @@ fn write_files(edits: Vec<(&Path, &str, Vec<Update>)>) -> Result<usize> {
     Ok(contents.len())
 }
 
-/// Runs `check` or `update`. Problems are printed as they are found; the
-/// exit code says whether there were any.
+/// Runs `check` or `update`. Problems are printed before the diff; the exit
+/// code says whether there were any. A source with a problem has no update,
+/// so `update` leaves it as it is and still writes the others.
 fn run(selection: &Selection, mode: Mode, color: ColorMode) -> Result<ExitCode> {
     let (file_results, found_problem) = check_files(selection)?;
     let diffs: Vec<FileDiff> = file_results.iter().map(FileDiff::from_result).collect();
 
-    if found_problem || mode != Mode::UpdateInteractively {
+    if mode != Mode::UpdateInteractively {
         let color = use_color(color, &io::stdout());
         for diff in &diffs {
             if let Some(text) = render(diff, color) {
@@ -210,16 +211,14 @@ fn run(selection: &Selection, mode: Mode, color: ColorMode) -> Result<ExitCode> 
             }
         }
     }
-    // As with `nix flake update`, a run with a problem writes nothing.
-    if found_problem {
-        if mode != Mode::Check {
-            eprintln!("Error: no file was written because of the errors above.");
-        }
-        return Ok(ExitCode::FAILURE);
-    }
+    let exit_code = if found_problem {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    };
 
     let selected: Vec<Vec<Update>> = match mode {
-        Mode::Check => return Ok(ExitCode::SUCCESS),
+        Mode::Check => return Ok(exit_code),
         Mode::Update => file_results.iter().map(FileResult::all_updates).collect(),
         Mode::UpdateInteractively => interactive::select(&diffs, use_color(color, &io::stderr()))
             .context("interactive prompt failed")?,
@@ -233,7 +232,10 @@ fn run(selection: &Selection, mode: Mode, color: ColorMode) -> Result<ExitCode> 
     if written > 0 {
         eprintln!("Updated {written} file(s).");
     }
-    Ok(ExitCode::SUCCESS)
+    if found_problem {
+        eprintln!("Error: not everything was updated; see the errors above.");
+    }
+    Ok(exit_code)
 }
 
 /// Prints an error, its text sanitized: it can carry text from the checked

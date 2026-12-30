@@ -573,9 +573,8 @@ fn test_fetcher_fetchpatch_compare_url_no_update_with_non_version_head() {
 }
 
 /// A source whose repository can't be reached fails the run (exit 1, the
-/// failure printed as an error), so it can't pass for "no update". Like
-/// `nix flake update`, a failed run writes nothing: the update that did
-/// resolve is shown but not applied.
+/// failure printed as an error), so it can't pass for "no update". The source
+/// that could be checked is still updated.
 #[test]
 fn test_fetcher_unreachable_repository_fails_the_run() {
     let repo = TestRepo::new(&["v1.0.0"]);
@@ -614,11 +613,7 @@ fn test_fetcher_unreachable_repository_fails_the_run() {
             missing_repo.display()
         )));
 
-    assert_eq!(
-        file.read(),
-        nix_content,
-        "a failed run must not write the file"
-    );
+    assert_eq!(file.read(), nix_content.replacen(&old_sha, &head_sha, 1));
 }
 
 /// A `# follow:` the tool recognizes but cannot carry out fails the run

@@ -117,35 +117,67 @@ fn a_rule_not_selected_does_not_run() {
         .stdout(is_empty());
 }
 
-#[test]
-fn a_follow_that_matches_nothing_fails_the_run_and_writes_nothing() {
-    let repo = TestRepo::new(&["v1.0.0", "v2.0.0"]);
-    let (dir, outdated, outdated_content) = outdated_source(&repo, "outdated.nix");
-    let unmatched = dir.path().join("unmatched.nix");
-    let unmatched_content = format!(
-        r#"{{
-  src = fetchgit {{ # follow:regex release-.*
+/// A `fetchgit` call of `repo` at `v1.0.0` whose `# follow:` matches nothing.
+fn unmatched_follow(repo: &TestRepo) -> String {
+    format!(
+        r#"fetchgit {{ # follow:regex release-.*
     url = "{}";
     rev = "v1.0.0";
     hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
-  }};
-}}"#,
+  }}"#,
         repo.path_str()
-    );
-    fs::write(&unmatched, &unmatched_content).unwrap();
+    )
+}
+
+#[test]
+fn a_problem_fails_the_run_and_leaves_only_its_source_as_it_is() {
+    let repo = TestRepo::new(&["v1.0.0", "v2.0.0"]);
+    let (dir, outdated, outdated_content) = outdated_source(&repo, "outdated.nix");
+    let unmatched = unmatched_follow(&repo);
+    let mixed = dir.path().join("mixed.nix");
+    fs::write(&mixed, format!("[ ({unmatched}) ({outdated_content}) ]")).unwrap();
+    let broken = dir.path().join("broken.nix");
+    fs::write(&broken, "{ a = ; }").unwrap();
 
     nix_update_git()
         .arg("update")
         .arg(dir.path())
         .assert()
         .code(1)
-        .stdout(contains("+ \"v2.0.0\""))
         .stderr(contains(
-            "unmatched.nix: '# follow:regex release-.*' matches nothing in",
+            "mixed.nix: '# follow:regex release-.*' matches nothing in",
         ))
-        .stderr(contains("no file was written"));
-    assert_eq!(fs::read_to_string(&outdated).unwrap(), outdated_content);
-    assert_eq!(fs::read_to_string(&unmatched).unwrap(), unmatched_content);
+        .stderr(contains("broken.nix: could not parse"))
+        .stderr(contains("Updated 2 file(s)."))
+        .stderr(contains("not everything was updated"));
+    assert!(
+        fs::read_to_string(&outdated)
+            .unwrap()
+            .contains("rev = \"v2.0.0\"")
+    );
+    let mixed = fs::read_to_string(&mixed).unwrap();
+    assert!(mixed.contains(&unmatched), "{mixed}");
+    assert!(mixed.contains("rev = \"v2.0.0\""), "{mixed}");
+    assert_eq!(fs::read_to_string(&broken).unwrap(), "{ a = ; }");
+}
+
+#[test]
+fn an_interactive_update_with_a_problem_still_asks_about_the_others() {
+    let repo = TestRepo::new(&["v1.0.0", "v2.0.0"]);
+    let (dir, outdated, _) = outdated_source(&repo, "outdated.nix");
+    fs::write(dir.path().join("unmatched.nix"), unmatched_follow(&repo)).unwrap();
+    nix_update_git()
+        .args(["update", "--interactive"])
+        .arg(dir.path())
+        .write_stdin("y\n")
+        .assert()
+        .code(1)
+        .stderr(contains("Updated 1 file(s)."));
+    assert!(
+        fs::read_to_string(&outdated)
+            .unwrap()
+            .contains("rev = \"v2.0.0\"")
+    );
 }
 
 #[test]
