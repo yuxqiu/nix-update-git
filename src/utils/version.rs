@@ -163,6 +163,19 @@ impl VersionDetector {
         s.split_at(s.find(|c: char| c.is_ascii_digit()).unwrap_or(s.len()))
     }
 
+    /// The ways a source writes the version tag `tag`, in the order they are
+    /// looked for: the tag, the version after its prefix, and that version
+    /// with `.` for `_` (`curl-8_5_0`, `8_5_0`, `8.5.0`).
+    #[must_use]
+    pub fn spellings(tag: &str) -> [String; 3] {
+        let version = Self::split_prefix(tag).1;
+        [
+            tag.to_string(),
+            version.to_string(),
+            version.replace('_', "."),
+        ]
+    }
+
     fn parse(s: &str) -> Option<Versioning> {
         Versioning::new(Self::split_prefix(s).1).filter(|v| match v {
             Versioning::Ideal(_) => true,

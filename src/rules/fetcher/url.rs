@@ -46,14 +46,15 @@ pub(super) fn check(
     }
     let new_url = moved.map(|(web, new_ref)| web.replace_ref(&new_ref));
     let dependencies = src_of.and_then(|src_of| src_of.dependencies.as_ref());
-    let plan = decide(
+    let edits = decide(
         edits,
         parsed,
         dependencies,
         fetcher,
         url,
         new_url.as_deref(),
-    )?;
+    )?
+    .finish(remote)?;
     if let Some(new_url) = &new_url
         && web.as_ref().is_some_and(WebUrl::is_release)
         && HashFields::of(FetcherKind::Url(fetcher), parsed).is_empty()
@@ -62,7 +63,7 @@ pub(super) fn check(
         // tell.
         plan::hash(remote, HashRequest::Source(tarball(new_url)))?;
     }
-    plan.finish(remote)
+    Ok(edits)
 }
 
 /// The ref `web` moves to under `policy`, or `None` when it stays. The URL

@@ -100,7 +100,8 @@ pub enum Problem {
 
     /// A `# follow:` directive on a source whose ref does not follow
     /// anything: the `src` of a derivation (its `version` moves to the
-    /// newest tag) or a flake input without a ref. `on` names the source.
+    /// newest tag) or a flake input without a ref or with a `rev=`. `on` names
+    /// the source.
     FollowUnsupported { on: String },
 
     /// A `# follow:branch` directive on a source whose ref can only be the

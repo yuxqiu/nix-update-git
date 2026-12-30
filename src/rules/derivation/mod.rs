@@ -118,25 +118,16 @@ impl DerivationVersion {
         })
     }
 
-    /// The version once the source's ref moves from `current` to `new`,
-    /// when this version names `current`: the ref itself, or the ref after
-    /// its prefix (`1.2` names `v1.2`, and moves to `1.3` for `v1.3`), which
-    /// may have `_` for `.` (`8.5.0` names `curl-8_5_0`).
-    /// `None` when it names some other ref.
+    /// The version once the source's ref moves from `current` to `new`, when
+    /// this version is one of the `VersionDetector::spellings` of `current`
+    /// (`1.2` names `v1.2`, and moves to `1.3` for `v1.3`). `None` when it
+    /// names some other ref.
     pub(crate) fn after_move(&self, current: &str, new: &str) -> Option<String> {
-        if self.value == current {
-            return Some(new.to_string());
-        }
-        let (prefix, version) = VersionDetector::split_prefix(current);
-        if prefix.is_empty() {
-            return None;
-        }
-        let new = new.strip_prefix(prefix)?;
-        if version == self.value {
-            Some(new.to_string())
-        } else {
-            (version.replace('_', ".") == self.value).then(|| new.replace('_', "."))
-        }
+        std::iter::zip(
+            VersionDetector::spellings(current),
+            VersionDetector::spellings(new),
+        )
+        .find_map(|(current, new)| (current == self.value).then_some(new))
     }
 
     /// The edit writing `new` as the version of `function`.
@@ -186,6 +177,12 @@ mod tests {
             version("1.0").after_move("v1.0", "v1.1").as_deref(),
             Some("1.1")
         );
+        for (current, new) in [("r-8_5_0", "r-8_6_0"), ("8_5_0", "8_6_0")] {
+            assert_eq!(
+                version("8.5.0").after_move(current, new).as_deref(),
+                Some("8.6.0")
+            );
+        }
         assert_eq!(version("1.0").after_move("v2.0", "v2.1"), None);
         assert_eq!(version("unstable").after_move("v1.0", "v1.1"), None);
     }

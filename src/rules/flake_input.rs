@@ -160,8 +160,8 @@ impl FlakeUrl {
     /// How a ref written `current` names `tag`. Nix reads the ref of a remote
     /// `git+` URL that does not start with `refs/` as a branch
     /// (`refs/heads/<ref>`, `src/libfetchers/git.cc`), so on a `git+` URL a tag
-    /// is written in full. A forge resolves both forms, and the one written
-    /// stays.
+    /// is written in full. A forge shorthand keeps the form written: GitHub
+    /// and GitLab resolve both, `SourceHut` only the bare name.
     fn tag_ref(&self, current: &str, tag: &str) -> String {
         let namespace = RefKind::Tag.namespace();
         if matches!(self.repo, FlakeRepo::Git { .. }) || current.starts_with(namespace) {
@@ -262,19 +262,16 @@ impl InputEntries {
         let (flake_url, inline_ref) = FlakeUrl::parse(&url.value)?;
         let nodes: Vec<&NixNode> = self.policy_nodes.iter().collect();
         let on = format!("the flake input '{path}'");
-        let version = match (self.ref_attr, inline_ref) {
-            _ if flake_url.has_rev() => Err("which `rev=` keeps at a commit"),
-            (Some(attr), _) => Ok(RefLocation::Attr(attr)),
-            (None, Some(inline_ref)) => Ok(RefLocation::InUrl(inline_ref)),
-            (None, None) => Err("which has no `ref` or `?ref=`"),
+        let without_ref = |why| {
+            RefPolicy::read_without_follow(&nodes, &format!("{on}, {why}"))
+                .err()
+                .map(Err)
         };
-        let version = match version {
-            Ok(version) => version,
-            Err(why) => {
-                return RefPolicy::read_without_follow(&nodes, &format!("{on}, {why}"))
-                    .err()
-                    .map(Err);
-            }
+        let version = match (self.ref_attr, inline_ref) {
+            _ if flake_url.has_rev() => return without_ref("which `rev=` keeps at a commit"),
+            (Some(attr), _) => RefLocation::Attr(attr),
+            (None, Some(inline_ref)) => RefLocation::InUrl(inline_ref),
+            (None, None) => return without_ref("which has no `?ref=`"),
         };
         let policy = RefPolicy::read(&nodes).and_then(|policy| policy.for_tags(&on));
         Some(policy.map(|policy| InputDef {
@@ -328,9 +325,9 @@ pub enum InputSource {
 }
 
 /// Every input of `source` in the file with a URL this rule understands and
-/// a ref, or the problem its comments make, in the order their URLs appear.
-/// An `inputs` nested elsewhere (a module's `specialArgs`, say) is no flake
-/// input.
+/// a ref that says what is fetched, or the problem its comments make, in the
+/// order their URLs appear. An `inputs` nested elsewhere (a module's
+/// `specialArgs`, say) is no flake input.
 fn collect_inputs(source: &InputSource, root: &NixNode) -> Vec<Result<InputDef, Problem>> {
     let mut entries = HashMap::new();
     match source {

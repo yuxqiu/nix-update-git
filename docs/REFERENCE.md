@@ -167,7 +167,7 @@ With a `# pin` comment on the `mkDerivation` call or its `src`, `version` stays 
 
 ### URL fetchers as a derivation's `src`
 
-A `fetchTarball` or `fetchpatch` at the `src` of a derivation function moves its URL to the newest tag like any other, and moves the derivation's `version` with it when `version` names the URL's ref, either as written or without the tag's prefix:
+A `fetchTarball` or `fetchpatch` at the `src` of a derivation function moves its URL to the newest tag like any other, and moves the derivation's `version` with it when `version` names the URL's ref, either as written or without the tag's prefix (`8.5.0` also names `curl-8_5_0`):
 
 ```nix
 stdenv.mkDerivation rec {

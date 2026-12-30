@@ -320,19 +320,15 @@ pub(super) fn parse_release(path: &str) -> Option<(String, WebRef)> {
 }
 
 /// The asset name `asset` once its release moves from the tag `current` to
-/// `new`: wherever it names `current`, or else the version after `current`'s
-/// prefix (`pkg-1.2.0.tar.gz` for the tag `v1.2.0`), it names the same of
-/// `new`. A tag may write its version with `_` where the name has `.`
-/// (`curl-8_5_0`, `curl-8.5.0.tar.gz`). A name with none of these stays.
+/// `new`: the first of the `VersionDetector::spellings` of `current` it holds
+/// becomes the same of `new`. A name with none of them stays.
 fn move_asset_version(asset: &str, current: &str, new: &str) -> String {
-    let version = |tag| VersionDetector::split_prefix(tag).1;
-    replace_whole(asset, current, new)
-        .or_else(|| replace_whole(asset, version(current), version(new)))
-        .or_else(|| {
-            let dotted = |tag| version(tag).replace('_', ".");
-            replace_whole(asset, &dotted(current), &dotted(new))
-        })
-        .unwrap_or_else(|| asset.to_string())
+    std::iter::zip(
+        VersionDetector::spellings(current),
+        VersionDetector::spellings(new),
+    )
+    .find_map(|(current, new)| replace_whole(asset, &current, &new))
+    .unwrap_or_else(|| asset.to_string())
 }
 
 /// `text` with every whole `version` in it replaced by `new`, or `None` when
