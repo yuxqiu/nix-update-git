@@ -33,8 +33,7 @@ pub fn select(diffs: &[FileDiff], color: bool) -> io::Result<Vec<Vec<Update>>> {
         let target = hunk
             .target
             .as_deref()
-            .map(|t| format!(": {t}"))
-            .unwrap_or_default();
+            .map_or_else(String::new, |t| format!(": {t}"));
         eprintln!(
             "Hunk {}/{} — {}{}",
             n + 1,

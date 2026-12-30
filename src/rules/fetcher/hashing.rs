@@ -265,7 +265,7 @@ mod tests {
         assert_eq!(args.rev, "v1");
         assert!(!args.fetch_submodules);
         assert_eq!(args.root_dir, None);
-        assert!(args.sparse_checkout.is_empty());
+        assert_eq!(args.sparse_checkout, Vec::<String>::new());
         assert!(!args.non_cone_mode);
     }
 
@@ -426,13 +426,13 @@ mod tests {
             "fetchFromBitbucket",
             &format!("{{ {GH} leaveDotGit = null; }}")
         ));
-        assert!(
+        assert_eq!(
             checkout(
                 "fetchgit",
                 &format!("{{ {GIT} sparseCheckout = null; branchName = null; }}")
             )
-            .sparse_checkout
-            .is_empty()
+            .sparse_checkout,
+            Vec::<String>::new()
         );
         assert_eq!(
             refusal("fetchgit", &format!("{{ {GIT} fetchSubmodules = null; }}")),

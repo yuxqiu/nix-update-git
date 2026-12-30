@@ -131,7 +131,7 @@ fn plan_edits(call: &DerivationCall, change: &Change) -> Result<Plan, Problem> {
     if let (SourceRef::Written(_, written), Some(new_ref)) = (&call.source_ref, moved_to) {
         edits.push(call.src.ref_edit(written, new_ref));
     }
-    let at = moved_to.map_or_else(|| SourceAt::Current(current.as_deref()), SourceAt::Moved);
+    let at = moved_to.map_or(SourceAt::Current(current.as_deref()), SourceAt::Moved);
     let plan = call.src.plan(edits, at)?;
     match &call.dependencies {
         Some(dependencies) => {

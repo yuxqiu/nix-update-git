@@ -5,7 +5,6 @@ edition = "2024"
 description = "Pure-Rust reimplementation of nix-prefetch-git for computing NAR hashes of git checkouts"
 license = "MIT"
 repository = "https://github.com/yuxqiu/nix-update-git"
-homepage = "https://github.com/yuxqiu/nix-update-git"
 
 [lints]
 workspace = true
