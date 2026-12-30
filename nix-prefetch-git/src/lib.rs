@@ -215,20 +215,49 @@ pub struct PrefetchResult {
 // Implementation
 // ---------------------------------------------------------------------------
 
+/// What `nix-prefetch-git` outputs for a repository, in a temporary directory
+/// removed with this value.
+#[derive(Debug)]
+pub struct Checkout {
+    _parent: TempDir,
+    path: PathBuf,
+    /// The full commit hash that was checked out.
+    pub rev: String,
+}
+
+impl Checkout {
+    /// The output.
+    #[must_use]
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
 /// Prefetch a git repository and compute its NAR hash.
 ///
-/// This is a pure-Rust replacement for `nix-prefetch-git`. It:
-/// 1. Clones the repository into a temporary directory
-/// 2. Makes the checkout deterministic
-/// 3. Computes the NAR SHA-256 hash of the result
+/// This is a pure-Rust replacement for `nix-prefetch-git`: a [`checkout`]
+/// and the NAR SHA-256 hash of the result.
+///
+/// # Errors
+///
+/// Returns an error if [`checkout`] or the NAR hash computation fails.
+pub fn prefetch(args: &PrefetchArgs) -> Result<PrefetchResult> {
+    let checkout = checkout(args)?;
+    Ok(PrefetchResult {
+        hash: nar::hash_path(checkout.path())?,
+        rev: checkout.rev,
+    })
+}
+
+/// Clones a git repository into a temporary directory and makes the checkout
+/// deterministic.
 ///
 /// # Errors
 ///
 /// Returns an error if:
 /// - The `git` command is not available or fails
 /// - The repository cannot be cloned or the revision cannot be checked out
-/// - The NAR hash computation fails
-pub fn prefetch(args: &PrefetchArgs) -> Result<PrefetchResult> {
+pub fn checkout(args: &PrefetchArgs) -> Result<Checkout> {
     validate(args)?;
 
     // `home` is an empty $HOME so git reads no user-level config.
@@ -288,12 +317,13 @@ pub fn prefetch(args: &PrefetchArgs) -> Result<PrefetchResult> {
         remove_dot_git_dirs(&dir)?;
     }
 
-    let hash_dir = match &args.root_dir {
+    let path = match &args.root_dir {
         Some(root_dir) => resolve_root_dir(&dir, root_dir)?,
         None => dir,
     };
-    Ok(PrefetchResult {
-        hash: nar::hash_path(&hash_dir)?,
+    Ok(Checkout {
+        _parent: checkout_parent,
+        path,
         rev,
     })
 }
