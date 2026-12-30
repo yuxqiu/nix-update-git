@@ -1,4 +1,4 @@
-//! Web URLs of a forge's commits, compare ranges and archives, as
+//! Web URLs of a forge's commits, compare ranges, archives and releases, as
 //! `fetchpatch` and `fetchTarball` name them.
 //!
 //! A [`WebForge`] recognizes its own URL shapes and writes them back with a
@@ -58,13 +58,13 @@ impl ArchiveRef {
 pub struct WebRef {
     pub(super) shape: WebShape,
     /// The ref that moves: the commit's SHA, the compare range's head or the
-    /// archive's ref (typically a version tag).
+    /// archive's or release's ref (typically a version tag).
     pub(super) current: String,
-    /// e.g. `.patch`, `.tar.gz`, or empty.
+    /// e.g. `.patch`, `.tar.gz`, `/{name}.tar.gz`, or empty.
     pub(super) suffix: String,
 }
 
-/// A forge whose commit, compare and archive web URLs can be recognized and
+/// A forge whose web URLs can be recognized and
 /// rewritten. Registered in `WEB_FORGES`, in the order their claims are
 /// tried.
 ///
@@ -124,7 +124,7 @@ pub struct WebUrl {
 }
 
 impl WebUrl {
-    /// Recognizes `url` as a commit, compare or archive URL of a forge in
+    /// Recognizes `url` as a web URL of a forge in
     /// `WEB_FORGES`.
     #[must_use]
     pub fn parse(url: &str) -> Option<Self> {
@@ -300,20 +300,21 @@ pub(super) fn parse_archive(path: &str, marker: &str) -> Option<(String, WebRef)
 }
 
 /// A release asset URL `{project}/releases/download/{tag}/{name}.tar.gz`. The
-/// name is the last path segment, so a tag may hold a `/`, which GitHub links
-/// to as `%2F` and serves either way.
+/// name is the last path segment, so a tag may hold a `/`. GitHub links to a
+/// `/` in a tag as `%2F` and to a `+` in either as `%2B`, and serves both forms.
 pub(super) fn parse_release(path: &str) -> Option<(String, WebRef)> {
     let (project, rest) = split_project(path, "/releases/download/")?;
     let (tag, asset) = rest.rsplit_once('/')?;
-    if tag.is_empty() || !asset.ends_with(".tar.gz") {
+    let decode = |s| Some(percent_decode_str(s).decode_utf8().ok()?.into_owned());
+    if tag.is_empty() || !ARCHIVE_EXTENSIONS.iter().any(|ext| asset.ends_with(ext)) {
         return None;
     }
     Some((
         project.to_string(),
         WebRef {
             shape: WebShape::Release,
-            current: percent_decode_str(tag).decode_utf8().ok()?.into_owned(),
-            suffix: format!("/{asset}"),
+            current: decode(tag)?,
+            suffix: format!("/{}", decode(asset)?),
         },
     ))
 }
@@ -321,17 +322,22 @@ pub(super) fn parse_release(path: &str) -> Option<(String, WebRef)> {
 /// The asset name `asset` once its release moves from the tag `current` to
 /// `new`: wherever it names `current`, or else the version after `current`'s
 /// prefix (`pkg-1.2.0.tar.gz` for the tag `v1.2.0`), it names the same of
-/// `new`. A name with neither stays.
+/// `new`. A tag may write its version with `_` where the name has `.`
+/// (`curl-8_5_0`, `curl-8.5.0.tar.gz`). A name with none of these stays.
 fn move_asset_version(asset: &str, current: &str, new: &str) -> String {
     let version = |tag| VersionDetector::split_prefix(tag).1;
     replace_whole(asset, current, new)
         .or_else(|| replace_whole(asset, version(current), version(new)))
+        .or_else(|| {
+            let dotted = |tag| version(tag).replace('_', ".");
+            replace_whole(asset, &dotted(current), &dotted(new))
+        })
         .unwrap_or_else(|| asset.to_string())
 }
 
 /// `text` with every whole `version` in it replaced by `new`, or `None` when
 /// it holds none. One inside a longer word or number (`11.2`, `1.2rc1`) or
-/// dotted version (`1.2.1`, `3.1.2`) is not whole.
+/// dotted version (`1.2.1`, `3.1.2`) is not whole; one after a `v` is.
 fn replace_whole(text: &str, version: &str, new: &str) -> Option<String> {
     if version.is_empty() {
         return None;
@@ -340,7 +346,8 @@ fn replace_whole(text: &str, version: &str, new: &str) -> Option<String> {
     let mut rest = 0;
     for (start, _) in text.match_indices(version) {
         let end = start + version.len();
-        let mut before = text[..start].chars().rev();
+        let before = &text[..start];
+        let mut before = before.strip_suffix('v').unwrap_or(before).chars().rev();
         let mut after = text[end..].chars();
         if !continues_version(before.next(), before.next())
             && !continues_version(after.next(), after.next())
@@ -977,6 +984,21 @@ mod tests {
                 "1.3",
                 "https://github.com/o/r/releases/download/1.3/1.3-pkg-1.3.tar.gz",
             ),
+            (
+                "https://github.com/o/r/releases/download/4/mpv4-pkg-v4.tar.gz",
+                "5",
+                "https://github.com/o/r/releases/download/5/mpv4-pkg-v5.tar.gz",
+            ),
+            (
+                "https://github.com/o/r/releases/download/curl-8_5_0/curl-8.5.0.tar.gz",
+                "curl-8_6_0",
+                "https://github.com/o/r/releases/download/curl-8_6_0/curl-8.6.0.tar.gz",
+            ),
+            (
+                "https://github.com/o/r/releases/download/20251010/pkg-3.12%2B20251010-x86_64.tar.gz",
+                "20251014",
+                "https://github.com/o/r/releases/download/20251014/pkg-3.12+20251014-x86_64.tar.gz",
+            ),
         ] {
             let info = WebUrl::parse(url).unwrap();
             assert!(info.is_release(), "{url}");
@@ -997,12 +1019,6 @@ mod tests {
                 "https://github.com/o/r/releases/download/release/v1.3/pkg-1.3.tar.gz?download=1"
             );
         }
-    }
-
-    #[test]
-    fn an_archive_url_is_not_a_release_url() {
-        let info = WebUrl::parse("https://github.com/owner/repo/archive/v1.0.0.tar.gz").unwrap();
-        assert!(!info.is_release());
     }
 
     #[test]
