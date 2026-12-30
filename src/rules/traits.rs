@@ -100,8 +100,13 @@ pub enum Problem {
 
     /// A `# follow:` directive on a source whose ref does not follow
     /// anything: the `src` of a derivation (its `version` moves to the
-    /// newest tag) or a flake input. `on` names the source.
+    /// newest tag) or a flake input without a ref. `on` names the source.
     FollowUnsupported { on: String },
+
+    /// A `# follow:branch` directive on a source whose ref can only be the
+    /// name of a tag: a flake input or the URL of a release asset. `on`
+    /// names the source.
+    FollowBranchUnsupported { on: String },
 
     /// A new URL was found for a call that names its source in `urls`, which
     /// is not rewritten.
@@ -173,6 +178,10 @@ impl fmt::Display for Problem {
             Self::FollowUnsupported { on } => write!(
                 f,
                 "'# follow:' is not supported on {on}; remove it, or use '# pin' to keep the version"
+            ),
+            Self::FollowBranchUnsupported { on } => write!(
+                f,
+                "'# follow:branch' is not supported on {on}, whose ref names a tag; use '# follow:semver' or '# follow:regex', or '# pin' to keep the version"
             ),
             Self::UrlListNotRewritable { url, new_url } => write!(
                 f,

@@ -105,6 +105,12 @@ src = fetchFromGitHub { # follow:branch main
 };
 ```
 
+On a flake input it limits which tags the input moves to:
+
+```nix
+inputs.mylib.url = "github:foo/mylib?ref=v1.0.0"; # follow:semver ^1.0
+```
+
 See [Branch following](docs/REFERENCE.md#branch-following) for the other forms.
 
 ### Update more kinds of packages

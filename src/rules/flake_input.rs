@@ -1,5 +1,6 @@
 //! Flake inputs (`inputs.NAME.url`, with the ref in `inputs.NAME.ref` or in
-//! the URL's `?ref=`): a version ref that moves to the newest tag.
+//! the URL's `?ref=`): a version ref that moves to the newest tag, or a ref
+//! that moves to the tag a `# follow:` directive picks.
 //!
 //! They are read from a flake, and from a module that sets the option
 //! `flake-file.inputs` of flake-file (<https://github.com/denful/flake-file>),
@@ -12,7 +13,7 @@ use percent_encoding::percent_decode_str;
 use crate::forge::strip_url_scheme;
 use crate::parser::{AttrPath, NixNode, TextRange};
 use crate::remote::{Refs, Remote};
-use crate::rules::follow::{RefPolicy, VersionPolicy};
+use crate::rules::follow::{RefPolicy, TagPolicy, VersionPolicy};
 use crate::rules::plan;
 use crate::rules::traits::{CheckResult, Problem, Update, UpdateRule};
 use crate::utils::VersionDetector;
@@ -201,7 +202,7 @@ struct InputDef {
     url: SourceValue,
     flake_url: FlakeUrl,
     version: RefLocation,
-    policy: VersionPolicy,
+    policy: TagPolicy,
 }
 
 /// The attributes found for one input, before they are known to make
@@ -216,25 +217,29 @@ struct InputEntries {
 
 impl InputEntries {
     /// The input, or `None` when it has no URL this rule reads or no ref. A
-    /// `# follow:` on any of its attributes is a problem.
+    /// `# follow:` on any of its attributes is a problem when there is no ref
+    /// to write a tag to, or when it names a branch.
     fn into_input(self, path: String) -> Option<Result<InputDef, Problem>> {
         let url = self.url?;
         let (flake_url, inline_ref) = FlakeUrl::parse(&url.value)?;
-        let version = match self.ref_attr {
-            Some(attr) => RefLocation::Attr(attr),
-            None => RefLocation::InUrl(inline_ref?),
-        };
         let nodes: Vec<&NixNode> = self.policy_nodes.iter().collect();
         let on = format!("the flake input '{path}'");
-        Some(
-            RefPolicy::read_without_follow(&nodes, &on).map(|policy| InputDef {
-                path,
-                url,
-                flake_url,
-                version,
-                policy,
-            }),
-        )
+        let version = match (self.ref_attr, inline_ref) {
+            (Some(attr), _) => RefLocation::Attr(attr),
+            (None, Some(inline_ref)) => RefLocation::InUrl(inline_ref),
+            (None, None) => {
+                let on = format!("{on}, which has no `ref`");
+                return RefPolicy::read_without_follow(&nodes, &on).err().map(Err);
+            }
+        };
+        let policy = RefPolicy::read(&nodes).and_then(|policy| policy.for_tags(&on));
+        Some(policy.map(|policy| InputDef {
+            path,
+            url,
+            flake_url,
+            version,
+            policy,
+        }))
     }
 }
 
@@ -394,32 +399,40 @@ fn keep_first(slot: &mut Option<SourceValue>, value: Option<SourceValue>) {
     }
 }
 
-/// The current version ref of `input` when this rule updates it: not
-/// pinned, and a version (not a branch).
+/// The current ref of `input` when this rule updates it: not pinned, and a
+/// version (not a branch) unless a `# follow:` picks its tag.
 fn tracked(input: &InputDef) -> Option<&str> {
     let current = match &input.version {
         RefLocation::Attr(attr) => attr.value.as_str(),
         RefLocation::InUrl(value) => value.as_str(),
     };
     match input.policy {
-        VersionPolicy::Pinned => None,
-        VersionPolicy::Latest => VersionDetector::is_version(current).then_some(current),
+        TagPolicy::Version(VersionPolicy::Pinned) => None,
+        TagPolicy::Version(VersionPolicy::Latest) => {
+            VersionDetector::is_version(current).then_some(current)
+        }
+        TagPolicy::Follow(_) => Some(current),
     }
 }
 
-/// The edit moving `input` from `current` to the newest tag newer than it,
-/// from the refs of its repository.
-fn decide(input: &InputDef, current: &str, refs: &Refs) -> Option<Update> {
-    let latest = refs.newer_tag(current)?;
-    Some(match &input.version {
-        RefLocation::Attr(attr) => Update::string_literal(&input.path, "ref", &latest, attr.range),
+/// The edit moving `input` from `current` to the tag its policy picks from
+/// the refs of its repository at `git_url`, or `None` when it stays.
+fn decide(
+    input: &InputDef,
+    current: &str,
+    refs: &Refs,
+    git_url: &str,
+) -> Result<Option<Update>, Problem> {
+    let new_tag = input.policy.next_tag(current, refs, git_url)?;
+    Ok(new_tag.map(|tag| match &input.version {
+        RefLocation::Attr(attr) => Update::string_literal(&input.path, "ref", &tag, attr.range),
         RefLocation::InUrl(_) => Update::string_literal(
             &input.path,
             "url",
-            &input.flake_url.with_ref(&latest),
+            &input.flake_url.with_ref(&tag),
             input.url.range,
         ),
-    })
+    }))
 }
 
 /// Whether a program wrote this file, so an edit is lost when it writes it
@@ -466,8 +479,11 @@ impl UpdateRule for FlakeInputRule {
                 let Some(current) = tracked(&input) else {
                     return Ok(Vec::new());
                 };
-                let refs = plan::refs(remote, &input.flake_url.remote_url())?;
-                Ok(decide(&input, current, &refs).into_iter().collect())
+                let git_url = input.flake_url.remote_url();
+                let refs = plan::refs(remote, &git_url)?;
+                Ok(decide(&input, current, &refs, &git_url)?
+                    .into_iter()
+                    .collect())
             });
             result.extend(CheckResult::of_source(edits, target));
         }
@@ -626,8 +642,10 @@ mod tests {
             .chain(collect_inputs(&InputSource::FlakeFileModule, &root))
             .next()
             .unwrap()?;
-        Ok(tracked(&input)
-            .and_then(|current| decide(&input, current, &refs(tags)))
+        let Some(current) = tracked(&input) else {
+            return Ok(None);
+        };
+        Ok(decide(&input, current, &refs(tags), "url")?
             .map(|update| (update.field().to_string(), update.replacement().to_string())))
     }
 
@@ -798,13 +816,69 @@ mod tests {
     }
 
     #[test]
-    fn follow_on_an_input_is_a_problem() {
-        let source = r#"{ inputs.x = { # follow:branch main
-            url = "github:o/r"; ref = "v1.0"; }; }"#;
-        assert!(matches!(
-            decide_input(source, &[("v1.1", "2")]),
-            Err(Problem::FollowUnsupported { .. })
-        ));
+    fn follow_writes_the_tag_it_picks_into_the_ref() {
+        let tags = [("v1.0.0", "1"), ("v1.2.0", "2"), ("v2.0.0", "3")];
+        for (source, field, value) in [
+            (
+                "{ inputs.x.url = \"github:o/r?ref=v1.0.0\"; # follow:semver ^1.0\n }",
+                "inputs.x.url",
+                "\"github:o/r?ref=v1.2.0\"",
+            ),
+            (
+                "{ inputs.x = { # follow:regex v1\\..*\n url = \"github:o/r\"; ref = \"v1.0.0\"; }; }",
+                "inputs.x.ref",
+                "\"v1.2.0\"",
+            ),
+            (
+                "{ inputs.x.url = \"github:o/r?ref=main\"; # follow:semver ^1.0\n }",
+                "inputs.x.url",
+                "\"github:o/r?ref=v1.2.0\"",
+            ),
+            (
+                "{ flake-file.inputs.x = { ... }: { # follow:semver ^1.0\n url = \"github:o/r?ref=v1.0.0\"; }; }",
+                "flake-file.inputs.x.url",
+                "\"github:o/r?ref=v1.2.0\"",
+            ),
+        ] {
+            assert_eq!(
+                decide_input(source, &tags).unwrap(),
+                Some((field.to_string(), value.to_string())),
+                "{source}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_pin_wins_over_a_follow_on_an_input() {
+        let source = r#"{ inputs.x = { # pin
+            url = "github:o/r?ref=v1.0.0"; # follow:semver ^1.0
+            }; }"#;
+        assert_eq!(decide_input(source, &[("v1.2.0", "2")]).unwrap(), None);
+    }
+
+    #[test]
+    fn a_follow_an_input_cannot_carry_out_is_a_problem() {
+        type IsExpected = fn(&Problem) -> bool;
+        let cases: [(&str, &str, IsExpected); 4] = [
+            ("github:o/r?ref=v1.0.0", "branch main", |problem| {
+                matches!(problem, Problem::FollowBranchUnsupported { .. })
+            }),
+            ("github:o/r?ref=v1.0.0", "semver ^3", |problem| {
+                matches!(problem, Problem::FollowNoMatch { .. })
+            }),
+            ("github:o/r?ref=v1.0.0", "semver x y", |problem| {
+                matches!(problem, Problem::InvalidFollowDirective { .. })
+            }),
+            // No ref to write the tag to.
+            ("github:o/r/v1.0.0", "semver ^1.0", |problem| {
+                matches!(problem, Problem::FollowUnsupported { .. })
+            }),
+        ];
+        for (url, directive, is_expected) in cases {
+            let source = format!("{{ inputs.x.url = \"{url}\"; # follow:{directive}\n }}");
+            let problem = decide_input(&source, &[("v1.2.0", "2")]).unwrap_err();
+            assert!(is_expected(&problem), "{source}: {problem}");
+        }
     }
 
     /// The paths of the inputs `from` declares in `source`.

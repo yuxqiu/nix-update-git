@@ -8,6 +8,7 @@ use crate::utils::VersionDetector;
 
 /// What the comments on a source allow its ref to do. `# pin` wins over
 /// `# follow:`.
+#[derive(Clone)]
 pub enum RefPolicy {
     /// No `# follow:`: the ref stays (`# pin`) or moves to the newest tag.
     Version(VersionPolicy),
@@ -41,6 +42,19 @@ impl RefPolicy {
         }
     }
 
+    /// This policy for a source whose ref can only be the name of a tag. A
+    /// `# follow:branch` picks a commit and names no tag, so it is
+    /// `Problem::FollowBranchUnsupported` naming the source as `on`.
+    pub fn for_tags(self, on: &str) -> Result<TagPolicy, Problem> {
+        match self {
+            Self::Version(policy) => Ok(TagPolicy::Version(policy)),
+            Self::Follow(FollowSpec::Tag(spec)) => Ok(TagPolicy::Follow(spec)),
+            Self::Follow(FollowSpec::Branch(_)) => {
+                Err(Problem::FollowBranchUnsupported { on: on.to_string() })
+            }
+        }
+    }
+
     /// The ref a source at `current` moves to, from the refs of its
     /// repository at `git_url`; `None` when it stays. A newer version is a
     /// tag; a `# follow:` picks a commit.
@@ -51,11 +65,47 @@ impl RefPolicy {
         git_url: &str,
     ) -> Result<Option<NewRef>, Problem> {
         match self {
-            Self::Version(VersionPolicy::Pinned) => Ok(None),
-            Self::Version(VersionPolicy::Latest) => Ok(refs.newer_tag(current).map(NewRef::Tag)),
+            Self::Version(policy) => Ok(policy.next_tag(current, refs).map(NewRef::Tag)),
             Self::Follow(spec) => spec
-                .pick(refs, git_url)
-                .map(|sha| (sha != current).then_some(NewRef::Commit(sha))),
+                .commit(refs, git_url)
+                .map(|sha| (sha != current).then(|| NewRef::Commit(sha.to_string()))),
+        }
+    }
+}
+
+/// What the comments on a source allow its ref to do when the ref can only be
+/// the name of a tag: a flake input, whose commit is in `flake.lock`, or the
+/// URL of a release asset, which is served under its tag.
+pub enum TagPolicy {
+    Version(VersionPolicy),
+    /// `# follow:regex` or `# follow:semver`: the ref moves to the tag the
+    /// directive picks.
+    Follow(TagSpec),
+}
+
+impl TagPolicy {
+    /// The tag a source at `current` moves to, from the refs of its
+    /// repository at `git_url`; `None` when it stays. A `# follow:semver`
+    /// keeps the prefix of a `current` that is a version: `lib-v1.0.0` moves
+    /// to no `cli-v1.1.0`, and `v1.0.0` to no `1.1.0`.
+    pub fn next_tag(
+        &self,
+        current: &str,
+        refs: &Refs,
+        git_url: &str,
+    ) -> Result<Option<String>, Problem> {
+        match self {
+            Self::Version(policy) => Ok(policy.next_tag(current, refs)),
+            Self::Follow(spec) => {
+                let kept_prefix = (matches!(spec.pattern, TagPattern::Semver(_))
+                    && VersionDetector::is_version(current))
+                .then(|| VersionDetector::split_prefix(current).0);
+                let tags = refs.tags().filter(|(name, _)| {
+                    kept_prefix.is_none_or(|prefix| VersionDetector::split_prefix(name).0 == prefix)
+                });
+                let (tag, _) = spec.newest(tags, git_url)?;
+                Ok((tag != current).then(|| tag.to_string()))
+            }
         }
     }
 }
@@ -70,14 +120,36 @@ pub enum VersionPolicy {
     Latest,
 }
 
-/// A `# follow:` directive: its text after `follow:`, and what it picks.
-pub struct FollowSpec {
-    written: String,
-    target: FollowTarget,
+impl VersionPolicy {
+    /// The newest tag a source at `current` moves to, or `None` when it
+    /// stays.
+    fn next_tag(self, current: &str, refs: &Refs) -> Option<String> {
+        match self {
+            Self::Pinned => None,
+            Self::Latest => refs.newer_tag(current),
+        }
+    }
 }
 
-enum FollowTarget {
+/// A `# follow:` directive.
+#[derive(Clone)]
+pub enum FollowSpec {
+    /// `branch NAME`: the head of the branch.
     Branch(String),
+    /// `regex PATTERN` or `semver REQUIREMENT`: the newest tag it matches.
+    Tag(TagSpec),
+}
+
+/// A `# follow:` directive that picks a tag: its text after `follow:`, and
+/// the tags it matches.
+#[derive(Clone)]
+pub struct TagSpec {
+    written: String,
+    pattern: TagPattern,
+}
+
+#[derive(Clone)]
+enum TagPattern {
     /// Matches the whole tag name.
     Regex(regex::Regex),
     Semver(semver::VersionReq),
@@ -86,66 +158,71 @@ enum FollowTarget {
 impl FollowSpec {
     /// Parses the text after `# follow:`.
     fn parse(directive: &str) -> Result<Self, Problem> {
-        FollowTarget::parse(directive)
-            .map(|target| Self {
-                written: directive.to_string(),
-                target,
-            })
-            .map_err(|source| Problem::InvalidFollowDirective {
-                directive: directive.to_string(),
-                source,
-            })
+        let invalid = |source| Problem::InvalidFollowDirective {
+            directive: directive.to_string(),
+            source,
+        };
+        let (kind, rest) = directive.split_once(' ').unwrap_or((directive, ""));
+        let value = match rest.trim() {
+            "" if matches!(kind, "branch" | "regex" | "semver") => {
+                return Err(invalid(anyhow::anyhow!("'{kind}' needs a value")));
+            }
+            value => value,
+        };
+        let pattern = match kind {
+            "branch" => return Ok(Self::Branch(value.to_string())),
+            "regex" => regex::Regex::new(&format!("^(?:{value})$"))
+                .map(TagPattern::Regex)
+                .map_err(|e| anyhow::anyhow!("invalid regex '{value}': {e:#}")),
+            "semver" => semver::VersionReq::parse(value)
+                .map(TagPattern::Semver)
+                .map_err(|e| anyhow::anyhow!("invalid semver requirement '{value}': {e:#}")),
+            other => Err(anyhow::anyhow!(
+                "expected branch, regex or semver, found '{other}'"
+            )),
+        }
+        .map_err(invalid)?;
+        Ok(Self::Tag(TagSpec {
+            written: directive.to_string(),
+            pattern,
+        }))
     }
 
-    /// The commit this directive picks from a repository's refs: the head of
-    /// the branch, or the newest tag matching the pattern or requirement.
-    fn pick(&self, refs: &Refs, git_url: &str) -> Result<String, Problem> {
-        let picked = match &self.target {
-            FollowTarget::Branch(branch) => refs.branch_sha(branch),
-            FollowTarget::Regex(regex) => refs
-                .tags()
-                .filter(|(name, _)| regex.is_match(name))
-                .max_by(|(a, _), (b, _)| VersionDetector::compare(a, b))
-                .map(|(_, sha)| sha),
-            FollowTarget::Semver(requirement) => refs
-                .tags()
-                .filter_map(|(name, sha)| Some((tag_semver(name)?, sha)))
-                .filter(|(version, _)| requirement.matches(version))
-                .max_by(|(a, _), (b, _)| a.cmp(b))
-                .map(|(_, sha)| sha),
-        };
-        picked
-            .map(str::to_string)
-            .ok_or_else(|| Problem::FollowNoMatch {
-                git_url: git_url.to_string(),
-                directive: self.written.clone(),
-            })
+    /// The commit this directive picks from a repository's refs.
+    fn commit<'a>(&self, refs: &'a Refs, git_url: &str) -> Result<&'a str, Problem> {
+        match self {
+            Self::Branch(branch) => refs
+                .branch_sha(branch)
+                .ok_or_else(|| Problem::FollowNoMatch {
+                    git_url: git_url.to_string(),
+                    directive: format!("branch {branch}"),
+                }),
+            Self::Tag(spec) => spec.newest(refs.tags(), git_url).map(|(_, sha)| sha),
+        }
     }
 }
 
-impl FollowTarget {
-    fn parse(directive: &str) -> anyhow::Result<Self> {
-        let (kind, rest) = directive.split_once(' ').unwrap_or((directive, ""));
-        let value = || match rest.trim() {
-            "" => Err(anyhow::anyhow!("'{kind}' needs a value")),
-            value => Ok(value),
-        };
-        Ok(match kind {
-            "branch" => Self::Branch(value()?.to_string()),
-            "regex" => {
-                let pattern = value()?;
-                Self::Regex(
-                    regex::Regex::new(&format!("^(?:{pattern})$"))
-                        .map_err(|e| anyhow::anyhow!("invalid regex '{pattern}': {e:#}"))?,
-                )
-            }
-            "semver" => {
-                let requirement = value()?;
-                Self::Semver(semver::VersionReq::parse(requirement).map_err(|e| {
-                    anyhow::anyhow!("invalid semver requirement '{requirement}': {e:#}")
-                })?)
-            }
-            other => anyhow::bail!("expected branch, regex or semver, found '{other}'"),
+impl TagSpec {
+    /// The newest of `tags`, each its name and commit, that this directive
+    /// matches. None is a problem naming the repository `git_url`.
+    fn newest<'a>(
+        &self,
+        tags: impl Iterator<Item = (&'a str, &'a str)>,
+        git_url: &str,
+    ) -> Result<(&'a str, &'a str), Problem> {
+        match &self.pattern {
+            TagPattern::Regex(regex) => tags
+                .filter(|(name, _)| regex.is_match(name))
+                .max_by(|(a, _), (b, _)| VersionDetector::compare(a, b)),
+            TagPattern::Semver(requirement) => tags
+                .filter_map(|tag| Some((tag_semver(tag.0)?, tag)))
+                .filter(|(version, _)| requirement.matches(version))
+                .max_by(|(a, _), (b, _)| a.cmp(b))
+                .map(|(_, tag)| tag),
+        }
+        .ok_or_else(|| Problem::FollowNoMatch {
+            git_url: git_url.to_string(),
+            directive: self.written.clone(),
         })
     }
 }
@@ -157,7 +234,7 @@ fn tag_semver(tag: &str) -> Option<semver::Version> {
 
 #[cfg(test)]
 mod tests {
-    use super::{FollowSpec, RefPolicy, VersionPolicy};
+    use super::{FollowSpec, RefPolicy, TagPolicy, VersionPolicy};
     use crate::remote::{GitRef, NewRef, RefKind, Refs};
     use crate::rules::traits::Problem;
 
@@ -228,6 +305,68 @@ mod tests {
                 next(directive, "").unwrap().as_deref(),
                 Some(picked),
                 "{directive}"
+            );
+        }
+    }
+
+    /// The tag `directive` moves a source at `current` to, among `tags`.
+    fn next_tag(directive: &str, current: &str, tags: &[&str]) -> Result<Option<String>, Problem> {
+        let refs = Refs::new(
+            tags.iter()
+                .map(|tag| git_ref(RefKind::Tag, tag, "1111"))
+                .collect(),
+        );
+        follow(directive)
+            .for_tags("the source")?
+            .next_tag(current, &refs, "url")
+    }
+
+    #[test]
+    fn a_ref_that_names_a_tag_moves_to_the_tag_a_follow_picks() {
+        let tags = ["v1.0.0", "v1.2.0", "v2.0.0", "1.9.0", "lib-v1.8.0"];
+        for (directive, current, picked) in [
+            ("semver ^1.0", "v1.0.0", Some("v1.2.0")),
+            ("semver ^1.0", "v1.2.0", None),
+            // The directive says where the ref is, so it can move back.
+            ("semver ^1.0", "v2.0.0", Some("v1.2.0")),
+            ("semver ^1.0", "lib-v1.0.0", Some("lib-v1.8.0")),
+            ("semver ^1.0", "main", Some("1.9.0")),
+            ("regex v1\\..*", "v1.0.0", Some("v1.2.0")),
+            // A pattern matches the whole tag, so it can change the prefix.
+            ("regex lib-v.*", "v1.0.0", Some("lib-v1.8.0")),
+        ] {
+            assert_eq!(
+                next_tag(directive, current, &tags).unwrap().as_deref(),
+                picked,
+                "{directive} at {current}"
+            );
+        }
+        assert!(matches!(
+            next_tag("semver ^3", "v1.0.0", &tags),
+            Err(Problem::FollowNoMatch { .. })
+        ));
+    }
+
+    #[test]
+    fn a_ref_that_names_a_tag_follows_no_branch() {
+        assert!(matches!(
+            next_tag("branch main", "v1.0.0", &["v1.1.0"]),
+            Err(Problem::FollowBranchUnsupported { on }) if on == "the source"
+        ));
+    }
+
+    #[test]
+    fn a_ref_that_names_a_tag_is_pinned_or_moves_to_the_newest() {
+        for (policy, picked) in [
+            (VersionPolicy::Latest, Some("v2.0.0")),
+            (VersionPolicy::Pinned, None),
+        ] {
+            assert_eq!(
+                TagPolicy::Version(policy)
+                    .next_tag("v1.0.0", &refs(), "url")
+                    .unwrap()
+                    .as_deref(),
+                picked
             );
         }
     }

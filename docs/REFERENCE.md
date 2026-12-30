@@ -41,7 +41,7 @@ The `src` may be written in parentheses, `src = (fetchFromGitHub { ... });`.
 
 ## Supported patterns
 
-A ref moves to the newest tag shaped like it: the same prefix (`v`, `release-`) and the same form of version. A pre-release tag counts only when the current ref is one too: `v1.0.0` moves to `v1.1.0`, not to `v2.0.0-rc.1`, while `v2.0.0-alpha` moves to `v2.0.0-rc.1` or `v2.0.0`. A pre-release is a three-part semantic version with any part after `-` (`2.0.0-rc.1`, `1.2.4-lts`: semver reads every such part as a pre-release), or a shorter or longer version whose part after `-` is anything but a release (`2.0-rc1`, `1.3-M2`, `1.3-lts`, `1.3-nightly`, `v1.3-arm64`, `1.3-final-rc1`). A part after `-` is a release, newer than the bare version, when it starts with a digit, whatever follows (`1.2-2`, `1.2-2ubuntu1`, `1.2-2.1ubuntu1`), or with one of Maven's release words `ga`, `final`, `release` and `sp` in any case followed only by digits and dot-separated numbers (`1.2-final`, `1.2-sp1`, `1.2-sp1.2`, but not `1.2-final-rc1`). Semantic versions order as semver says (semver.org §11); the others order their release parts (after `-`) with numbers as numbers and words ignoring case (`2.0-beta2` before `2.0-RC1`, `2.0-rc9` before `2.0-rc10`). A version with other separators (`1.2_1`, `1.2~rc1`) moves only to a newer one with the same separators, whatever its words. On a fetcher call that is not a derivation's `src`, a `# follow:` directive (see [Branch following](#branch-following)) tracks other tags, at their commit.
+A ref moves to the newest tag shaped like it: the same prefix (`v`, `release-`) and the same form of version. A pre-release tag counts only when the current ref is one too: `v1.0.0` moves to `v1.1.0`, not to `v2.0.0-rc.1`, while `v2.0.0-alpha` moves to `v2.0.0-rc.1` or `v2.0.0`. A pre-release is a three-part semantic version with any part after `-` (`2.0.0-rc.1`, `1.2.4-lts`: semver reads every such part as a pre-release), or a shorter or longer version whose part after `-` is anything but a release (`2.0-rc1`, `1.3-M2`, `1.3-lts`, `1.3-nightly`, `v1.3-arm64`, `1.3-final-rc1`). A part after `-` is a release, newer than the bare version, when it starts with a digit, whatever follows (`1.2-2`, `1.2-2ubuntu1`, `1.2-2.1ubuntu1`), or with one of Maven's release words `ga`, `final`, `release` and `sp` in any case followed only by digits and dot-separated numbers (`1.2-final`, `1.2-sp1`, `1.2-sp1.2`, but not `1.2-final-rc1`). Semantic versions order as semver says (semver.org §11); the others order their release parts (after `-`) with numbers as numbers and words ignoring case (`2.0-beta2` before `2.0-RC1`, `2.0-rc9` before `2.0-rc10`). A version with other separators (`1.2_1`, `1.2~rc1`) moves only to a newer one with the same separators, whatever its words. On a fetcher call that is not a derivation's `src`, a `# follow:` directive (see [Branch following](#branch-following)) tracks other tags, at their commit; on a flake input or a release tarball URL it tracks other tags by name.
 
 ### Flake inputs — separate `ref`
 
@@ -94,9 +94,16 @@ Supported fetcher functions are `fetchgit`, `fetchFromGitHub`, `fetchFromGitLab`
 
 `builtins.fetchTarball` is hashed as Nix unpacks it: a single top-level directory (not a symlink to one) is stripped, and anything else (a single file, several entries) is kept as it is; `fetchzip`'s `stripRoot` instead needs exactly one top-level entry.
 
-`fetchTarball` and `fetchpatch` with a literal `url` also move when it is a forge web URL: a commit, compare or `.tar.gz` archive URL of GitHub, GitLab, SourceHut, Bitbucket or a Gitea-compatible host, or a GitHub release tarball URL `https://github.com/<owner>/<repo>/releases/download/<tag>/<name>.tar.gz`. A commit, compare or archive URL moves to the new commit or tag (an `archive/refs/tags/<tag>` URL keeps its form).
+### Release tarballs
 
-On a GitHub release tarball URL, `<tag>` moves to a newer matching release tag. In `<name>.tar.gz`, a whole version segment naming that tag, or its version without the tag's prefix (`1.2.0` for tag `v1.2.0`), moves with it (`tmux-3.4.tar.gz` becomes `tmux-3.8.tar.gz`); an asset name without such a segment (such as `source.tar.gz` or `pkg-11.2.tar.gz` for tag `1.2`) stays unchanged. The hash is re-computed for the new URL. `# pin` keeps the URL unchanged (and still fills an empty hash). `# follow:` is not supported on a release tarball URL and is reported as an error there: `# follow:` picks a commit SHA, whereas a release asset is served only under a release tag.
+```nix
+src = fetchTarball {
+  url = "https://github.com/owner/repo/releases/download/v1.2.0/pkg-1.2.0.tar.gz"; # v1.3.0/pkg-1.3.0.tar.gz
+  sha256 = "...";
+};
+```
+
+A `fetchTarball` or `fetchpatch` whose `url` is a `.tar.gz` asset of a GitHub release moves to the newest tag, as an archive URL does. Where the file name holds the tag, or its version without the prefix (`1.2.0` for `v1.2.0`), as a whole version (not `1.2` in `1.2.1` or `11.2`), it moves too; any other file name stays (`source.tar.gz`). A newer tag whose release has no file of that name is an error.
 
 ### mkDerivation
 
@@ -230,7 +237,15 @@ patches = [ (fetchpatch { # follow:branch main
 }) ];
 ```
 
-A `# follow:` directive that cannot be carried out is an error, and so is one where it does not apply: on a flake input, or on the `src` of a derivation (see above). On `fetchpatch` and `fetchTarball`, the source must be given as `url` (not only `urls`) and be a commit, compare or `.tar.gz` archive URL of GitHub, GitLab, SourceHut, Bitbucket or a Gitea-compatible host (Forgejo, Codeberg). On a git fetcher, the call needs a `rev` to write the commit to; a call that names a `tag`, or a `builtins.fetchGit` with only a `ref`, has none. An archive URL that names its ref as `archive/refs/tags/<tag>` keeps that form when it moves to a newer tag; a followed commit is written bare (`archive/<sha>`), since `refs/tags/<sha>` names nothing. A GitHub release tarball URL (`.../releases/download/<tag>/<name>.tar.gz`) is also a problem under `# follow:`, because it names a release tag rather than a commit (see `fetchTarball` above); update it by release tag (the default) instead.
+On a flake input, whose commit is in `flake.lock`, `# follow:semver` and `# follow:regex` write the name of the tag into `ref` or `?ref=`:
+
+```nix
+inputs.mylib.url = "github:owner/repo?ref=v1.0.0"; # follow:semver ^1.0
+```
+
+Here `ref` moves to the newest `v1.x` tag, and not to `v2.0.0`. The directive says where the ref is: one outside the requirement (`v2.0.0`, or a branch) moves to a tag within it. With `semver`, a version keeps its prefix (`lib-v1.0.0` does not move to `cli-v1.1.0`); a regex matches the whole tag, prefix included. `# follow:branch` is an error: name the branch in the URL (`github:owner/repo/main`) and run `nix flake update`. The URL of a release tarball, which is served only under its tag, takes `# follow:` the same way.
+
+A `# follow:` directive that cannot be carried out is an error, and so is one where it does not apply: on a flake input without a `ref`, or on the `src` of a derivation (see above). On `fetchpatch` and `fetchTarball`, the source must be given as `url` (not only `urls`) and be a commit, compare or `.tar.gz` archive URL of GitHub, GitLab, SourceHut, Bitbucket or a Gitea-compatible host (Forgejo, Codeberg). On a git fetcher, the call needs a `rev` to write the commit to; a call that names a `tag`, or a `builtins.fetchGit` with only a `ref`, has none. An archive URL that names its ref as `archive/refs/tags/<tag>` keeps that form when it moves to a newer tag; a followed commit is written bare (`archive/<sha>`), since `refs/tags/<sha>` names nothing.
 
 ### Hashes
 
@@ -308,7 +323,7 @@ inputs.stable.url = "github:owner/repo?ref=v1.0.0"; # pin
 Each error is printed with its file, and the exit code is 1. `update` leaves a source with an error exactly as it is, version and hashes, and still writes every other update. These are errors:
 
 - a repository that cannot be reached, or a hash that cannot be fetched;
-- a `# follow:` that matches nothing, cannot be read or carried out, or sits where it does not apply (a flake input, the `src` of a derivation);
+- a `# follow:` that matches nothing, cannot be read or carried out, or sits where it does not apply (the `src` of a derivation, a flake input without a `ref`);
 - an update that cannot be written with its hash (see [Hashes](#hashes) and [Dependency hashes](#dependency-hashes));
 - a derivation's `src` URL that would move without its `version`;
 - a file that cannot be read or parsed, which is left as it is.

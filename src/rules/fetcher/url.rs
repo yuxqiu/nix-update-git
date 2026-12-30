@@ -37,13 +37,7 @@ pub(super) fn check(
     };
     let web = WebUrl::parse(url);
     let moved = match moving_web_url(policy, web.as_ref(), url)? {
-        Some(web) => {
-            let git_url = web.git_remote_url();
-            let refs = plan::refs(remote, &git_url)?;
-            policy
-                .next_ref(web.current_ref(), &refs, &git_url)?
-                .map(|new_ref| (web, new_ref))
-        }
+        Some(web) => next_ref(remote, policy, web)?.map(|new_ref| (web, new_ref)),
         None => None,
     };
     let mut edits = Vec::new();
@@ -61,6 +55,24 @@ pub(super) fn check(
         new_url.as_deref(),
     )?
     .finish(remote)
+}
+
+/// The ref `web` moves to under `policy`, or `None` when it stays. The URL
+/// of a release asset can only name a tag.
+fn next_ref(
+    remote: &dyn Remote,
+    policy: &RefPolicy,
+    web: &WebUrl,
+) -> Result<Option<NewRef>, Problem> {
+    let git_url = web.git_remote_url();
+    if web.is_release() {
+        let policy = policy.clone().for_tags("the URL of a release asset")?;
+        let refs = plan::refs(remote, &git_url)?;
+        let new_tag = policy.next_tag(web.current_ref(), &refs, &git_url)?;
+        return Ok(new_tag.map(NewRef::Tag));
+    }
+    let refs = plan::refs(remote, &git_url)?;
+    policy.next_ref(web.current_ref(), &refs, &git_url)
 }
 
 /// The edit moving the version of the derivation `src_of` with its URL,
@@ -85,9 +97,7 @@ fn version_edit(
 
 /// The web URL whose ref may move under `policy`, or `None` when nothing
 /// moves: the call is pinned, or the URL names no version. A `# follow:`
-/// on a URL that is no known forge's web URL is a problem, and so is one on
-/// a release asset URL: `# follow:` picks a commit SHA, while a release
-/// asset is served only under a release tag.
+/// on a URL that is no known forge's web URL is a problem.
 fn moving_web_url<'a>(
     policy: &RefPolicy,
     web: Option<&'a WebUrl>,
@@ -95,18 +105,9 @@ fn moving_web_url<'a>(
 ) -> Result<Option<&'a WebUrl>, Problem> {
     match policy {
         RefPolicy::Version(VersionPolicy::Pinned) => Ok(None),
-        RefPolicy::Follow(_) => {
-            let web = web.ok_or_else(|| Problem::FollowUnrecognizedUrl {
-                url: url.to_string(),
-            })?;
-            if web.is_release() {
-                return Err(Problem::FollowUnsupported {
-                    on: "a GitHub release URL, whose ref is a release tag and not a commit"
-                        .to_string(),
-                });
-            }
-            Ok(Some(web))
-        }
+        RefPolicy::Follow(_) => web.map(Some).ok_or_else(|| Problem::FollowUnrecognizedUrl {
+            url: url.to_string(),
+        }),
         RefPolicy::Version(VersionPolicy::Latest) => Ok(web.filter(|web| web.is_version_ref())),
     }
 }
@@ -611,20 +612,41 @@ mod tests {
     }
 
     #[test]
-    fn follow_is_refused_on_a_github_release_url_without_asking_the_remote() {
-        for directive in ["branch main", "regex v.*", "semver >=1.0.0"] {
+    fn follow_moves_a_github_release_url_to_a_tag() {
+        for directive in ["semver ^1.0", "regex v1\\..*"] {
             let source = format!(
                 r#"fetchTarball {{ # follow:{directive}
                     url = "https://github.com/o/r/releases/download/v1.2.0/pkg-1.2.0.tar.gz"; sha256 = "old"; }}"#
             );
-            let remote = FixedRemote::new(refs(&[("v1.3.0", SHA)]));
-            let result = check(&source, "fetchTarball", &remote);
-            assert!(
-                matches!(&result, Err(Problem::FollowUnsupported { on }) if on.contains("release URL")),
-                "{directive}: {result:?}"
+            let remote = FixedRemote::new(refs(&[("v1.3.0", SHA), ("v2.0.0", SHA)]));
+            assert_eq!(
+                check(&source, "fetchTarball", &remote).unwrap(),
+                [
+                    edit(
+                        "fetchTarball.url",
+                        "https://github.com/o/r/releases/download/v1.3.0/pkg-1.3.0.tar.gz"
+                    ),
+                    edit("fetchTarball.sha256", NEW_NIX32)
+                ],
+                "{directive}"
             );
-            assert_eq!(remote.asked(), [], "{directive}");
         }
+    }
+
+    #[test]
+    fn a_github_release_url_follows_no_branch() {
+        let remote = FixedRemote::new(refs(&[("v1.3.0", SHA)]));
+        let result = check(
+            r#"fetchTarball { # follow:branch main
+                url = "https://github.com/o/r/releases/download/v1.2.0/pkg-1.2.0.tar.gz"; sha256 = "old"; }"#,
+            "fetchTarball",
+            &remote,
+        );
+        assert!(
+            matches!(&result, Err(Problem::FollowBranchUnsupported { .. })),
+            "{result:?}"
+        );
+        assert_eq!(remote.asked(), []);
     }
 
     #[test]

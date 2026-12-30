@@ -302,3 +302,17 @@ fn test_flake_file_input_is_updated_in_place() {
         .stdout(contains("flake-file.inputs.mylib.url"));
     assert_eq!(file.read(), content("v2.0.0"));
 }
+
+/// The input of issue #24: a directive limits the tags it moves to.
+#[test]
+fn test_flake_input_follow_semver_stays_in_range() {
+    let repo = TestRepo::new(&["v1.0.0", "v1.2.0", "v2.0.0"]);
+    let content = |version: &str| {
+        format!(
+            "{{\n  inputs.mylib.url = \"git+file://{}?ref={version}\"; # follow:semver ^1.0\n}}\n",
+            repo.path_str()
+        )
+    };
+    let file = TestFile::new("flake.nix", &content("v1.0.0"));
+    assert_eq!(file.updated(), content("v1.2.0"));
+}
