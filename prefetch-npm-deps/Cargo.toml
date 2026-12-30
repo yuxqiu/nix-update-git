@@ -1,0 +1,19 @@
+[package]
+name = "prefetch-npm-deps"
+version = "0.1.0"
+edition = "2024"
+description = "nixpkgs' prefetch-npm-deps as a library: builds the npm cache fetchNpmDeps hashes"
+license = "MIT"
+repository = "https://github.com/yuxqiu/nix-update-git"
+
+[dependencies]
+anyhow = "1.0"
+data-encoding = "2.5"
+digest = "0.10"
+rayon = "1"
+serde = { workspace = true }
+serde_json = "1"
+sha1 = "0.10"
+sha2 = "0.10"
+tempfile = { workspace = true }
+url = { version = "2.5", features = ["serde"] }

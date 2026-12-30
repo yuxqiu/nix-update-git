@@ -1,7 +1,7 @@
 [workspace]
-members = [".", "nix-prefetch-git"]
-# `cargo test`, `cargo clippy` and the Nix build cover the bundled crate too.
-default-members = [".", "nix-prefetch-git"]
+members = [".", "nix-prefetch-git", "prefetch-npm-deps"]
+# `cargo test`, `cargo clippy` and the Nix build cover the bundled crates too.
+default-members = [".", "nix-prefetch-git", "prefetch-npm-deps"]
 resolver = "3"
 
 [workspace.dependencies]
