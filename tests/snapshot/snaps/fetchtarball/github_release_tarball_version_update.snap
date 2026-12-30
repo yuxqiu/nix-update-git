@@ -1,0 +1,13 @@
+---
+source: tests/snapshot/main.rs
+expression: output_for_insta
+input_file: tests/snapshot/data/fetchtarball/github_release_tarball_version_update.nix
+---
+tests/snapshot/data/fetchtarball/github_release_tarball_version_update.nix
+  github.com/tmux/tmux
+    fetchTarball.url
+    - "https://github.com/tmux/tmux/releases/download/3.4/tmux-3.4.tar.gz"
+    + <redacted>
+    fetchTarball.sha256
+    - "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    + <redacted>

@@ -126,6 +126,8 @@ impl WebForge for GitLab {
                 let repo = project.rsplit('/').next().unwrap_or(project);
                 format!("{project}/-/archive/{name}/{repo}-{name}{suffix}")
             }
+            // `parse_web_path` reads no GitHub release asset URL.
+            WebShape::Release => unreachable!("a GitLab web URL is no GitHub release asset"),
         }
     }
 }

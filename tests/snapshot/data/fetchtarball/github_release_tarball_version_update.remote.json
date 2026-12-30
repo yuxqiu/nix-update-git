@@ -1,0 +1,344 @@
+{
+  "refs": {
+    "https://github.com/tmux/tmux": [
+      {
+        "kind": "branch",
+        "name": "5823-choose-tree-improvements",
+        "sha": "4d6710f7153c73a78b50c657b5e1c9f83e30975b"
+      },
+      {
+        "kind": "branch",
+        "name": "5823-choose-tree-improvements-b",
+        "sha": "4ef1b0ae3860f8ebc7ea5c2f705a29b6bbfd97fb"
+      },
+      {
+        "kind": "branch",
+        "name": "5823-choose-tree-improvements-c",
+        "sha": "4b287bb9ee3bb0e306568688e35ef7b16d46148b"
+      },
+      {
+        "kind": "branch",
+        "name": "client-key-mode",
+        "sha": "e7e0414cfd6b2c3e56b01b4912622900619541c4"
+      },
+      {
+        "kind": "branch",
+        "name": "command_parser",
+        "sha": "da0759c6ab56b858cf21a774f1582dc9d9235af5"
+      },
+      {
+        "kind": "branch",
+        "name": "hidden-panes",
+        "sha": "a5c31fc1dbe370ad99de048ed48538e0d4c33c90"
+      },
+      {
+        "kind": "branch",
+        "name": "image_placeholders",
+        "sha": "ab7b68b4f7fb916215cc59ce2d12e901c7b4bc63"
+      },
+      {
+        "kind": "branch",
+        "name": "key-encoding-fixes",
+        "sha": "bcf155ae49bfad50fc5ebab7a8360152c53e8204"
+      },
+      {
+        "kind": "branch",
+        "name": "kitty-keys-autodetect",
+        "sha": "983d6f0cfcaa916cc0d0b72a98bc4ba6fe973be2"
+      },
+      {
+        "kind": "branch",
+        "name": "local_windows",
+        "sha": "d5bd2a49b0c915783c47b09a798deb5f283084e0"
+      },
+      {
+        "kind": "branch",
+        "name": "local_windows_panes",
+        "sha": "e2923e3ffe99963a1259bdd3fdc8353330b93a87"
+      },
+      {
+        "kind": "branch",
+        "name": "master",
+        "sha": "db6894d6f1de3bbdef2947f14ad522f03f8a4639"
+      },
+      {
+        "kind": "branch",
+        "name": "never-above-zoom",
+        "sha": "fa77ff5262c4c00b9e9d57d480765fa0e1b68ba3"
+      },
+      {
+        "kind": "branch",
+        "name": "new-pane-hooks",
+        "sha": "bebebd2878a8332c879be0820283f2b9196d6a17"
+      },
+      {
+        "kind": "branch",
+        "name": "osc133_line_collapsible",
+        "sha": "62fab7913e80a839a089396b4e3a688b5628fa2f"
+      },
+      {
+        "kind": "branch",
+        "name": "release_3.9",
+        "sha": "a94fe2f790fab6b53ceaaee4e2e8fb05dc2f9b92"
+      },
+      {
+        "kind": "branch",
+        "name": "terminal-reply-passthrough",
+        "sha": "6efee8d7caecbfaf78c743a26f5d2913d79d6951"
+      },
+      {
+        "kind": "tag",
+        "name": "0.8",
+        "sha": "c23359e5d7097209429c85f4564e1c4c8ba139e8"
+      },
+      {
+        "kind": "tag",
+        "name": "0.9",
+        "sha": "dc2b8114763f6854336be7d8dac8b87bc5c25f77"
+      },
+      {
+        "kind": "tag",
+        "name": "1.0",
+        "sha": "be20fc8699e8861c8b176030d2100b1cc502b034"
+      },
+      {
+        "kind": "tag",
+        "name": "1.1",
+        "sha": "09c558685a0e9a1ec6ae61ed04e8a0955ba97967"
+      },
+      {
+        "kind": "tag",
+        "name": "1.2",
+        "sha": "cd1ae9e79b70bf36f08a4f985982ff9245bc98f3"
+      },
+      {
+        "kind": "tag",
+        "name": "1.3",
+        "sha": "946fd162baa7daab09578b4cd16b0c8754be540e"
+      },
+      {
+        "kind": "tag",
+        "name": "1.4",
+        "sha": "2365b09d6a953d35c433c3b0c141ecb935437f5a"
+      },
+      {
+        "kind": "tag",
+        "name": "1.5",
+        "sha": "509c63b6184ef7c08e16320f66b3ba7c0c114c89"
+      },
+      {
+        "kind": "tag",
+        "name": "1.6",
+        "sha": "88c831af6e4701e29462695d4c7d1405cd24bcc7"
+      },
+      {
+        "kind": "tag",
+        "name": "1.7",
+        "sha": "7cd6faef9a2a79d018237c790d6d1ada1280eecf"
+      },
+      {
+        "kind": "tag",
+        "name": "1.8",
+        "sha": "b0d95c1c0dc1b5fbfb80a3f640aba9172fc70808"
+      },
+      {
+        "kind": "tag",
+        "name": "1.9",
+        "sha": "7c2525de7342f8fa149f3c89c3493fb6d9224642"
+      },
+      {
+        "kind": "tag",
+        "name": "1.9a",
+        "sha": "234fc8b62c7313cb59c438d14be94bdfcd33ee79"
+      },
+      {
+        "kind": "tag",
+        "name": "2.0",
+        "sha": "a89a29c0101c016f281065a0e300bfcd6dd23e06"
+      },
+      {
+        "kind": "tag",
+        "name": "2.1",
+        "sha": "bd20094b3d0bb0a27fe78c7a33ca319525d7b069"
+      },
+      {
+        "kind": "tag",
+        "name": "2.2",
+        "sha": "31e704808afcaf1a5ba5bf65b8d5881154beb321"
+      },
+      {
+        "kind": "tag",
+        "name": "2.3",
+        "sha": "e34a3b13d0c011ea960922fddc78965c74257b89"
+      },
+      {
+        "kind": "tag",
+        "name": "2.4",
+        "sha": "b355a88f0efcc3d77930c3dd198d4cf24b84f1f3"
+      },
+      {
+        "kind": "tag",
+        "name": "2.5",
+        "sha": "4a990ab9624176ad81a7a879a4e0613131bc3422"
+      },
+      {
+        "kind": "tag",
+        "name": "2.6",
+        "sha": "39bd16ee20dc5be48695e6c467c06f225d0c6539"
+      },
+      {
+        "kind": "tag",
+        "name": "2.7",
+        "sha": "abb9fa7ec5016cfda9d6ce066ce71184fb046894"
+      },
+      {
+        "kind": "tag",
+        "name": "2.8",
+        "sha": "f21ecc05f801a4dfa971247824348c6fb89153db"
+      },
+      {
+        "kind": "tag",
+        "name": "2.9",
+        "sha": "b213f71b998f0d93ca3495ed6e619111f3b9adff"
+      },
+      {
+        "kind": "tag",
+        "name": "2.9a",
+        "sha": "c8e3a5e3fb95ab318d7ce22a177aa44e1ea7afc4"
+      },
+      {
+        "kind": "tag",
+        "name": "3.0",
+        "sha": "1a741808bfff317dbe94ffb8a343926584ae5f6a"
+      },
+      {
+        "kind": "tag",
+        "name": "3.0a",
+        "sha": "0b86467c3ff0ed1893902faf0b3e3d6a260dc73a"
+      },
+      {
+        "kind": "tag",
+        "name": "3.1",
+        "sha": "9b1e21d8ec81eff0a35852d0267492beb223990b"
+      },
+      {
+        "kind": "tag",
+        "name": "3.1a",
+        "sha": "fb256e46343f0d8b7df01855b76a77476d4244e5"
+      },
+      {
+        "kind": "tag",
+        "name": "3.1b",
+        "sha": "88d53c324c6a3dc9704d2f1b0e41c228ea108c36"
+      },
+      {
+        "kind": "tag",
+        "name": "3.1c",
+        "sha": "0923530c9985244b1d0158ba0103f914a39499c7"
+      },
+      {
+        "kind": "tag",
+        "name": "3.2",
+        "sha": "8627fd2815f18a6e5071886b52a30281d4a0a393"
+      },
+      {
+        "kind": "tag",
+        "name": "3.2a",
+        "sha": "85893888497c5077979bc7557fb970ee5e3d13d9"
+      },
+      {
+        "kind": "tag",
+        "name": "3.3",
+        "sha": "b30e82e84c891d4cac537b7a3a8d69d9dc4ce92d"
+      },
+      {
+        "kind": "tag",
+        "name": "3.3a",
+        "sha": "b0d924c707bcd77d0c54d29f76dd0e1b12d7810e"
+      },
+      {
+        "kind": "tag",
+        "name": "3.4",
+        "sha": "7cdbfc8bb885d554b3d1980e8efdc2cc206f1ca7"
+      },
+      {
+        "kind": "tag",
+        "name": "3.5",
+        "sha": "5b6cc27a67b74b6a676bf7e32f4b57d5fa73dd5f"
+      },
+      {
+        "kind": "tag",
+        "name": "3.5a",
+        "sha": "201478321a4623df80bb864884e8a8f536d3d53f"
+      },
+      {
+        "kind": "tag",
+        "name": "3.6",
+        "sha": "f222026042c5e4f11fff8da31f502a151525b022"
+      },
+      {
+        "kind": "tag",
+        "name": "3.6a",
+        "sha": "17809645c21b639df69f6db18eefb4136fcccfa5"
+      },
+      {
+        "kind": "tag",
+        "name": "3.6b",
+        "sha": "8f3f14f565d3dc2a1e7f8c37e0dc3d3499c70c97"
+      },
+      {
+        "kind": "tag",
+        "name": "3.7",
+        "sha": "94cb3cec6a39aadefe7b1e81068caa72c9345952"
+      },
+      {
+        "kind": "tag",
+        "name": "3.7a",
+        "sha": "baffdcc9a2c71fae782e3b3393e30e49663cabdf"
+      },
+      {
+        "kind": "tag",
+        "name": "3.7b",
+        "sha": "3423e0dcc6ec1069d575cd104ed1c005e3e3943f"
+      },
+      {
+        "kind": "tag",
+        "name": "3.7c",
+        "sha": "79072dd1a9f5fb437a5859e362a496fd57ec0981"
+      },
+      {
+        "kind": "tag",
+        "name": "3.8",
+        "sha": "72c20dc22c24c34b8e39506f524c9c88da2f48aa"
+      },
+      {
+        "kind": "tag",
+        "name": "3.8a",
+        "sha": "ea54e93f7a70d470a1700883303ea20155857083"
+      },
+      {
+        "kind": "tag",
+        "name": "3.8b",
+        "sha": "faccc8ba8281679a0db0856979517a1ffd789c69"
+      },
+      {
+        "kind": "tag",
+        "name": "3.9-rc",
+        "sha": "28230c3c071968634712b64f16032de5d504aac0"
+      }
+    ]
+  },
+  "hashes": [
+    {
+      "request": {
+        "kind": "tarball",
+        "url": "https://github.com/tmux/tmux/releases/download/3.8/tmux-3.8.tar.gz",
+        "root": "stripped_if_one_directory"
+      },
+      "hash": {
+        "sri": "sha256-W6Xwy+NvqnsW7opjVg+zZjaGHvux3KCO8t2ShUo2VoA=",
+        "nix32": "102n6r58b4nxya7a1p5izcg8cdk6nc7mcqwaxqb7pakgwg5z19av"
+      }
+    }
+  ]
+}

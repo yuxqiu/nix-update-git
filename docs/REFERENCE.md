@@ -94,6 +94,10 @@ Supported fetcher functions are `fetchgit`, `fetchFromGitHub`, `fetchFromGitLab`
 
 `builtins.fetchTarball` is hashed as Nix unpacks it: a single top-level directory (not a symlink to one) is stripped, and anything else (a single file, several entries) is kept as it is; `fetchzip`'s `stripRoot` instead needs exactly one top-level entry.
 
+`fetchTarball` and `fetchpatch` with a literal `url` also move when it is a forge web URL: a commit, compare or `.tar.gz` archive URL of GitHub, GitLab, SourceHut, Bitbucket or a Gitea-compatible host, or a GitHub release tarball URL `https://github.com/<owner>/<repo>/releases/download/<tag>/<name>.tar.gz`. A commit, compare or archive URL moves to the new commit or tag (an `archive/refs/tags/<tag>` URL keeps its form).
+
+On a GitHub release tarball URL, `<tag>` moves to a newer matching release tag. In `<name>.tar.gz`, a whole version segment naming that tag, or its version without the tag's prefix (`1.2.0` for tag `v1.2.0`), moves with it (`tmux-3.4.tar.gz` becomes `tmux-3.8.tar.gz`); an asset name without such a segment (such as `source.tar.gz` or `pkg-11.2.tar.gz` for tag `1.2`) stays unchanged. The hash is re-computed for the new URL. `# pin` keeps the URL unchanged (and still fills an empty hash). `# follow:` is not supported on a release tarball URL and is reported as an error there: `# follow:` picks a commit SHA, whereas a release asset is served only under a release tag.
+
 ### mkDerivation
 
 `mkDerivation` updates `version` together with the source ref in `src` (priority: `tag` > `rev` > `ref`, where `ref` counts only for `builtins.fetchGit`, the one fetcher that takes it, and `tag` for every fetcher but `builtins.fetchGit`, which refuses it) and refreshes `hash`/`sha256` when needed. A `builtins.fetchGit` `ref` names a branch (Nix reads a `ref` not starting with `refs/` as `refs/heads/<ref>`), so it never moves, by version or by `# follow:`.
@@ -226,7 +230,7 @@ patches = [ (fetchpatch { # follow:branch main
 }) ];
 ```
 
-A `# follow:` directive that cannot be carried out is an error, and so is one where it does not apply: on a flake input, or on the `src` of a derivation (see above). On `fetchpatch` and `fetchTarball`, the source must be given as `url` (not only `urls`) and be a commit, compare or `.tar.gz` archive URL of GitHub, GitLab, SourceHut, Bitbucket or a Gitea-compatible host (Forgejo, Codeberg). On a git fetcher, the call needs a `rev` to write the commit to; a call that names a `tag`, or a `builtins.fetchGit` with only a `ref`, has none. An archive URL that names its ref as `archive/refs/tags/<tag>` keeps that form when it moves to a newer tag; a followed commit is written bare (`archive/<sha>`), since `refs/tags/<sha>` names nothing.
+A `# follow:` directive that cannot be carried out is an error, and so is one where it does not apply: on a flake input, or on the `src` of a derivation (see above). On `fetchpatch` and `fetchTarball`, the source must be given as `url` (not only `urls`) and be a commit, compare or `.tar.gz` archive URL of GitHub, GitLab, SourceHut, Bitbucket or a Gitea-compatible host (Forgejo, Codeberg). On a git fetcher, the call needs a `rev` to write the commit to; a call that names a `tag`, or a `builtins.fetchGit` with only a `ref`, has none. An archive URL that names its ref as `archive/refs/tags/<tag>` keeps that form when it moves to a newer tag; a followed commit is written bare (`archive/<sha>`), since `refs/tags/<sha>` names nothing. A GitHub release tarball URL (`.../releases/download/<tag>/<name>.tar.gz`) is also a problem under `# follow:`, because it names a release tag rather than a commit (see `fetchTarball` above); update it by release tag (the default) instead.
 
 ### Hashes
 
