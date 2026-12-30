@@ -73,7 +73,11 @@ Only the `inputs` of the file's top-level attribute set are flake inputs; an `in
 }
 ```
 
-A module's `flake-file.inputs` (or `config.flake-file.inputs`) option of [flake-file](https://github.com/denful/flake-file) is read like a flake's `inputs`, in any file, by the `flake-file` rule, which is off by default: the option is recognized by its name alone, since telling which module declared it needs evaluation. The module may be an attribute set or a function returning one, with `let ... in` or `with` before it. A value may be wrapped in `mkDefault`, `mkForce`, `mkOverride` or `mkIf` (`url = lib.mkDefault "...";`), and only the string inside changes; an input under `mkIf` is updated whatever its condition. No other `*.inputs` option is read, nor a value in any other call (`lib.mkMerge [ ... ]`). The inputs of a `flake.nix` that flake-file generated, recognized by its `# DO-NOT-EDIT. ... github:denful/flake-file` header, are left alone by the `flake` rule while `flake-file` is enabled, since the modules decide them: run flake-file's `write-flake` after an update. With a custom `flake-file.do-not-edit` header the file is read as any other flake.
+A module's `flake-file.inputs` (or `config.flake-file.inputs`) option of [flake-file](https://github.com/denful/flake-file) is read like a flake's `inputs`, in any file, by the `flake-file` rule, which is off by default: the option is recognized by its name alone, since telling which module declared it needs evaluation. The module may be an attribute set or a function returning one, with `let ... in` or `with` before it. A value may be wrapped in `mkDefault`, `mkForce`, `mkOverride` or `mkIf` (`url = lib.mkDefault "...";`), and only the string inside changes; an input under `mkIf` is updated whatever its condition. No other `*.inputs` option is read, nor a value in any other call (`lib.mkMerge [ ... ]`). Run flake-file's `write-flake` after an update to regenerate `flake.nix`, which the `flake` rule leaves alone as a generated flake.
+
+### Generated flakes
+
+The `flake` rule leaves alone a `flake.nix` that says it is generated, since the next generation overwrites any edit: one with a comment before or after its attribute set that contains `do not edit`, in any case and with spaces or hyphens (`# DO-NOT-EDIT. This file was auto-generated using ...`). A comment inside the attribute set does not count.
 
 ### Fetcher calls
 

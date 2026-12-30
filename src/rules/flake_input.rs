@@ -272,12 +272,8 @@ fn definition_layers(value: &NixNode) -> impl Iterator<Item = NixNode> {
 
 /// What declares the inputs a `FlakeInputRule` reads.
 pub enum InputSource {
-    /// A flake's own `inputs`.
-    Flake {
-        /// Whether to leave out a flake that flake-file generated: its inputs
-        /// are those of its modules.
-        skip_generated: bool,
-    },
+    /// A flake's own `inputs`, unless the flake is generated.
+    Flake,
     /// A module's `MODULE_INPUTS`.
     FlakeFileModule,
 }
@@ -289,9 +285,9 @@ pub enum InputSource {
 fn collect_inputs(source: &InputSource, root: &NixNode) -> Vec<Result<InputDef, Problem>> {
     let mut entries = HashMap::new();
     match source {
-        InputSource::Flake { skip_generated } => {
+        InputSource::Flake => {
             if let Some(flake) = flake_attr_set(root)
-                && !(*skip_generated && is_generated_by_flake_file(root))
+                && !is_generated(root)
             {
                 add_inputs(&mut entries, "inputs", &flake, &["inputs"]);
             }
@@ -426,16 +422,16 @@ fn decide(input: &InputDef, current: &str, refs: &Refs) -> Option<Update> {
     })
 }
 
-/// Whether flake-file wrote this file, by the first line of the headers it
-/// writes (`modules/options/do-not-edit.nix`, `modules/bootstrap/default.nix`):
-/// `# DO-NOT-EDIT. ... github:denful/flake-file ...`, with `vic` for `denful`
-/// in files written before the repository moved.
-fn is_generated_by_flake_file(root: &NixNode) -> bool {
+/// Whether a program wrote this file, so an edit is lost when it writes it
+/// again: a comment outside the file's expression says `do not edit`, in any
+/// case and with spaces or hyphens, as generators mark their output
+/// (flake-file: `# DO-NOT-EDIT. This file was auto-generated using ...`).
+fn is_generated(root: &NixNode) -> bool {
     root.has_comment(|comment| {
-        comment.starts_with("DO-NOT-EDIT")
-            && ["github:denful/flake-file", "github:vic/flake-file"]
-                .iter()
-                .any(|generator| comment.contains(generator))
+        comment
+            .to_lowercase()
+            .replace('-', " ")
+            .contains("do not edit")
     })
 }
 
@@ -483,10 +479,6 @@ impl UpdateRule for FlakeInputRule {
 mod tests {
     use super::*;
     use crate::rules::plan::test_support::{FixedRemote, refs};
-
-    const ANY_FLAKE: InputSource = InputSource::Flake {
-        skip_generated: false,
-    };
 
     fn parse(url: &str) -> FlakeUrl {
         FlakeUrl::parse(url).unwrap().0
@@ -629,7 +621,7 @@ mod tests {
         tags: &[(&str, &str)],
     ) -> Result<Option<(String, String)>, Problem> {
         let root = crate::parser::NixFile::parse(source).unwrap().root_node();
-        let input = collect_inputs(&ANY_FLAKE, &root)
+        let input = collect_inputs(&InputSource::Flake, &root)
             .into_iter()
             .chain(collect_inputs(&InputSource::FlakeFileModule, &root))
             .next()
@@ -647,7 +639,7 @@ mod tests {
             url = "github:o/b?ref=v1.0"; }; }; };
         }"#;
         let root = crate::parser::NixFile::parse(source).unwrap().root_node();
-        let names: Vec<String> = collect_inputs(&ANY_FLAKE, &root)
+        let names: Vec<String> = collect_inputs(&InputSource::Flake, &root)
             .into_iter()
             .map(|input| input.unwrap().path)
             .collect();
@@ -661,7 +653,10 @@ mod tests {
             r#"{ pkgs }: { inputs.a.url = "github:o/a?ref=v1.0"; }"#,
         ] {
             let root = crate::parser::NixFile::parse(source).unwrap().root_node();
-            assert!(collect_inputs(&ANY_FLAKE, &root).is_empty(), "{source}");
+            assert!(
+                collect_inputs(&InputSource::Flake, &root).is_empty(),
+                "{source}"
+            );
         }
     }
 
@@ -671,7 +666,7 @@ mod tests {
           inputs = ({ a.url = ("github:o/a?ref=v1.0"); b = ({ url = "github:o/b"; ref = "v1.0"; }); });
         }"#;
         let root = crate::parser::NixFile::parse(source).unwrap().root_node();
-        let mut names: Vec<String> = collect_inputs(&ANY_FLAKE, &root)
+        let mut names: Vec<String> = collect_inputs(&InputSource::Flake, &root)
             .into_iter()
             .map(|input| input.unwrap().path)
             .collect();
@@ -711,7 +706,7 @@ mod tests {
             crate::parser::NixFile::parse(r#"(({ inputs.a.url = "github:o/a?ref=v1.0"; }))"#)
                 .unwrap()
                 .root_node();
-        let names: Vec<String> = collect_inputs(&ANY_FLAKE, &root)
+        let names: Vec<String> = collect_inputs(&InputSource::Flake, &root)
             .into_iter()
             .map(|input| input.unwrap().path)
             .collect();
@@ -778,7 +773,7 @@ mod tests {
 }"#;
         let root = crate::parser::NixFile::parse(source).unwrap().root_node();
         let remote = FixedRemote::new(refs(&[("v1.0", "1"), ("v1.1", "2")]));
-        let result = FlakeInputRule(ANY_FLAKE).check(&root, &remote);
+        let result = FlakeInputRule(InputSource::Flake).check(&root, &remote);
         assert!(result.problems.is_empty());
         let labels: Vec<String> = result
             .groups
@@ -920,28 +915,28 @@ mod tests {
     }
 
     #[test]
-    fn a_flake_that_flake_file_generated_has_no_inputs_of_its_own() {
-        let hand_written = InputSource::Flake {
-            skip_generated: true,
-        };
+    fn a_generated_flake_has_no_inputs_of_its_own() {
         let flake = r#"{ inputs.x.url = "github:o/x?ref=v1.0"; }"#;
         for header in [
             "# DO-NOT-EDIT. This file was auto-generated using github:denful/flake-file.",
-            "# DO-NOT-EDIT. This file was auto-generated using github:vic/flake-file.",
-            "# DO-NOT-EDIT. Generated by github:denful/flake-file from flake-file.nix. Regen with:",
+            "# Generated by a script.\n# Do not edit!",
+            "/* Code generated by gen; DO NOT EDIT. */",
         ] {
-            let source =
-                format!("{header}\n# Use `nix run .#write-flake` to regenerate it.\n{flake}");
+            let source = format!("{header}\n{flake}");
             assert_eq!(
-                input_paths(&hand_written, &source),
+                input_paths(&InputSource::Flake, &source),
                 Vec::<String>::new(),
                 "{source}"
             );
         }
-        for header in ["# DO-NOT-EDIT", "# Uses github:denful/flake-file."] {
-            let source = format!("{header}\n{flake}");
+        for source in [
+            format!("# Uses github:denful/flake-file.\n{flake}"),
+            r#"{ # do not edit
+                inputs.x.url = "github:o/x?ref=v1.0"; }"#
+                .to_string(),
+        ] {
             assert_eq!(
-                input_paths(&hand_written, &source),
+                input_paths(&InputSource::Flake, &source),
                 ["inputs.x"],
                 "{source}"
             );

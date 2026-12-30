@@ -29,10 +29,9 @@ pub struct RuleDescriptor {
 
 /// Which rule a `RuleDescriptor` registers.
 pub enum RuleKind {
-    /// The inputs of a flake.
+    /// The inputs of a flake that is not generated.
     Flake,
-    /// The inputs a module sets for flake-file. While it is enabled, `Flake`
-    /// leaves out the flakes flake-file generates from those modules.
+    /// The inputs a module sets for flake-file.
     FlakeFile,
     Fetcher,
     /// A `DerivationRule` for these nixpkgs function names.
@@ -43,11 +42,7 @@ impl RuleKind {
     /// The rule, in a run of the rules `enabled`.
     fn build(&self, enabled: &[&RuleDescriptor]) -> Box<dyn UpdateRule> {
         match self {
-            Self::Flake => Box::new(FlakeInputRule(InputSource::Flake {
-                skip_generated: enabled
-                    .iter()
-                    .any(|rule| matches!(rule.rule, Self::FlakeFile)),
-            })),
+            Self::Flake => Box::new(FlakeInputRule(InputSource::Flake)),
             Self::FlakeFile => Box::new(FlakeInputRule(InputSource::FlakeFileModule)),
             Self::Fetcher => Box::new(FetcherRule::new(
                 functions_of(enabled.iter().copied()).collect(),
@@ -244,23 +239,6 @@ mod tests {
                 .flat_map(|group| labels(&group.updates))
                 .collect();
             (edits, problems, remote)
-        }
-
-        const GENERATED_FLAKE: &str = r#"# DO-NOT-EDIT. This file was auto-generated using github:denful/flake-file.
-{ inputs.x.url = "github:o/x?ref=v1.0"; }"#;
-
-        #[test]
-        fn a_generated_flake_is_left_out_only_while_its_modules_are_read() {
-            for (rules, updates) in [
-                (&["flake"][..], 1),
-                (&["flake-file"], 0),
-                (&["flake", "flake-file"], 0),
-                (&["all"], 0),
-            ] {
-                let (edits, problems, _) = run(rules, GENERATED_FLAKE);
-                assert!(problems.is_empty(), "{problems:?}");
-                assert_eq!(edits.len(), updates, "{rules:?}: {edits:?}");
-            }
         }
 
         #[test]
