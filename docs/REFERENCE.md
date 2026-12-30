@@ -4,7 +4,7 @@ Detailed reference for what `nix-update-git` recognizes and how each directive b
 
 ## Rules
 
-`nix-update-git` uses rules to detect and apply updates. Each rule targets a specific pattern. By default, `fetcher`, `flake`, `mk-derivation`, and `build-vim-plugin` are enabled. Additional derivation rules can be selected with `--rule`:
+`nix-update-git` uses rules to detect and apply updates. Each rule targets a specific pattern. By default, `fetcher`, `flake`, `mk-derivation`, and `build-vim-plugin` are enabled. Additional rules can be selected with `--rule`:
 
 ```bash
 # Select the default rules plus buildRustPackage
@@ -21,6 +21,7 @@ nix-update-git check --rule all file.nix
 | --- | --- | --- | --- |
 | `fetcher` | yes | — | Standalone fetcher calls (`fetchgit`, `fetchFromGitHub`, etc.) |
 | `flake` | yes | — | Flake input URLs and refs |
+| `flake-file` | no | — | Inputs a module sets for [flake-file](#flake-file-inputs) |
 | `mk-derivation` | yes | `mkDerivation` | `stdenv.mkDerivation rec { version = ...; src = fetchX { ... }; }` |
 | `build-vim-plugin` | yes | `vimUtils.buildVimPlugin` | Vim/Neovim plugins |
 | `build-rust-package` | no | `buildRustPackage` | Rust packages (note: does not update `cargoHash`/`cargoSha256`) |
@@ -60,6 +61,19 @@ inputs.mylib = "git+https://example.com/repo.git?ref=v1.0.0";
 ```
 
 Only the `inputs` of the file's top-level attribute set are flake inputs; an `inputs` attribute nested deeper (a module's `specialArgs`, say) is left alone. A `github:`, `gitlab:` or `sourcehut:` shorthand is listed where Nix fetches it: on its `?host=` host when it has one, with a percent-encoded owner decoded (`gitlab:group%2Fsub/repo` is `gitlab.com/group/sub/repo`).
+
+### flake-file inputs
+
+```nix
+{ lib, ... }:
+{
+  flake-file.inputs.mylib = { ... }: {
+    url = "github:owner/repo?ref=v1.0.0";
+  };
+}
+```
+
+A module's `flake-file.inputs` (or `config.flake-file.inputs`) option of [flake-file](https://github.com/denful/flake-file) is read like a flake's `inputs`, in any file, by the `flake-file` rule, which is off by default: the option is recognized by its name alone, since telling which module declared it needs evaluation. The module may be an attribute set or a function returning one, with `let ... in` or `with` before it. A value may be wrapped in `mkDefault`, `mkForce`, `mkOverride` or `mkIf` (`url = lib.mkDefault "...";`), and only the string inside changes; an input under `mkIf` is updated whatever its condition. No other `*.inputs` option is read, nor a value in any other call (`lib.mkMerge [ ... ]`). The inputs of a `flake.nix` that flake-file generated, recognized by its `# DO-NOT-EDIT. ... github:denful/flake-file` header, are left alone by the `flake` rule while `flake-file` is enabled, since the modules decide them: run flake-file's `write-flake` after an update. With a custom `flake-file.do-not-edit` header the file is read as any other flake.
 
 ### Fetcher calls
 

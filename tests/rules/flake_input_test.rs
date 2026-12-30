@@ -1,4 +1,4 @@
-use super::common::{TestFile, TestRepo};
+use super::common::{TestFile, TestRepo, nix_update_git};
 use predicates::str::{contains, is_empty};
 
 #[test]
@@ -268,4 +268,37 @@ fn test_update_mode_inline_ref() {
         "File should contain v0.7.0 after update, got: {}",
         updated
     );
+}
+
+/// The file of issue #22: a flake-parts module declaring its own input.
+#[test]
+fn test_flake_file_input_is_updated_in_place() {
+    let repo = TestRepo::new(&["v1.0.0", "v2.0.0"]);
+    let content = |version: &str| {
+        format!(
+            r#"{{
+  flake-file.inputs.mylib = {{ ... }}: {{
+    url = "git+file://{}?ref={version}";
+    inputs.nixpkgs.follows = "nixpkgs";
+  }};
+
+  flake.homeModules.mylib =
+    {{ inputs, ... }}:
+    {{
+      imports = [ inputs.mylib.homeManagerModules.default ];
+    }};
+}}"#,
+            repo.path_str()
+        )
+    };
+    let file = TestFile::new("mylib.nix", &content("v1.0.0"));
+
+    file.check().success().stdout(is_empty());
+    nix_update_git()
+        .args(["update", "--rule", "flake-file"])
+        .arg(&file.path)
+        .assert()
+        .success()
+        .stdout(contains("flake-file.inputs.mylib.url"));
+    assert_eq!(file.read(), content("v2.0.0"));
 }

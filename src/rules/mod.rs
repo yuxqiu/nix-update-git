@@ -7,7 +7,7 @@ pub mod traits;
 
 pub use derivation::DerivationRule;
 pub use fetcher::FetcherRule;
-pub use flake_input::FlakeInputRule;
+pub use flake_input::{FlakeInputRule, InputSource};
 pub use traits::{CheckResult, Problem, RuleRegistry, Update, UpdateGroup, UpdateRule};
 
 /// One entry in the rule registry: the id `--rule` names it by, whether it
@@ -29,18 +29,29 @@ pub struct RuleDescriptor {
 
 /// Which rule a `RuleDescriptor` registers.
 pub enum RuleKind {
+    /// The inputs of a flake.
     Flake,
+    /// The inputs a module sets for flake-file. While it is enabled, `Flake`
+    /// leaves out the flakes flake-file generates from those modules.
+    FlakeFile,
     Fetcher,
     /// A `DerivationRule` for these nixpkgs function names.
     Derivation(&'static [&'static str]),
 }
 
 impl RuleKind {
-    /// The rule, in a run whose derivation rules read `derivation_functions`.
-    fn build(&self, derivation_functions: &[&'static str]) -> Box<dyn UpdateRule> {
+    /// The rule, in a run of the rules `enabled`.
+    fn build(&self, enabled: &[&RuleDescriptor]) -> Box<dyn UpdateRule> {
         match self {
-            Self::Flake => Box::new(FlakeInputRule),
-            Self::Fetcher => Box::new(FetcherRule::new(derivation_functions.to_vec())),
+            Self::Flake => Box::new(FlakeInputRule(InputSource::Flake {
+                skip_generated: enabled
+                    .iter()
+                    .any(|rule| matches!(rule.rule, Self::FlakeFile)),
+            })),
+            Self::FlakeFile => Box::new(FlakeInputRule(InputSource::FlakeFileModule)),
+            Self::Fetcher => Box::new(FetcherRule::new(
+                functions_of(enabled.iter().copied()).collect(),
+            )),
             Self::Derivation(functions) => Box::new(DerivationRule::new(functions)),
         }
     }
@@ -59,7 +70,7 @@ fn functions_of<'a>(
     descriptors
         .flat_map(|descriptor| match descriptor.rule {
             RuleKind::Derivation(functions) => functions,
-            RuleKind::Flake | RuleKind::Fetcher => &[],
+            RuleKind::Flake | RuleKind::FlakeFile | RuleKind::Fetcher => &[],
         })
         .copied()
 }
@@ -69,6 +80,11 @@ pub const RULES: &[RuleDescriptor] = &[
         id: "flake",
         default_enabled: true,
         rule: RuleKind::Flake,
+    },
+    RuleDescriptor {
+        id: "flake-file",
+        default_enabled: false,
+        rule: RuleKind::FlakeFile,
     },
     RuleDescriptor {
         id: "fetcher",
@@ -170,10 +186,9 @@ pub fn build_registry(requested: &[String]) -> RuleRegistry {
         .iter()
         .filter(|rule| all || requested.iter().any(|r| r == rule.id))
         .collect();
-    let derivation_functions: Vec<&'static str> = functions_of(enabled.iter().copied()).collect();
     let mut registry = RuleRegistry::new();
-    for rule in enabled {
-        registry.register_boxed(rule.rule.build(&derivation_functions));
+    for rule in &enabled {
+        registry.register_boxed(rule.rule.build(&enabled));
     }
     registry
 }
@@ -229,6 +244,35 @@ mod tests {
                 .flat_map(|group| labels(&group.updates))
                 .collect();
             (edits, problems, remote)
+        }
+
+        const GENERATED_FLAKE: &str = r#"# DO-NOT-EDIT. This file was auto-generated using github:denful/flake-file.
+{ inputs.x.url = "github:o/x?ref=v1.0"; }"#;
+
+        #[test]
+        fn a_generated_flake_is_left_out_only_while_its_modules_are_read() {
+            for (rules, updates) in [
+                (&["flake"][..], 1),
+                (&["flake-file"], 0),
+                (&["flake", "flake-file"], 0),
+                (&["all"], 0),
+            ] {
+                let (edits, problems, _) = run(rules, GENERATED_FLAKE);
+                assert!(problems.is_empty(), "{problems:?}");
+                assert_eq!(edits.len(), updates, "{rules:?}: {edits:?}");
+            }
+        }
+
+        #[test]
+        fn flake_file_inputs_are_read_only_by_their_own_rule() {
+            let source = r#"{ flake-file.inputs.x.url = "github:o/x?ref=v1.0"; }"#;
+            let defaults = defaults();
+            let defaults: Vec<&str> = defaults.iter().map(String::as_str).collect();
+            for (rules, updates) in [(&defaults[..], 0), (&["flake-file"], 1), (&["all"], 1)] {
+                let (edits, problems, _) = run(rules, source);
+                assert!(problems.is_empty(), "{problems:?}");
+                assert_eq!(edits.len(), updates, "{rules:?}: {edits:?}");
+            }
         }
 
         fn defaults() -> Vec<String> {

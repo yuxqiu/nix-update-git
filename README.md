@@ -125,6 +125,19 @@ truncated or partly written, and the files already written.
 The diff goes to stdout; errors, prompts and the closing summary go to
 stderr.
 
+### flake-file
+
+The `flake-file` rule updates the inputs that modules declare for
+[flake-file](https://github.com/denful/flake-file) as `flake-file.inputs`. While
+it is enabled, the `flake.nix` that flake-file generates is left alone; run
+`write-flake` afterwards to regenerate it:
+
+```bash
+nix-update-git update --rule flake-file --rule flake --rule fetcher \
+  --rule mk-derivation --rule build-vim-plugin # --rule replaces the default rules
+nix run .#write-flake
+```
+
 ### Selecting rules
 
 The default rules cover flakes, standalone fetchers, `mkDerivation`, and

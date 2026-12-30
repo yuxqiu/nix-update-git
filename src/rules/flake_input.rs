@@ -1,12 +1,16 @@
 //! Flake inputs (`inputs.NAME.url`, with the ref in `inputs.NAME.ref` or in
 //! the URL's `?ref=`): a version ref that moves to the newest tag.
+//!
+//! They are read from a flake, and from a module that sets the option
+//! `flake-file.inputs` of flake-file (<https://github.com/denful/flake-file>),
+//! which generates a flake's inputs from it.
 
 use std::collections::HashMap;
 
 use percent_encoding::percent_decode_str;
 
 use crate::forge::strip_url_scheme;
-use crate::parser::{AttrPath, NixNode, Scope, TextRange};
+use crate::parser::{AttrPath, NixNode, TextRange};
 use crate::remote::{Refs, Remote};
 use crate::rules::follow::{RefPolicy, VersionPolicy};
 use crate::rules::plan;
@@ -191,21 +195,16 @@ enum RefLocation {
 
 /// An input this rule reads: a flake URL it understands, with a ref.
 struct InputDef {
-    name: String,
+    /// The path edit labels name it by: `inputs.NAME`,
+    /// `flake-file.inputs.NAME`.
+    path: String,
     url: SourceValue,
     flake_url: FlakeUrl,
     version: RefLocation,
     policy: VersionPolicy,
 }
 
-impl InputDef {
-    /// The input as edit labels name it: `inputs.NAME`.
-    fn owner(&self) -> String {
-        format!("inputs.{}", self.name)
-    }
-}
-
-/// The attributes found for one input name, before they are known to make
+/// The attributes found for one input, before they are known to make
 /// an input this rule reads.
 #[derive(Default)]
 struct InputEntries {
@@ -218,7 +217,7 @@ struct InputEntries {
 impl InputEntries {
     /// The input, or `None` when it has no URL this rule reads or no ref. A
     /// `# follow:` on any of its attributes is a problem.
-    fn into_input(self, name: String) -> Option<Result<InputDef, Problem>> {
+    fn into_input(self, path: String) -> Option<Result<InputDef, Problem>> {
         let url = self.url?;
         let (flake_url, inline_ref) = FlakeUrl::parse(&url.value)?;
         let version = match self.ref_attr {
@@ -226,10 +225,10 @@ impl InputEntries {
             None => RefLocation::InUrl(inline_ref?),
         };
         let nodes: Vec<&NixNode> = self.policy_nodes.iter().collect();
-        let on = format!("the flake input '{name}'");
+        let on = format!("the flake input '{path}'");
         Some(
             RefPolicy::read_without_follow(&nodes, &on).map(|policy| InputDef {
-                name,
+                path,
                 url,
                 flake_url,
                 version,
@@ -239,45 +238,107 @@ impl InputEntries {
     }
 }
 
-/// Every input of the attribute set `root` with a URL this rule understands
-/// and a ref, or the problem its comments make, in the order their URLs
-/// appear. Only `root`'s own `inputs` attribute counts, as in a flake; an
-/// `inputs` nested deeper (a module's `specialArgs`, say) is no flake input.
-fn collect_inputs(root: &NixNode) -> Vec<Result<InputDef, Problem>> {
-    let mut entries: HashMap<String, InputEntries> = HashMap::new();
-    for node in root.children() {
-        if node.kind() != rnix::SyntaxKind::NODE_ATTRPATH_VALUE {
-            continue;
-        }
-        // A computed key cannot be told to be under `inputs`.
-        let Some(AttrPath::Static(segments)) = node.attr_path() else {
-            continue;
-        };
-        if segments.first().map(String::as_str) != Some("inputs") {
-            continue;
-        }
-        if segments.len() == 1 {
-            if let Some(value) = node.attr_value()
-                && value.kind() == rnix::SyntaxKind::NODE_ATTR_SET
+/// Where a module sets flake-file's inputs. Only this option is read: an
+/// `inputs` under any other name need not hold flake inputs.
+const MODULE_INPUTS: &[&[&str]] = &[
+    &["flake-file", "inputs"],
+    &["config", "flake-file", "inputs"],
+];
+
+/// The functions of nixpkgs' `lib/modules.nix` that give a definition a
+/// priority or a condition, with their number of arguments. The last one is
+/// the value defined.
+const DEFINITION_WRAPPERS: &[(&str, usize)] = &[
+    ("mkDefault", 1),
+    ("mkForce", 1),
+    ("mkOverride", 2),
+    ("mkIf", 2),
+];
+
+/// The value `value` defines: what the `DEFINITION_WRAPPERS` around it hold.
+fn defined_value(value: &NixNode) -> NixNode {
+    definition_layers(value)
+        .last()
+        .expect("the layers start with the value itself")
+}
+
+/// `value`, and what each of the `DEFINITION_WRAPPERS` around the value it
+/// defines wraps, down to that value.
+fn definition_layers(value: &NixNode) -> impl Iterator<Item = NixNode> {
+    std::iter::successors(Some(value.clone()), |layer| {
+        layer.last_argument_of(DEFINITION_WRAPPERS)
+    })
+}
+
+/// What declares the inputs a `FlakeInputRule` reads.
+pub enum InputSource {
+    /// A flake's own `inputs`.
+    Flake {
+        /// Whether to leave out a flake that flake-file generated: its inputs
+        /// are those of its modules.
+        skip_generated: bool,
+    },
+    /// A module's `MODULE_INPUTS`.
+    FlakeFileModule,
+}
+
+/// Every input of `source` in the file with a URL this rule understands and
+/// a ref, or the problem its comments make, in the order their URLs appear.
+/// An `inputs` nested elsewhere (a module's `specialArgs`, say) is no flake
+/// input.
+fn collect_inputs(source: &InputSource, root: &NixNode) -> Vec<Result<InputDef, Problem>> {
+    let mut entries = HashMap::new();
+    match source {
+        InputSource::Flake { skip_generated } => {
+            if let Some(flake) = flake_attr_set(root)
+                && !(*skip_generated && is_generated_by_flake_file(root))
             {
-                for entry in value.children() {
-                    if entry.kind() == rnix::SyntaxKind::NODE_ATTRPATH_VALUE
-                        && let Some(AttrPath::Static(path)) = entry.attr_path()
-                    {
-                        add_input_entry(&mut entries, &path, &entry);
-                    }
+                add_inputs(&mut entries, "inputs", &flake, &["inputs"]);
+            }
+        }
+        InputSource::FlakeFileModule => {
+            if let Some(module) = file_expression(root).and_then(|expr| expr.result_attr_set()) {
+                for path in MODULE_INPUTS {
+                    add_inputs(&mut entries, &path.join("."), &module, path);
                 }
             }
-        } else {
-            add_input_entry(&mut entries, &segments[1..], &node);
         }
     }
     let mut entries: Vec<_> = entries.into_iter().collect();
     entries.sort_by_key(|(_, entries)| entries.url.as_ref().map(|url| url.range.start));
     entries
         .into_iter()
-        .filter_map(|(name, entries)| entries.into_input(name))
+        .filter_map(|(path, entries)| entries.into_input(path))
         .collect()
+}
+
+/// Records, under their path, the inputs of the attribute set `inputs_path`,
+/// which is found from `attr_set` at `remaining`, whether written as one path
+/// (`a.b = ...`) or as nested sets (`a = { b = ...; }`).
+fn add_inputs(
+    entries: &mut HashMap<String, InputEntries>,
+    inputs_path: &str,
+    attr_set: &NixNode,
+    remaining: &[&str],
+) {
+    for node in attr_set.children() {
+        // A computed key cannot be told to be on the path.
+        let Some(AttrPath::Static(segments)) = node.attr_path() else {
+            continue;
+        };
+        let shared = segments.len().min(remaining.len());
+        if segments[..shared] != remaining[..shared] {
+            continue;
+        }
+        if let [name, attrs @ ..] = &segments[shared..] {
+            let input = entries.entry(format!("{inputs_path}.{name}")).or_default();
+            add_input_entry(input, attrs, &node);
+        } else if let Some(value) = node.attr_value().map(|value| defined_value(&value))
+            && value.kind() == rnix::SyntaxKind::NODE_ATTR_SET
+        {
+            add_inputs(entries, inputs_path, &value, &remaining[shared..]);
+        }
+    }
 }
 
 /// The value of `node` when it is a plain string.
@@ -288,37 +349,33 @@ fn string_value(node: &NixNode) -> Option<SourceValue> {
     })
 }
 
-/// Records `entry`, an attribute of `inputs` whose path after `inputs.` is
-/// `path`: `NAME = "url"`, `NAME = { url = ...; ref = ...; }`, or
-/// `NAME.url`/`NAME.ref = "..."`. A `url` or `ref` given more than once keeps
-/// its first definition, whatever the form.
-fn add_input_entry(entries: &mut HashMap<String, InputEntries>, path: &[String], entry: &NixNode) {
+/// Records `entry`, an attribute of the input `input` whose path after the
+/// input's name is `path`: `NAME = "url"`, `NAME = { url = ...; ref = ...; }`,
+/// or `NAME.url`/`NAME.ref = "..."`. The set may be what a function returns
+/// (`NAME = { ... }: { url = ...; }`), as in a module's submodule option, and
+/// any of the values may be in `DEFINITION_WRAPPERS`. A `url` or `ref` given
+/// more than once keeps its first definition, whatever the form.
+fn add_input_entry(input: &mut InputEntries, path: &[String], entry: &NixNode) {
     let Some(value) = entry.attr_value() else {
         return;
     };
+    let defined = defined_value(&value);
     match path {
-        [name] if value.kind() == rnix::SyntaxKind::NODE_ATTR_SET => {
-            let parsed = value.parse_attrs(&Scope::default(), &[], &[]);
-            let input = entries.entry(name.clone()).or_default();
-            let read = |key| {
-                parsed.written(key).map(|(value, range)| SourceValue {
-                    value: value.to_string(),
-                    range,
-                })
-            };
-            keep_first(&mut input.url, read("url"));
-            keep_first(&mut input.ref_attr, read("ref"));
-            input.policy_nodes.extend([value, entry.clone()]);
-        }
-        [name] => {
-            if let Some(url) = string_value(&value) {
-                let input = entries.entry(name.clone()).or_default();
-                keep_first(&mut input.url, Some(url));
-                input.policy_nodes.extend([value, entry.clone()]);
+        [] => {
+            input.policy_nodes.push(entry.clone());
+            input.policy_nodes.extend(definition_layers(&value));
+            if let Some(attr_set) = defined.result_attr_set() {
+                for attr in attr_set.children() {
+                    if let Some(AttrPath::Static(path)) = attr.attr_path() {
+                        add_input_entry(input, &path, &attr);
+                    }
+                }
+                input.policy_nodes.push(attr_set);
+            } else {
+                keep_first(&mut input.url, string_value(&defined));
             }
         }
-        [name, attr] => {
-            let input = entries.entry(name.clone()).or_default();
+        [attr] => {
             input.policy_nodes.push(entry.clone());
             let slot = match attr.as_str() {
                 "url" => &mut input.url,
@@ -327,8 +384,8 @@ fn add_input_entry(entries: &mut HashMap<String, InputEntries>, path: &[String],
                 // holds comments about other inputs.
                 _ => return,
             };
-            keep_first(slot, string_value(&value));
-            input.policy_nodes.push(value);
+            keep_first(slot, string_value(&defined));
+            input.policy_nodes.extend(definition_layers(&value));
         }
         _ => {}
     }
@@ -359,11 +416,9 @@ fn tracked(input: &InputDef) -> Option<&str> {
 fn decide(input: &InputDef, current: &str, refs: &Refs) -> Option<Update> {
     let latest = refs.newer_tag(current)?;
     Some(match &input.version {
-        RefLocation::Attr(attr) => {
-            Update::string_literal(&input.owner(), "ref", &latest, attr.range)
-        }
+        RefLocation::Attr(attr) => Update::string_literal(&input.path, "ref", &latest, attr.range),
         RefLocation::InUrl(_) => Update::string_literal(
-            &input.owner(),
+            &input.path,
             "url",
             &input.flake_url.with_ref(&latest),
             input.url.range,
@@ -371,16 +426,33 @@ fn decide(input: &InputDef, current: &str, refs: &Refs) -> Option<Update> {
     })
 }
 
-/// The attribute set a flake is: the file's whole expression, inside any
-/// parentheses. A file whose expression is anything else (a function, a
-/// `let`) is read as no flake, since this rule runs on every file and only
-/// such a literal set can be read without evaluating Nix.
-fn flake_attr_set(root: &NixNode) -> Option<NixNode> {
-    let expr = root.children().into_iter().next()?.without_parens();
-    (expr.kind() == rnix::SyntaxKind::NODE_ATTR_SET).then_some(expr)
+/// Whether flake-file wrote this file, by the first line of the headers it
+/// writes (`modules/options/do-not-edit.nix`, `modules/bootstrap/default.nix`):
+/// `# DO-NOT-EDIT. ... github:denful/flake-file ...`, with `vic` for `denful`
+/// in files written before the repository moved.
+fn is_generated_by_flake_file(root: &NixNode) -> bool {
+    root.has_comment(|comment| {
+        comment.starts_with("DO-NOT-EDIT")
+            && ["github:denful/flake-file", "github:vic/flake-file"]
+                .iter()
+                .any(|generator| comment.contains(generator))
+    })
 }
 
-pub struct FlakeInputRule;
+/// The file's whole expression, inside any parentheses.
+fn file_expression(root: &NixNode) -> Option<NixNode> {
+    Some(root.children().into_iter().next()?.without_parens())
+}
+
+/// The attribute set a flake is: the file's whole expression. A file whose
+/// expression is anything else (a function, a `let`) is no flake, as Nix
+/// refuses one.
+fn flake_attr_set(root: &NixNode) -> Option<NixNode> {
+    file_expression(root).filter(|expr| expr.kind() == rnix::SyntaxKind::NODE_ATTR_SET)
+}
+
+/// Moves the version refs of the inputs its source declares.
+pub struct FlakeInputRule(pub InputSource);
 
 impl UpdateRule for FlakeInputRule {
     fn matches(&self, node: &NixNode) -> bool {
@@ -388,11 +460,8 @@ impl UpdateRule for FlakeInputRule {
     }
 
     fn check(&self, node: &NixNode, remote: &dyn Remote) -> CheckResult {
-        let Some(root_attrs) = flake_attr_set(node) else {
-            return CheckResult::empty();
-        };
         let mut result = CheckResult::empty();
-        for input in collect_inputs(&root_attrs) {
+        for input in collect_inputs(&self.0, node) {
             let target = input
                 .as_ref()
                 .ok()
@@ -414,6 +483,10 @@ impl UpdateRule for FlakeInputRule {
 mod tests {
     use super::*;
     use crate::rules::plan::test_support::{FixedRemote, refs};
+
+    const ANY_FLAKE: InputSource = InputSource::Flake {
+        skip_generated: false,
+    };
 
     fn parse(url: &str) -> FlakeUrl {
         FlakeUrl::parse(url).unwrap().0
@@ -556,8 +629,10 @@ mod tests {
         tags: &[(&str, &str)],
     ) -> Result<Option<(String, String)>, Problem> {
         let root = crate::parser::NixFile::parse(source).unwrap().root_node();
-        let input = collect_inputs(&flake_attr_set(&root).unwrap())
-            .pop()
+        let input = collect_inputs(&ANY_FLAKE, &root)
+            .into_iter()
+            .chain(collect_inputs(&InputSource::FlakeFileModule, &root))
+            .next()
             .unwrap()?;
         Ok(tracked(&input)
             .and_then(|current| decide(&input, current, &refs(tags)))
@@ -572,11 +647,11 @@ mod tests {
             url = "github:o/b?ref=v1.0"; }; }; };
         }"#;
         let root = crate::parser::NixFile::parse(source).unwrap().root_node();
-        let names: Vec<String> = collect_inputs(&flake_attr_set(&root).unwrap())
+        let names: Vec<String> = collect_inputs(&ANY_FLAKE, &root)
             .into_iter()
-            .map(|input| input.unwrap().name)
+            .map(|input| input.unwrap().path)
             .collect();
-        assert_eq!(names, ["a"]);
+        assert_eq!(names, ["inputs.a"]);
     }
 
     #[test]
@@ -586,7 +661,7 @@ mod tests {
             r#"{ pkgs }: { inputs.a.url = "github:o/a?ref=v1.0"; }"#,
         ] {
             let root = crate::parser::NixFile::parse(source).unwrap().root_node();
-            assert!(flake_attr_set(&root).is_none(), "{source}");
+            assert!(collect_inputs(&ANY_FLAKE, &root).is_empty(), "{source}");
         }
     }
 
@@ -596,12 +671,12 @@ mod tests {
           inputs = ({ a.url = ("github:o/a?ref=v1.0"); b = ({ url = "github:o/b"; ref = "v1.0"; }); });
         }"#;
         let root = crate::parser::NixFile::parse(source).unwrap().root_node();
-        let mut names: Vec<String> = collect_inputs(&flake_attr_set(&root).unwrap())
+        let mut names: Vec<String> = collect_inputs(&ANY_FLAKE, &root)
             .into_iter()
-            .map(|input| input.unwrap().name)
+            .map(|input| input.unwrap().path)
             .collect();
         names.sort();
-        assert_eq!(names, ["a", "b"]);
+        assert_eq!(names, ["inputs.a", "inputs.b"]);
     }
 
     #[test]
@@ -636,11 +711,11 @@ mod tests {
             crate::parser::NixFile::parse(r#"(({ inputs.a.url = "github:o/a?ref=v1.0"; }))"#)
                 .unwrap()
                 .root_node();
-        let names: Vec<String> = collect_inputs(&flake_attr_set(&root).unwrap())
+        let names: Vec<String> = collect_inputs(&ANY_FLAKE, &root)
             .into_iter()
-            .map(|input| input.unwrap().name)
+            .map(|input| input.unwrap().path)
             .collect();
-        assert_eq!(names, ["a"]);
+        assert_eq!(names, ["inputs.a"]);
     }
 
     #[test]
@@ -703,7 +778,7 @@ mod tests {
 }"#;
         let root = crate::parser::NixFile::parse(source).unwrap().root_node();
         let remote = FixedRemote::new(refs(&[("v1.0", "1"), ("v1.1", "2")]));
-        let result = FlakeInputRule.check(&root, &remote);
+        let result = FlakeInputRule(ANY_FLAKE).check(&root, &remote);
         assert!(result.problems.is_empty());
         let labels: Vec<String> = result
             .groups
@@ -735,5 +810,157 @@ mod tests {
             decide_input(source, &[("v1.1", "2")]),
             Err(Problem::FollowUnsupported { .. })
         ));
+    }
+
+    /// The paths of the inputs `from` declares in `source`.
+    fn input_paths(from: &InputSource, source: &str) -> Vec<String> {
+        let root = crate::parser::NixFile::parse(source).unwrap().root_node();
+        collect_inputs(from, &root)
+            .into_iter()
+            .map(|input| input.unwrap().path)
+            .collect()
+    }
+
+    #[test]
+    fn a_module_sets_flake_file_inputs() {
+        for (source, path) in [
+            (
+                r#"{ flake-file.inputs.x.url = "github:o/x?ref=v1.0"; }"#,
+                "flake-file.inputs.x",
+            ),
+            (
+                r#"{ flake-file.inputs.x = { ... }: {
+                     url = "github:o/x?ref=v1.0"; inputs.nixpkgs.follows = "nixpkgs"; }; }"#,
+                "flake-file.inputs.x",
+            ),
+            (
+                r#"{ inputs, lib, ... }: { flake-file.inputs = { x = {
+                     url = "github:o/x"; ref = "v1.0"; }; }; }"#,
+                "flake-file.inputs.x",
+            ),
+            (
+                r#"{ lib, ... }: let y = 1; in with lib; {
+                     flake-file = { description = "d"; inputs.x.url = "github:o/x?ref=v1.0"; }; }"#,
+                "flake-file.inputs.x",
+            ),
+            (
+                r#"{ config = { flake-file.inputs.x.url = "github:o/x?ref=v1.0"; }; }"#,
+                "config.flake-file.inputs.x",
+            ),
+        ] {
+            assert_eq!(
+                input_paths(&InputSource::FlakeFileModule, source),
+                [path],
+                "{source}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_wrapped_definition_is_edited_inside_its_wrapper() {
+        for source in [
+            r#"{ flake-file.inputs.x.url = lib.mkDefault "github:o/x?ref=v1.0"; }"#,
+            r#"{ flake-file.inputs.x.url = mkForce ("github:o/x?ref=v1.0"); }"#,
+            r#"{ flake-file.inputs.x.url = lib.mkOverride 900 "github:o/x?ref=v1.0"; }"#,
+            r#"{ flake-file.inputs.x = lib.mkDefault { url = "github:o/x?ref=v1.0"; }; }"#,
+            r#"{ flake-file.inputs.x = { ... }: { url = lib.mkDefault "github:o/x?ref=v1.0"; }; }"#,
+            r#"{ flake-file.inputs = lib.mkIf c { x.url = lib.mkDefault "github:o/x?ref=v1.0"; }; }"#,
+            r#"{ config = lib.mkIf c (lib.mkForce { flake-file.inputs.x.url = "github:o/x?ref=v1.0"; }); }"#,
+        ] {
+            let root = crate::parser::NixFile::parse(source).unwrap().root_node();
+            let remote = FixedRemote::new(refs(&[("v1.0", "1"), ("v1.1", "2")]));
+            let result = FlakeInputRule(InputSource::FlakeFileModule).check(&root, &remote);
+            assert!(result.problems.is_empty(), "{source}");
+            let updates: Vec<Update> = result
+                .groups
+                .into_iter()
+                .flat_map(|group| group.updates)
+                .collect();
+            assert_eq!(
+                crate::patch::apply_updates(source, &updates).unwrap(),
+                source.replace("v1.0", "v1.1")
+            );
+        }
+    }
+
+    #[test]
+    fn a_call_that_is_no_definition_wrapper_is_not_read() {
+        for value in [
+            r#"f "github:o/x?ref=v1.0""#,
+            r#"lib.mkIf "github:o/x?ref=v1.0""#,
+            r#"lib.mkDefault f "github:o/x?ref=v1.0""#,
+        ] {
+            let source = format!("{{ flake-file.inputs.x.url = {value}; }}");
+            assert_eq!(
+                input_paths(&InputSource::FlakeFileModule, &source),
+                Vec::<String>::new(),
+                "{source}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_the_flake_file_option_of_a_module_holds_inputs() {
+        for source in [
+            r#"{ ... }: { other.inputs.x.url = "github:o/x?ref=v1.0"; }"#,
+            r#"{ ... }: { inputs.x.url = "github:o/x?ref=v1.0"; }"#,
+            r#"{ ... }: { services.flake-file.inputs.x.url = "github:o/x?ref=v1.0"; }"#,
+            r#"{ ... }: { flake-file.tack.x.url = "github:o/x?ref=v1.0"; }"#,
+            r#"{ ... }: { ${name}.inputs.x.url = "github:o/x?ref=v1.0"; }"#,
+            // The input named flake-file overriding one of its own inputs.
+            r#"{ inputs.flake-file.inputs.x.url = "github:o/x?ref=v1.0"; }"#,
+            r#"{ inputs = { flake-file.inputs.x.url = "github:o/x?ref=v1.0"; }; }"#,
+        ] {
+            assert_eq!(
+                input_paths(&InputSource::FlakeFileModule, source),
+                Vec::<String>::new(),
+                "{source}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_flake_that_flake_file_generated_has_no_inputs_of_its_own() {
+        let hand_written = InputSource::Flake {
+            skip_generated: true,
+        };
+        let flake = r#"{ inputs.x.url = "github:o/x?ref=v1.0"; }"#;
+        for header in [
+            "# DO-NOT-EDIT. This file was auto-generated using github:denful/flake-file.",
+            "# DO-NOT-EDIT. This file was auto-generated using github:vic/flake-file.",
+            "# DO-NOT-EDIT. Generated by github:denful/flake-file from flake-file.nix. Regen with:",
+        ] {
+            let source =
+                format!("{header}\n# Use `nix run .#write-flake` to regenerate it.\n{flake}");
+            assert_eq!(
+                input_paths(&hand_written, &source),
+                Vec::<String>::new(),
+                "{source}"
+            );
+        }
+        for header in ["# DO-NOT-EDIT", "# Uses github:denful/flake-file."] {
+            let source = format!("{header}\n{flake}");
+            assert_eq!(
+                input_paths(&hand_written, &source),
+                ["inputs.x"],
+                "{source}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_pin_on_a_flake_file_input_pins_it() {
+        for source in [
+            "{ flake-file.inputs.x = { ... }: { # pin\n url = \"github:o/x?ref=v1.0\"; }; }",
+            "{ flake-file.inputs.x.url = lib.mkDefault # pin\n \"github:o/x?ref=v1.0\"; }",
+            "{ flake-file.inputs.x.url = lib.mkIf c (lib.mkDefault # pin\n \"github:o/x?ref=v1.0\"); }",
+            "{ flake-file.inputs.x = { ... }: # pin\n { url = \"github:o/x?ref=v1.0\"; }; }",
+        ] {
+            assert_eq!(
+                decide_input(source, &[("v1.1", "2")]).unwrap(),
+                None,
+                "{source}"
+            );
+        }
     }
 }

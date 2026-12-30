@@ -135,7 +135,13 @@ impl NixNode {
 
     #[must_use]
     pub fn has_pin_comment(&self) -> bool {
-        self.find_comment(|c| (c == "pin").then_some(())).is_some()
+        self.has_comment(|c| c == "pin")
+    }
+
+    /// Whether a comment of this node, given without its `#`, passes `test`.
+    #[must_use]
+    pub fn has_comment(&self, test: impl Fn(&str) -> bool) -> bool {
+        self.find_comment(|c| test(c).then_some(())).is_some()
     }
 
     /// The path of this attribute (`a.b."c" = ...` gives `a`, `b`, `c`), or
@@ -208,6 +214,25 @@ impl NixNode {
             expr = expr.expr_node(&inner);
         }
         expr
+    }
+
+    /// The attribute set this expression is, or gives once called: through
+    /// parentheses, functions, `let ... in` and `with`, as a module is
+    /// written (`{ lib, ... }: let ... in { ... }`).
+    #[must_use]
+    pub fn result_attr_set(&self) -> Option<Self> {
+        let mut expr = self.clone().without_parens();
+        loop {
+            let node = expr.node.clone();
+            let body = match node.kind() {
+                rnix::SyntaxKind::NODE_ATTR_SET => return Some(expr),
+                rnix::SyntaxKind::NODE_LAMBDA => rnix::ast::Lambda::cast(node)?.body()?,
+                rnix::SyntaxKind::NODE_LET_IN => rnix::ast::LetIn::cast(node)?.body()?,
+                rnix::SyntaxKind::NODE_WITH => rnix::ast::With::cast(node)?.body()?,
+                _ => return None,
+            };
+            expr = expr.expr_node(&body).without_parens();
+        }
     }
 
     /// `expr`, a node of this node's file.
@@ -432,6 +457,29 @@ impl NixNode {
     fn applied_argument(&self) -> Option<Self> {
         let argument = rnix::ast::Apply::cast(self.node.clone())?.argument()?;
         Some(self.expr_node(&argument).without_parens())
+    }
+
+    /// The last argument of this function application, without the
+    /// parentheses around it, when it calls one of `functions`, given as
+    /// short name and number of arguments: `x` for `lib.mkIf c x` and
+    /// `("mkIf", 2)`.
+    #[must_use]
+    pub fn last_argument_of(&self, functions: &[(&str, usize)]) -> Option<Self> {
+        let last = self.applied_argument()?;
+        let mut call = self.clone();
+        let mut arguments = 1;
+        loop {
+            let function = call.called_function()?;
+            if function.kind() != rnix::SyntaxKind::NODE_APPLY {
+                break;
+            }
+            call = function;
+            arguments += 1;
+        }
+        let name = call.apply_function_short_name()?;
+        functions
+            .contains(&(name.as_str(), arguments))
+            .then_some(last)
     }
 
     /// The argument of a function application when it is an attribute set
