@@ -236,7 +236,7 @@ stdenv.mkDerivation rec {
 
 A comment applies to the attribute, call or set it is in, or to the attribute right before it when it follows the `;` on the same line.
 
-A `# follow:` says where the source is, not only where it may go: one outside the requirement (at `v2.0.0` with `^1.0`, or at a branch) moves to a tag within it, back if need be. With `semver`, a version tag keeps its prefix (`lib-v1.0.0` does not move to `cli-v1.1.0`); a regex matches the whole tag, prefix included. A `semver` requirement matches only tags with a full three-part version: for `3.4` or `2024.1`, use a regex.
+A `# follow:` says where the source is, not only where it may go: one outside the requirement (at `v2.0.0` with `^1.0`, or at a branch) moves to a tag within it, back if need be. With `semver`, a version tag keeps its prefix (`lib-v1.0.0` does not move to `cli-v1.1.0`); a regex matches the whole tag, prefix included. A `semver` requirement matches only full three-part versions (for a ref built from `version`, in what stands for it or in the whole tag): for `3.4` or `2024.1`, use a regex.
 
 What is written keeps the form of the ref:
 
@@ -313,7 +313,7 @@ Each error is printed with its file, and the exit code is 1. `update` leaves a s
 - a `# follow:` that matches nothing, cannot be read or carried out, or sits on a source with [no ref it can move](#where-a-follow-is-an-error);
 - a flake input with a `ref` next to its `url` and no `type`, which Nix refuses;
 - an update that cannot be written with its hash (see [Hashes](#hashes) and [Dependency hashes](#dependency-hashes));
-- a derivation's `src` URL that would move without its `version`;
+- a derivation whose new `version` cannot be read from the tag its source moves to;
 - a file that cannot be read or parsed, which is left as it is.
 
 A wrong command line exits with code 2.

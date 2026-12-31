@@ -123,12 +123,17 @@ impl DerivationCall {
                     ),
                 });
             }
-            (SourceRef::FromVersion(template), Target::Tag { .. }) => {
-                let new_ref = target.in_place_of(current).name().to_string();
-                let version = template
-                    .version_in(&new_ref)
-                    .expect("a target is a tag the template can name")
-                    .to_string();
+            (SourceRef::FromVersion(template), Target::Tag { name, .. }) => {
+                // `rev = version` may hold a commit, or a full `refs/tags/<tag>`.
+                let version = if *template == RefTemplate::default() {
+                    target.in_place_of(current).name().to_string()
+                } else {
+                    template
+                        .version_in(name)
+                        .expect("a target is a tag the template can name")
+                        .to_string()
+                };
+                let new_ref = template.ref_for(&version);
                 ((version != self.version_text()).then_some(version), new_ref)
             }
         };
@@ -337,6 +342,26 @@ mod tests {
             try_extract_call(&["mkDerivation"], &node),
             Some(Err(Problem::FollowUnsupported { .. }))
         ));
+    }
+
+    #[test]
+    fn a_ref_built_from_the_version_that_looks_like_a_commit_moves_to_a_tag() {
+        let version = "1".repeat(39);
+        let source = format!(
+            r#"stdenv.mkDerivation rec {{
+  version = "{version}";
+  src = fetchFromGitHub {{ # follow:regex a.*
+    owner = "o"; repo = "r"; rev = "a${{version}}"; hash = "sha256-old"; }};
+}}"#
+        );
+        let remote = FixedRemote::new(refs(&[("a1.0", NEW)]));
+        assert_eq!(
+            check(&source, &remote).unwrap(),
+            [
+                edit("mkDerivation.version", "1.0"),
+                edit("fetchFromGitHub.hash", NEW_SRI),
+            ]
+        );
     }
 
     #[test]

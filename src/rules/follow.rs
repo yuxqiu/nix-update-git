@@ -81,6 +81,12 @@ impl RefPolicy {
         let current = without_tag_namespace(current);
         match self {
             Self::Version(VersionPolicy::Pinned) => Ok(None),
+            // A branch may be named like a version (`release-1.0`).
+            Self::Version(VersionPolicy::Latest)
+                if refs.tag_sha(current).is_none() && refs.branch_sha(current).is_some() =>
+            {
+                Ok(None)
+            }
             Self::Version(VersionPolicy::Latest) => Ok(template
                 .version_in(current)
                 .and_then(|version| refs.newer_tag(version, template))
@@ -204,7 +210,7 @@ impl FollowSpec {
         refs: &Refs,
         git_url: &str,
     ) -> Result<Target, Problem> {
-        let no_match = |directive: String| Problem::FollowNoMatch {
+        let no_match = |directive: String, template: &RefTemplate| Problem::FollowNoMatch {
             git_url: git_url.to_string(),
             directive,
             template: template.clone(),
@@ -216,11 +222,11 @@ impl FollowSpec {
                     name: branch.clone(),
                     sha: sha.to_string(),
                 })
-                .ok_or_else(|| no_match(format!("branch {branch}"))),
+                .ok_or_else(|| no_match(format!("branch {branch}"), &RefTemplate::default())),
             Self::Tag(spec) => spec
                 .newest(current, template, refs)
                 .map(Target::from)
-                .ok_or_else(|| no_match(spec.written.clone())),
+                .ok_or_else(|| no_match(spec.written.clone(), template)),
         }
     }
 }
@@ -249,7 +255,11 @@ impl TagSpec {
                     kept_prefix
                         .is_none_or(|prefix| VersionDetector::split_prefix(tag.version).0 == prefix)
                 })
-                .filter_map(|tag| Some((tag_semver(tag.version)?, tag)))
+                // The template may hold a part of the number: `"v${version}.0"`.
+                .filter_map(|tag| {
+                    let version = tag_semver(tag.version).or_else(|| tag_semver(tag.name))?;
+                    Some((version, tag))
+                })
                 .filter(|(version, _)| requirement.matches(version))
                 .max_by(|(a, _), (b, _)| a.cmp(b))
                 .map(|(_, tag)| tag)
@@ -306,6 +316,49 @@ mod tests {
     }
 
     const SHA: &str = "ffffffffffffffffffffffffffffffffffffffff";
+
+    #[test]
+    fn a_branch_named_like_a_version_stays_unless_a_tag_has_its_name() {
+        let branch = git_ref(RefKind::Branch, "release-1.0", "bbbb");
+        let newer = git_ref(RefKind::Tag, "release-1.1", "1100");
+        let latest = |refs: Vec<GitRef>| {
+            RefPolicy::Version(VersionPolicy::Latest)
+                .target(
+                    "release-1.0",
+                    &RefTemplate::default(),
+                    &Refs::new(refs),
+                    "url",
+                )
+                .unwrap()
+                .map(|target| target.sha().to_string())
+        };
+        assert_eq!(latest(vec![branch.clone(), newer.clone()]), None);
+        let tag = git_ref(RefKind::Tag, "release-1.0", "1000");
+        assert_eq!(latest(vec![branch, tag, newer]).as_deref(), Some("1100"));
+    }
+
+    #[test]
+    fn semver_reads_a_number_the_template_holds_a_part_of() {
+        let template = RefTemplate {
+            prefix: "v".to_string(),
+            suffix: ".0".to_string(),
+        };
+        let target = follow("semver ^1").target("v1.0.0", &template, &refs(), "url");
+        assert_eq!(target.unwrap().unwrap().sha(), "1222");
+    }
+
+    #[test]
+    fn a_missing_branch_is_not_put_down_to_the_form_of_the_ref() {
+        let template = RefTemplate {
+            prefix: "v".to_string(),
+            suffix: String::new(),
+        };
+        let problem = follow("branch nope").target("v1.0.0", &template, &refs(), "url");
+        assert_eq!(
+            problem.unwrap_err().to_string(),
+            "'# follow:branch nope' matches nothing in url"
+        );
+    }
 
     #[test]
     fn a_followed_branch_is_written_as_the_commit_of_its_head() {

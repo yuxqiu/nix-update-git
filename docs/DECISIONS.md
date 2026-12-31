@@ -735,3 +735,8 @@ so `2.0-1+deb12u1` never moves to `+deb12u2`.
 
 - What: a source whose ref, location or URL is an expression is still skipped, but not when it has a `# follow:`.
 - Why (owner): the directive is a request, and ignoring it leaves the user believing the source is tracked; the same is an error on a flake input.
+
+## 2026-12-31 — A branch named like a version stays
+
+- What: without a `# follow:`, a ref that names a branch and no tag of the repository stays, on every source, even when it is shaped like a version (`release-1.0`).
+- Why: it was replaced by a newer tag of that shape, which pins a source that followed a branch. The refs are listed at that point, so the repository tells which it is.
