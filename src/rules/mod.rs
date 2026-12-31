@@ -340,14 +340,20 @@ mod tests {
         }
 
         #[test]
-        fn a_url_src_at_a_ref_its_version_does_not_name_is_a_problem() {
+        fn a_url_src_moves_without_a_version_that_names_another_ref() {
             // The repository has no tag v1.0.
             let source = TARBALL_SRC.replace(r#"version = "1.0""#, r#"version = "3.0""#);
             let (edits, problems, _) = run(&["all"], &source);
-            assert_eq!(edits, []);
-            assert!(
-                matches!(&problems[..], [Problem::SrcMovesWithoutVersion { .. }]),
-                "{problems:?}"
+            assert!(problems.is_empty(), "{problems:?}");
+            assert_eq!(
+                edits,
+                [
+                    edit(
+                        "fetchTarball.url",
+                        "https://github.com/o/r/archive/v2.0.tar.gz"
+                    ),
+                    edit("fetchTarball.sha256", NEW_NIX32),
+                ]
             );
         }
 

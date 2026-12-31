@@ -129,7 +129,7 @@ A `fetchTarball` whose `url` is a `.tar.gz` asset of a GitHub release moves to t
 
 Supported source-ref behaviors:
 
-- Ref written out that `version` names (`rev = "v1.0.0"` with `version = "v1.0.0"` or `"1.0.0"`) updates both together. A ref it does not name (a branch, another version) stays.
+- Ref written out that `version` names (`rev = "v1.0.0"` with `version = "v1.0.0"` or `"1.0.0"`) updates both together. A version ref it does not name moves without it: `version` stays as written, so write the ref as `"v${version}"` to keep the two together. A branch stays.
 - Pure commit-hash ref uses `version` to find newer upstream tags, then updates `version` and the ref.
 - Empty source ref can be populated from `version`.
 - Interpolated source refs that depend on `${version}` (in `rec` or lambda-wrapped attrsets) update `version`; the interpolated ref text stays as-is.
@@ -193,7 +193,7 @@ stdenv.mkDerivation rec {
 }
 ```
 
-When `version` is shaped like a version but names something else, a new URL is an error: the source would move without its version. When `version` is missing, not a plain string or no version, the URL moves only by a `# follow:`; when the derivation function's rule is disabled, it stays where it is (see [Available rules](#available-rules)). `# pin` and [`# follow:`](#pin-and-follow) work on the derivation and on the call.
+When `version` is shaped like a version but names something else, the URL moves and `version` stays. When `version` is missing, not a plain string or no version, the URL moves only by a `# follow:`; when the derivation function's rule is disabled, it stays where it is (see [Available rules](#available-rules)). `# pin` and [`# follow:`](#pin-and-follow) work on the derivation and on the call.
 
 ### Pin and follow
 
@@ -244,7 +244,7 @@ What is written keeps the form of the ref:
 - A ref written as `refs/tags/<tag>` stays a full one.
 - A flake input without a ref gets a `?ref=` in its URL, except with a `type`, where that is an error.
 - An archive URL that names its ref as `archive/refs/tags/<tag>` keeps that form for a tag; a commit is written bare (`archive/<sha>`).
-- The `version` of a derivation moves with a tag, however its ref is written: `rev = "v${version}"`, `rev = "v1.2.0"` or a commit. It stays when the source follows a branch, whose head has no version, when it is no version (`"unstable"`), and when the tag has no number (`nightly`). A `/commit/` URL always gets a commit.
+- The `version` of a derivation moves with a tag, however its ref is written: `rev = "v${version}"`, `rev = "v1.2.0"` or a commit. It stays when it names another ref than the source's, when the source follows a branch, whose head has no version, when it is no version (`"unstable"`), and when the tag has no number (`nightly`). A `/commit/` URL always gets a commit.
 
 `# pin` wins over `# follow:`. An empty `hash`, `sha256`, `outputHash`, `cargoHash` or `npmDepsHash` of a pinned source is still filled at the current ref (the last two by their [rules](#dependency-hashes)); an existing non-empty hash is left untouched.
 
@@ -255,7 +255,7 @@ A `# follow:` that matches nothing, is not written as above, or cannot be carrie
 - `# follow:branch` where only a tag can be named: a `tag` attribute, a ref built from `version`, or the URL of a [release tarball](#release-tarballs).
 - A git fetcher call without a `tag` or `rev` written out as a string.
 - A `fetchpatch` or `fetchTarball` that gives its source as `urls` only, or whose `url` is not a commit, compare or `.tar.gz` archive URL of GitHub, GitLab, SourceHut, Bitbucket or a Gitea-compatible host (Forgejo, Codeberg), nor a release tarball.
-- A derivation whose ref is built from `version` in a form the tag does not have, or whose `version` names another ref than its source's.
+- A derivation whose ref is built from `version` in a form the tag does not have, or whose new `version` cannot be read from the tag (`k8s1.29.0`).
 - A flake input with a `rev`, with a `type` and no `ref`, or whose URL names its ref in the path (`github:owner/repo/main`) or no repository this tool reads.
 
 ### Hashes

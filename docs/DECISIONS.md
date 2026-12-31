@@ -719,3 +719,9 @@ so `2.0-1+deb12u1` never moves to `+deb12u2`.
 
 - What: with `type = "github"`, `"gitlab"` or `"sourcehut"`, `owner`, `repo` and `host` name the repository and the `ref` attribute moves, in the form written. One whose `owner`, `repo` or `host` is an expression is left alone, since the repository is unknown.
 - Evidence: `GitArchiveInputScheme` in Nix's `src/libfetchers/github.cc` (2.35.6) takes these attributes, and refuses `url` beside them and a `ref` beside a `rev`; checked with `nix flake metadata` 2.35.6. Its API request takes a GitLab subgroup as `group%2Fsub`, as in a URL.
+
+## 2026-12-31 — A source moves by its own ref, whatever its `version` says
+
+- What: a ref or URL written out at a version moves to the newest tag even when the derivation's `version` names another ref; the `version` then stays as written. Replaces, in "A derivation's version moves with the ref it names", a ref the version does not name staying silently at a git `src` and being an error at a URL `src` or with a `# follow:`.
+- Why (owner): keeping the two in step is up to the user, who can write the ref as `"v${version}"`.
+- Still an error: a version that named the source's tag (or stands beside a commit) and cannot be read from the new one (`k8s1.29.0`), since the tool would cause that mismatch itself.

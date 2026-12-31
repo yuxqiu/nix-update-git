@@ -23,7 +23,11 @@ pub(super) fn check(remote: &dyn Remote, call: &DerivationCall) -> Result<Vec<Up
         Some(current) => {
             let refs = plan::refs(remote, git_url)?;
             let target = call.policy.target(current, &refs, git_url)?;
-            target.map(|target| (current, refs.tag_at(current), target))
+            let tag = match call.source_ref {
+                SourceRef::Written(WrittenKind::Name, _) => call.policy.current_tag(current, &refs),
+                _ => refs.tag_at(current),
+            };
+            target.map(|target| (current, tag, target))
         }
         None => None,
     };
@@ -73,18 +77,15 @@ impl DerivationCall {
 
     /// The ref that stands for the derivation's version, which moves to a
     /// newer one: where the source is, or the version itself beside a commit
-    /// or an empty ref. `None` when the source is at no ref the version names
-    /// (a branch, another version).
+    /// or an empty ref. `None` when the source is at no version (a branch).
     fn version_ref(&self) -> Option<String> {
         match &self.source_ref {
             SourceRef::Written(WrittenKind::Commit | WrittenKind::Empty, _) => {
                 Some(self.version_text().to_string())
             }
-            SourceRef::Written(WrittenKind::Name, written) => self
-                .version
-                .as_ref()
-                .is_some_and(|version| version.names(&written.value))
-                .then(|| written.value.clone()),
+            SourceRef::Written(WrittenKind::Name, written) => {
+                VersionDetector::is_version(&written.value).then(|| written.value.clone())
+            }
             SourceRef::FromVersion(_) => self.current_ref(),
             SourceRef::Fixed(_) | SourceRef::Missing => None,
         }
@@ -93,8 +94,8 @@ impl DerivationCall {
     /// The change that takes the source from the ref `current`, which is the
     /// tag `current_tag` if any, to `target`, or `None`
     /// when its ref is built from the version in a form `target` does not
-    /// have. The version moves with a tag, and stays for the head of a branch,
-    /// which has none.
+    /// have. A version that names `current_tag` moves with a tag; it stays for
+    /// the head of a branch, which has none.
     fn move_to(
         &self,
         current: &str,
@@ -345,7 +346,12 @@ mod tests {
     owner = "o"; repo = "r"; {src} hash = "sha256-old"; }};
 }}"#
         );
-        let remote = FixedRemote::new(refs(&[("v1.0.0", OLD), ("v1.2.0", NEW), ("v2.0.0", OLD)]));
+        let remote = FixedRemote::new(refs(&[
+            ("v1.0.0", OLD),
+            ("v1.2.0", NEW),
+            ("v2.0.0", OLD),
+            ("k8s1.29.0", OLD),
+        ]));
         let mut edits = check(&source, &remote)?;
         if !edits.is_empty() {
             assert_eq!(edits.pop(), Some(edit("fetchFromGitHub.hash", NEW_SRI)));
@@ -413,8 +419,28 @@ mod tests {
                 ]
             );
         }
-        let other = check(&derivation("9.0", r#"rev = "v1.0";"#), &remote);
-        assert_eq!(other.unwrap(), []);
+    }
+
+    #[test]
+    fn a_ref_the_version_does_not_name_moves_without_it() {
+        // Whether or not the repository has the tag the source is at.
+        for tags in [&[("v1.0", OLD), ("v1.1", NEW)][..], &[("v1.1", NEW)]] {
+            let remote = FixedRemote::new(refs(tags));
+            for version in ["9.0", "1", "0.9"] {
+                assert_eq!(
+                    check(&derivation(version, r#"rev = "v1.0";"#), &remote).unwrap(),
+                    [
+                        edit("fetchFromGitHub.rev", "v1.1"),
+                        edit("fetchFromGitHub.hash", NEW_SRI),
+                    ],
+                    "{version}"
+                );
+            }
+        }
+        assert_eq!(
+            follow("semver ^1", r#"version = "9.0.0";"#, r#"rev = "v1.0.0";"#).unwrap(),
+            [edit("fetchFromGitHub.rev", "v1.2.0")]
+        );
     }
 
     #[test]
@@ -481,7 +507,7 @@ mod tests {
             ("semver ^1", "", |problem| {
                 matches!(problem, Problem::FollowWithoutRef { .. })
             }),
-            ("semver ^1", r#"rev = "v2.0.0";"#, |problem| {
+            ("regex k8s.*", r#"rev = "v1.0.0";"#, |problem| {
                 matches!(problem, Problem::SrcMovesWithoutVersion { .. })
             }),
         ];

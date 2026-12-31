@@ -31,6 +31,16 @@ impl RefPolicy {
             })
     }
 
+    /// The tag a source at the ref `current` is at, or `None` at a commit or a
+    /// branch. A version ref that moves to newer tags is a tag's, whether or
+    /// not the repository still has it.
+    pub fn current_tag<'a>(&self, current: &'a str, refs: &Refs) -> Option<&'a str> {
+        match self {
+            Self::Version(_) => Some(without_tag_namespace(current)),
+            Self::Follow(_) => refs.tag_at(current),
+        }
+    }
+
     /// What a source at the ref `current`, with or without `refs/tags/`, moves
     /// to, from the refs of its
     /// repository at `git_url`; `None` when it stays. A `# follow:` says

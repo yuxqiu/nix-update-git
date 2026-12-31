@@ -148,8 +148,8 @@ pub enum Problem {
     },
 
     /// The source at the `src` of a call of `function` would move from the URL
-    /// or ref `from` to `to`, but the call's `version` names another ref than the source's,
-    /// so the source would move without its version.
+    /// or ref `from` to `to`, a tag that gives no `version` to write in place of
+    /// the one the call has.
     SrcMovesWithoutVersion {
         from: String,
         to: String,
@@ -227,7 +227,7 @@ impl fmt::Display for Problem {
             }
             Self::SrcMovesWithoutVersion { from, to, function } => write!(
                 f,
-                "cannot update {from} to {to}: it is the src of a {function} call whose version does not name its ref, so the source would move without its version"
+                "cannot update {from} to {to}: it is the src of a {function} call, and its new version cannot be read from that tag"
             ),
         }
     }

@@ -37,12 +37,7 @@ pub(super) fn check(
                 .target(web.current_ref(), &refs, &git_url)?
                 .map(|target| {
                     let new_ref = new_ref(web, &target)?;
-                    // A version that moves is a tag's, whether or not the
-                    // repository still has it.
-                    let current_tag = match policy {
-                        RefPolicy::Version(_) => Some(web.current_ref()),
-                        RefPolicy::Follow(_) => refs.tag_at(web.current_ref()),
-                    };
+                    let current_tag = policy.current_tag(web.current_ref(), &refs);
                     Ok((web, current_tag, target, new_ref))
                 })
                 .transpose()?
@@ -580,18 +575,25 @@ mod tests {
     }
 
     #[test]
-    fn a_url_at_a_derivation_src_whose_version_names_another_ref_is_a_problem() {
+    fn a_url_at_a_derivation_src_leaves_a_version_that_names_another_ref() {
         let remote = FixedRemote::new(refs(&[("v3.0.0", SHA), ("v4.0.0", SHA)]));
-        let result = check(
-            &tarball_src("unstable-2024", "v3.0.0", ""),
-            "fetchTarball",
-            &remote,
-        );
-        assert!(matches!(
-            result,
-            Err(Problem::SrcMovesWithoutVersion { .. })
-        ));
-        assert_eq!(remote.asked(), []);
+        for comment in ["", "# follow:semver ^4"] {
+            assert_eq!(
+                check(
+                    &tarball_src("unstable-2024", "v3.0.0", comment),
+                    "fetchTarball",
+                    &remote,
+                )
+                .unwrap(),
+                [
+                    edit(
+                        "fetchTarball.url",
+                        "https://github.com/o/r/archive/v4.0.0.tar.gz"
+                    ),
+                    edit("fetchTarball.sha256", NEW_NIX32),
+                ]
+            );
+        }
     }
 
     #[test]

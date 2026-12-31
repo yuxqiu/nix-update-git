@@ -7,7 +7,6 @@ pub use core::DerivationRule;
 pub(crate) use dependencies::Dependencies;
 
 use crate::parser::{ArgumentSet, AttrPath, NixNode, Scope, TextRange};
-use crate::remote::without_tag_namespace;
 use crate::rules::follow::{RefPolicy, VersionPolicy};
 use crate::rules::traits::{Problem, Update};
 use crate::utils::VersionDetector;
@@ -155,12 +154,6 @@ impl DerivationVersion {
         VersionDetector::is_version(&self.value)
     }
 
-    /// Whether the version names the ref `current`: it is one of its
-    /// [`VersionDetector::spellings`] (`1.2` names `v1.2`).
-    pub(crate) fn names(&self, current: &str) -> bool {
-        VersionDetector::spellings(without_tag_namespace(current)).contains(&self.value)
-    }
-
     /// The version once the source moves to `tag` from the tag `current`, or
     /// from a commit, a branch or no ref at all (`None`). The result is
     /// `None` when the version stays:
@@ -169,15 +162,16 @@ impl DerivationVersion {
     ///   for `v1.2` moves to `1.3` for `v1.3`.
     /// - From no tag, it is written as it was: `1.0` moves to `1.1` for `v1.1`,
     ///   and `v1.0` to `v1.1`.
+    /// - One that names another ref than `current` stays: only the user knows
+    ///   how the two belong together.
     /// - A `version` that is none (`unstable`) stays, and so does any for a tag
     ///   without a number (`nightly`), unless it is the tag itself.
-    /// - Any other would be left behind, naming another ref, so it is
-    ///   [`NamesOtherRef`].
+    /// - Any other would no longer name the source, so it is [`NoVersionInTag`].
     pub(crate) fn at_tag(
         &self,
         current: Option<&str>,
         tag: &str,
-    ) -> Result<Option<String>, NamesOtherRef> {
+    ) -> Result<Option<String>, NoVersionInTag> {
         let changed = |new: &str| Ok((new != self.value).then(|| new.to_string()));
         if current == Some(tag) {
             return Ok(None);
@@ -188,25 +182,26 @@ impl DerivationVersion {
         let like_this = |new: &&String| VersionDetector::same_shape(&self.value, new);
         let spellings = VersionDetector::spellings(tag);
         let [_, version, dotted] = &spellings;
-        let named_as = |current: &str| {
-            std::iter::zip(VersionDetector::spellings(current), &spellings)
-                .find_map(|(current, new)| (current == self.value).then_some(new))
-                .filter(|new| VersionDetector::is_version(new) || like_this(new))
-        };
-        let written_like_this =
-            || {
+        let new =
+            if let Some(current) = current {
+                let named = std::iter::zip(VersionDetector::spellings(current), &spellings)
+                    .find_map(|(current, new)| (current == self.value).then_some(new));
+                let Some(new) = named else {
+                    return Ok(None);
+                };
+                Some(new).filter(|new| VersionDetector::is_version(new) || like_this(new))
+            } else {
                 spellings.iter().find(like_this).or_else(|| {
                     let underscored = self.value.contains('_');
                     (self.is_version() && VersionDetector::is_version(tag))
                         .then_some(if underscored { version } else { dotted })
                 })
             };
-        let new = current.map_or_else(written_like_this, named_as);
         let has_number = |s: &str| s.contains(|c: char| c.is_ascii_digit());
         match new {
             Some(new) => changed(new),
             None if !has_number(&self.value) || !has_number(tag) => Ok(None),
-            None => Err(NamesOtherRef),
+            None => Err(NoVersionInTag),
         }
     }
 
@@ -216,9 +211,9 @@ impl DerivationVersion {
     }
 }
 
-/// A version names another ref than its source's.
+/// A tag gives no version to write in place of the one that named the source.
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) struct NamesOtherRef;
+pub(crate) struct NoVersionInTag;
 
 /// The fetcher call at the `src` of the derivation argument `attr_set`.
 /// Both the derivation rules and the fetcher rule find a derivation's
@@ -288,13 +283,14 @@ mod tests {
                 "{written} for {tag}"
             );
         }
-        assert_eq!(
-            version("1.0").at_tag(Some("v2.0"), "v2.1"),
-            Err(NamesOtherRef)
-        );
+        assert_eq!(version("1.0").at_tag(Some("v2.0"), "v2.1"), Ok(None));
         assert_eq!(
             version("1.28.3").at_tag(None, "k8s1.29.0"),
-            Err(NamesOtherRef)
+            Err(NoVersionInTag)
+        );
+        assert_eq!(
+            version("1.0").at_tag(Some("v1.0"), "k8s1.29.0"),
+            Err(NoVersionInTag)
         );
         assert_eq!(version("9.0").at_tag(Some("v2.1"), "v2.1"), Ok(None));
     }
