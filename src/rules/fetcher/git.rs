@@ -3,8 +3,8 @@
 //! what a `# follow:` directive picks, and the hash of the source at that
 //! ref.
 
-use crate::remote::{HashRequest, Remote};
-use crate::rules::follow::{RefPolicy, VersionPolicy};
+use crate::remote::{HashRequest, NewRef, Remote};
+use crate::rules::follow::{RefPolicy, Target, VersionPolicy};
 use crate::rules::plan::{self, HashFields, Plan, SourceAt};
 use crate::rules::traits::{Problem, Update};
 use crate::utils::VersionDetector;
@@ -23,6 +23,36 @@ impl GitCall {
             new_ref,
             written.range,
         )
+    }
+
+    /// The ref to write in place of `written` for the call to be at `target`.
+    /// `tag` names only a tag, and the `rev` of `builtins.fetchGit` only a
+    /// commit. Its `ref` names a branch and never moves: Nix prefixes
+    /// `refs/heads/` to a `ref` not starting with `refs/`, so a commit or a
+    /// bare tag name there fails to fetch from a remote ("Failed to fetch git
+    /// repository", checked with Nix 2.35.6 over `git://`).
+    pub(crate) fn new_ref(&self, written: &WrittenRef, target: &Target) -> Result<NewRef, Problem> {
+        let fetcher = self.source.fetcher;
+        let (Target::Tag { sha, .. } | Target::Branch { sha, .. }) = target;
+        match (written.key, target) {
+            (RefKey::Ref, _) => Err(self.no_written_ref()),
+            (RefKey::Tag, Target::Branch { .. }) => Err(Problem::FollowBranchUnsupported {
+                on: format!("the `tag` of a {} call", fetcher.name()),
+            }),
+            (RefKey::Rev, _) if matches!(fetcher, GitFetcher::BuiltinsFetchGit) => {
+                Ok(NewRef::Commit(sha.clone()))
+            }
+            (RefKey::Tag | RefKey::Rev, _) => Ok(target.in_place_of(&written.value)),
+        }
+    }
+
+    /// The problem of a `# follow:` on this call when it has no ref an edit
+    /// can replace.
+    pub(crate) fn no_written_ref(&self) -> Problem {
+        Problem::FollowWithoutRef {
+            git_url: self.source.repo.git_url.clone(),
+            fetcher: self.source.fetcher.name().to_string(),
+        }
     }
 
     /// The plan writing `edits` to the call, and its hash where `at` says
@@ -44,14 +74,17 @@ pub(super) fn check(
     call: &GitCall,
     policy: &RefPolicy,
 ) -> Result<Vec<Update>, Problem> {
-    let fetcher = call.source.fetcher;
     let git_url = &call.source.repo.git_url;
     let written = call.source.ref_attr.as_ref().and_then(WrittenRef::of);
-    let moving = moving_ref(policy, written.as_ref(), fetcher, git_url)?;
+    let moving = moving_ref(policy, written.as_ref(), call)?;
     let new_ref = match moving {
         Some(current) => {
             let refs = plan::refs(remote, git_url)?;
-            policy.next_ref(&current.value, &refs, git_url)?
+            policy
+                .target(&current.value, &refs, git_url)?
+                .map(|target| call.new_ref(current, &target))
+                .transpose()?
+                .filter(|new_ref| new_ref.name() != current.value)
         }
         None => None,
     };
@@ -69,27 +102,16 @@ pub(super) fn check(
 
 /// The ref attribute that may move under `policy`, or `None` when nothing
 /// moves: the call is pinned, or its ref is no version (a commit or a
-/// branch) and no `# follow:` picks a commit for it. A followed commit is
-/// written only to `rev`. `builtins.fetchGit`'s `ref` names a branch and
-/// never moves: Nix prefixes `refs/heads/` to a `ref` not starting with
-/// `refs/`, so a commit or a bare tag name there fails to fetch from a
-/// remote ("Failed to fetch git repository", checked with Nix 2.35.6 over
-/// `git://`).
+/// branch) and no `# follow:` picks another. A `# follow:` on a call with no
+/// ref written out is a problem.
 fn moving_ref<'a>(
     policy: &RefPolicy,
     written: Option<&'a WrittenRef>,
-    fetcher: GitFetcher,
-    git_url: &str,
+    call: &GitCall,
 ) -> Result<Option<&'a WrittenRef>, Problem> {
     match policy {
         RefPolicy::Version(VersionPolicy::Pinned) => Ok(None),
-        RefPolicy::Follow(_) => written
-            .filter(|written| written.key == RefKey::Rev)
-            .map(Some)
-            .ok_or_else(|| Problem::FollowWithoutRef {
-                git_url: git_url.to_string(),
-                fetcher: fetcher.name().to_string(),
-            }),
+        RefPolicy::Follow(_) => written.map(Some).ok_or_else(|| call.no_written_ref()),
         RefPolicy::Version(VersionPolicy::Latest) => {
             Ok(written.filter(|written| match written.key {
                 RefKey::Tag => true,
@@ -236,14 +258,43 @@ mod tests {
     }
 
     #[test]
-    fn follow_without_a_rev_attribute_is_a_problem() {
-        let result = check(
-            r#"fetchgit { # follow:branch main
-                url = "https://e.org/r"; tag = "v1.0.0"; hash = "sha256-old"; }"#,
-            "fetchgit",
-            &FixedRemote::new(refs(&[])),
-        );
-        assert!(matches!(result, Err(Problem::FollowWithoutRef { .. })));
+    fn a_tag_attribute_follows_tags_but_no_branch() {
+        let call = |directive: &str| {
+            check(
+                &format!(
+                    r#"fetchgit {{ # follow:{directive}
+                url = "https://e.org/r"; tag = "v2.0.0"; }}"#
+                ),
+                "fetchgit",
+                &FixedRemote::new(refs(&[("v1.2.0", SHA), ("v2.0.0", SHA)])),
+            )
+        };
+        assert_eq!(call("semver ^1").unwrap(), [edit("fetchgit.tag", "v1.2.0")]);
+        assert!(matches!(
+            call("branch main"),
+            Err(Problem::FollowBranchUnsupported { .. })
+        ));
+    }
+
+    #[test]
+    fn a_followed_tag_keeps_the_form_of_the_rev() {
+        let remote = FixedRemote::new(refs(&[("v1.2.0", &"b".repeat(40))]));
+        for (fetcher, rev, new) in [
+            ("fetchgit", "v1.0.0", "v1.2.0"),
+            ("fetchgit", SHA, &"b".repeat(40)),
+            // Nix takes only a commit there.
+            ("builtins.fetchGit", "", &"b".repeat(40)),
+        ] {
+            let source = format!(
+                r#"{fetcher} {{ # follow:semver ^1
+                url = "https://e.org/r"; rev = "{rev}"; }}"#
+            );
+            assert_eq!(
+                check(&source, fetcher, &remote).unwrap(),
+                [edit(&format!("{fetcher}.rev"), new)],
+                "{source}"
+            );
+        }
     }
 
     #[test]

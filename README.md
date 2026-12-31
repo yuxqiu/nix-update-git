@@ -3,7 +3,7 @@
 Update the git versions pinned in your Nix files, hashes included.
 
 `nix flake update` only moves `flake.lock`. The versions you write yourself,
-such as `ref = "v1.0.0"` in a flake input or `rev` and `hash` in a package,
+such as `?ref=v1.0.0` in a flake input or `rev` and `hash` in a package,
 stay old until you edit them. nix-update-git finds the newer tag, computes
 the new hash and shows you the change:
 
@@ -11,9 +11,9 @@ the new hash and shows you the change:
 $ nix-update-git check
 flake.nix
   github.com/foo/mylib
-    inputs.mylib.ref
-    - "v1.0.0"
-    + "v2.0.0"
+    inputs.mylib.url
+    - "github:foo/mylib?ref=v1.0.0"
+    + "github:foo/mylib?ref=v2.0.0"
 ```
 
 `nix-update-git update` then writes it to the file.
@@ -94,7 +94,7 @@ nix-update-git check flake.nix ./packages/
 inputs.mylib.url = "github:foo/mylib?ref=v1.0.0"; # pin
 ```
 
-`# follow:` makes a fetcher track a branch or a range of versions:
+`# follow:` tracks a branch or a range of versions instead of the newest:
 
 ```nix
 src = fetchFromGitHub { # follow:branch main
@@ -103,15 +103,11 @@ src = fetchFromGitHub { # follow:branch main
   rev = "e67cc2e189679f991690ade03d0ee88566d2eb0f";
   hash = "sha256-...";
 };
-```
 
-On a flake input it limits which tags the input moves to:
-
-```nix
 inputs.mylib.url = "github:foo/mylib?ref=v1.0.0"; # follow:semver ^1.0
 ```
 
-See [Branch following](docs/REFERENCE.md#branch-following) for the other forms.
+See [Pin and follow](docs/REFERENCE.md#pin-and-follow) for the other forms.
 
 ### Update more kinds of packages
 

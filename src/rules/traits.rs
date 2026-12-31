@@ -94,20 +94,27 @@ pub enum Problem {
     /// is no web URL of a known forge ([`crate::forge::WebUrl`]).
     FollowUnrecognizedUrl { url: String },
 
-    /// A `# follow:` directive on a git fetcher with no attribute to write
-    /// the followed commit to.
+    /// A `# follow:` directive on a git fetcher with no `tag` or `rev`
+    /// written out as a string, which an edit could replace.
     FollowWithoutRef { git_url: String, fetcher: String },
 
-    /// A `# follow:` directive on a source whose ref does not follow
-    /// anything: the `src` of a derivation (its `version` moves to the
-    /// newest tag) or a flake input without a ref or with a `rev=`. `on` names
-    /// the source.
+    /// A `# follow:` directive on a flake input with no ref it could move. `on`
+    /// names the input and says why.
     FollowUnsupported { on: String },
 
     /// A `# follow:branch` directive on a source whose ref can only be the
-    /// name of a tag: a flake input or the URL of a release asset. `on`
-    /// names the source.
+    /// name of a tag: a `tag` attribute, a ref built from a derivation's
+    /// `version`, or the URL of a release asset. `on` names the source.
     FollowBranchUnsupported { on: String },
+
+    /// The tag a `# follow:` directive picked does not have the form of the
+    /// ref a derivation builds from its `version` (`rev = "v${version}"`), so
+    /// no version names it.
+    FollowedTagUnwritable { git_url: String, tag: String },
+
+    /// A flake input with a `ref` next to its `url` and no `type`, which Nix
+    /// refuses.
+    FlakeRefWithoutType { input: String },
 
     /// A new URL was found for a call that names its source in `urls`, which
     /// is not rewritten.
@@ -140,9 +147,9 @@ pub enum Problem {
         reason: AttrError,
     },
 
-    /// A new URL was found for the URL fetcher at the `src` of a call of
-    /// `function` whose `version` does not name the URL's ref, so the
-    /// source would move without its version.
+    /// The source `url` at the `src` of a call of `function` would move to
+    /// `new_url`, but the call's `version` names another ref than the source's,
+    /// so the source would move without its version.
     SrcMovesWithoutVersion {
         url: String,
         new_url: String,
@@ -174,7 +181,7 @@ impl fmt::Display for Problem {
             ),
             Self::FollowWithoutRef { git_url, fetcher } => write!(
                 f,
-                "cannot follow {git_url}: the {fetcher} call has no rev to write the commit to"
+                "cannot follow {git_url}: the {fetcher} call has no tag or rev written as a string to move"
             ),
             Self::FollowUnsupported { on } => write!(
                 f,
@@ -183,6 +190,14 @@ impl fmt::Display for Problem {
             Self::FollowBranchUnsupported { on } => write!(
                 f,
                 "'# follow:branch' is not supported on {on}, whose ref names a tag; use '# follow:semver' or '# follow:regex', or '# pin' to keep the version"
+            ),
+            Self::FollowedTagUnwritable { git_url, tag } => write!(
+                f,
+                "cannot follow {git_url} to its tag {tag}: the ref is built from the derivation's version, and no version gives that tag"
+            ),
+            Self::FlakeRefWithoutType { input } => write!(
+                f,
+                "the flake input '{input}' sets `ref` next to `url`, which Nix refuses without `type`; write the ref as `?ref=` in the URL, or add `type = \"git\"`"
             ),
             Self::UrlListNotRewritable { url, new_url } => write!(
                 f,

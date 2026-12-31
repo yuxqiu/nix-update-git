@@ -1,6 +1,8 @@
 //! Flake inputs (`inputs.NAME.url`, with the ref in `inputs.NAME.ref` or in
-//! the URL's `?ref=`): a version ref that moves to the newest tag, or a ref
-//! that moves to the tag a `# follow:` directive picks.
+//! the URL's `?ref=`).
+//!
+//! A version ref moves to the newest tag, and any ref to the tag or branch a
+//! `# follow:` directive picks.
 //!
 //! They are read from a flake, and from a module that sets the option
 //! `flake-file.inputs` of flake-file (<https://github.com/denful/flake-file>),
@@ -13,7 +15,7 @@ use percent_encoding::percent_decode_str;
 use crate::forge::strip_url_scheme;
 use crate::parser::{AttrPath, NixNode, TextRange};
 use crate::remote::{RefKind, Refs, Remote};
-use crate::rules::follow::{RefPolicy, TagPolicy, VersionPolicy};
+use crate::rules::follow::{RefPolicy, Target, VersionPolicy};
 use crate::rules::plan;
 use crate::rules::traits::{CheckResult, Problem, Update, UpdateRule};
 use crate::utils::VersionDetector;
@@ -157,18 +159,29 @@ impl FlakeUrl {
         self.params.iter().any(|param| param.starts_with("rev="))
     }
 
-    /// How a ref written `current` names `tag`. Nix reads the ref of a remote
-    /// `git+` URL that does not start with `refs/` as a branch
-    /// (`refs/heads/<ref>`, `src/libfetchers/git.cc`), so on a `git+` URL a tag
-    /// is written in full. A forge shorthand keeps the form written: GitHub
-    /// and GitLab resolve both, `SourceHut` only the bare name.
-    fn tag_ref(&self, current: &str, tag: &str) -> String {
-        let namespace = RefKind::Tag.namespace();
-        if matches!(self.repo, FlakeRepo::Git { .. }) || current.starts_with(namespace) {
-            format!("{namespace}{tag}")
+    /// How a ref written `current` names `target`; the commit is in
+    /// `flake.lock`. Nix reads the ref of a remote `git+` URL that does not
+    /// start with `refs/` as a branch (`refs/heads/<ref>`,
+    /// `src/libfetchers/git.cc`), so on a `git+` URL a tag is written in full.
+    /// Anything else keeps the form written: GitHub and GitLab resolve both,
+    /// `SourceHut` only the bare name.
+    fn ref_to(&self, current: &str, target: &Target) -> String {
+        let (kind, name) = match target {
+            Target::Tag { name, .. } => (RefKind::Tag, name),
+            Target::Branch { name, .. } => (RefKind::Branch, name),
+        };
+        let git_tag = kind == RefKind::Tag && matches!(self.repo, FlakeRepo::Git { .. });
+        if git_tag || current.starts_with("refs/") {
+            format!("{}{name}", kind.namespace())
         } else {
-            tag.to_string()
+            name.clone()
         }
+    }
+
+    /// Whether a forge shorthand names its ref in the path
+    /// (`github:owner/repo/main`), where this rule does not write.
+    fn has_ref_in_path(&self) -> bool {
+        matches!(&self.repo, FlakeRepo::Forge { repo, .. } if repo.contains('/'))
     }
 
     /// The URL `git ls-remote` reads the repository from. For a forge
@@ -209,7 +222,7 @@ struct SourceValue {
 enum RefLocation {
     /// `inputs.NAME.ref`.
     Attr(SourceValue),
-    /// The `?ref=` of the URL.
+    /// The `?ref=` of the URL; `""` when a `# follow:` is to add it.
     InUrl(String),
 }
 
@@ -222,16 +235,18 @@ impl RefLocation {
         }
     }
 
-    /// The ref without `refs/tags/`.
+    /// The ref without `refs/tags/` or `refs/heads/`.
     fn current(&self) -> &str {
         let written = self.written();
-        written
-            .strip_prefix(RefKind::Tag.namespace())
+        [RefKind::Tag, RefKind::Branch]
+            .iter()
+            .find_map(|kind| written.strip_prefix(kind.namespace()))
             .unwrap_or(written)
     }
 }
 
-/// An input this rule reads: a flake URL it understands, with a ref.
+/// An input this rule reads: a flake URL it understands, with a ref or a
+/// `# follow:` that gives it one.
 struct InputDef {
     /// The path edit labels name it by: `inputs.NAME`,
     /// `flake-file.inputs.NAME`.
@@ -239,42 +254,88 @@ struct InputDef {
     url: SourceValue,
     flake_url: FlakeUrl,
     version: RefLocation,
-    policy: TagPolicy,
+    policy: RefPolicy,
+}
+
+/// The `type` of an input written as attributes, which decides how Nix reads
+/// the others (`parseFlakeInput`, `src/libflake/flake.cc`).
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+enum InputType {
+    /// None: `url` is a flake URL, and Nix refuses a `ref` next to it.
+    #[default]
+    Unset,
+    /// `"git"`: `url` is the URL of the repository, with or without `git+`.
+    Git,
+    /// Any other, which this rule does not read.
+    Other,
 }
 
 /// The attributes found for one input, before they are known to make
 /// an input this rule reads.
 #[derive(Default)]
 struct InputEntries {
+    input_type: InputType,
     url: Option<SourceValue>,
     ref_attr: Option<SourceValue>,
+    has_rev_attr: bool,
     /// The attributes whose comments give the input's policy.
     policy_nodes: Vec<NixNode>,
 }
 
 impl InputEntries {
-    /// The input, or `None` when it has no URL this rule reads or no ref that
-    /// says what is fetched: none at all, or one beside a `rev=`. A `# follow:`
-    /// on any of its attributes is then a problem, and so is one naming a
-    /// branch.
+    /// The input, or `None` when this rule has nothing to move: no URL it
+    /// reads, or no ref that says what is fetched (none at all, or one beside
+    /// a `rev`). A `# follow:` on it is then a problem, except that it gives
+    /// an input without a ref a `?ref=`. A `ref` Nix refuses is a problem.
     fn into_input(self, path: String) -> Option<Result<InputDef, Problem>> {
-        let url = self.url?;
-        let (flake_url, inline_ref) = FlakeUrl::parse(&url.value)?;
         let nodes: Vec<&NixNode> = self.policy_nodes.iter().collect();
-        let on = format!("the flake input '{path}'");
-        let without_ref = |why| {
-            RefPolicy::read_without_follow(&nodes, &format!("{on}, {why}"))
-                .err()
-                .map(Err)
+        let policy = match RefPolicy::read(&nodes) {
+            Ok(policy) => policy,
+            Err(problem) => return Some(Err(problem)),
         };
+        let follows = matches!(policy, RefPolicy::Follow(_));
+        let not_read = |why: &str| {
+            follows.then(|| {
+                Err(Problem::FollowUnsupported {
+                    on: format!("the flake input '{path}', {why}"),
+                })
+            })
+        };
+        let Some(url) = self.url else {
+            return not_read("which has no `url` written as a string");
+        };
+        if self.input_type == InputType::Unset && self.ref_attr.is_some() {
+            return Some(Err(Problem::FlakeRefWithoutType { input: path }));
+        }
+        let parsed = match self.input_type {
+            InputType::Unset => FlakeUrl::parse(&url.value),
+            InputType::Git if url.value.starts_with("git+") => FlakeUrl::parse(&url.value),
+            // An edit of the URL would add the `git+`, so only the `ref`
+            // attribute is moved.
+            InputType::Git => {
+                FlakeUrl::parse(&format!("git+{}", url.value)).map(|(url, _)| (url, None))
+            }
+            InputType::Other => None,
+        };
+        let Some((flake_url, inline_ref)) = parsed else {
+            return not_read("whose URL names no repository this tool reads");
+        };
+        if self.has_rev_attr || flake_url.has_rev() {
+            return not_read("which its `rev` keeps at a commit");
+        }
         let version = match (self.ref_attr, inline_ref) {
-            _ if flake_url.has_rev() => return without_ref("which `rev=` keeps at a commit"),
             (Some(attr), _) => RefLocation::Attr(attr),
             (None, Some(inline_ref)) => RefLocation::InUrl(inline_ref),
-            (None, None) => return without_ref("which has no `?ref=`"),
+            (None, None) if self.input_type == InputType::Git => {
+                return not_read("which has no `ref`");
+            }
+            (None, None) if flake_url.has_ref_in_path() => {
+                return not_read("which names its ref in the path; write it as `?ref=`");
+            }
+            (None, None) if follows => RefLocation::InUrl(String::new()),
+            (None, None) => return None,
         };
-        let policy = RefPolicy::read(&nodes).and_then(|policy| policy.for_tags(&on));
-        Some(policy.map(|policy| InputDef {
+        Some(Ok(InputDef {
             path,
             url,
             flake_url,
@@ -324,9 +385,8 @@ pub enum InputSource {
     FlakeFileModule,
 }
 
-/// Every input of `source` in the file with a URL this rule understands and
-/// a ref that says what is fetched, or the problem its comments make, in the
-/// order their URLs appear. An `inputs` nested elsewhere (a module's
+/// Every input of `source` in the file this rule reads, or its problem
+/// ([`InputEntries::into_input`]), in the order their URLs appear. An `inputs` nested elsewhere (a module's
 /// `specialArgs`, say) is no flake input.
 fn collect_inputs(source: &InputSource, root: &NixNode) -> Vec<Result<InputDef, Problem>> {
     let mut entries = HashMap::new();
@@ -420,6 +480,17 @@ fn add_input_entry(input: &mut InputEntries, path: &[String], entry: &NixNode) {
         [attr] => {
             input.policy_nodes.push(entry.clone());
             let slot = match attr.as_str() {
+                "type" => {
+                    input.input_type = match defined.pure_string_content().as_deref() {
+                        Some("git") => InputType::Git,
+                        _ => InputType::Other,
+                    };
+                    return;
+                }
+                "rev" => {
+                    input.has_rev_attr = true;
+                    return;
+                }
                 "url" => &mut input.url,
                 "ref" => &mut input.ref_attr,
                 // Another attribute's value (`inputs.NAME.inputs = { ... }`)
@@ -441,36 +512,34 @@ fn keep_first(slot: &mut Option<SourceValue>, value: Option<SourceValue>) {
 }
 
 /// Whether this rule updates `input`: it is not pinned, and its ref is a
-/// version (not a branch) unless a `# follow:` picks its tag.
+/// version (not a branch) unless a `# follow:` picks it.
 fn is_tracked(input: &InputDef) -> bool {
     match input.policy {
-        TagPolicy::Version(VersionPolicy::Pinned) => false,
-        TagPolicy::Version(VersionPolicy::Latest) => {
+        RefPolicy::Version(VersionPolicy::Pinned) => false,
+        RefPolicy::Version(VersionPolicy::Latest) => {
             VersionDetector::is_version(input.version.current())
         }
-        TagPolicy::Follow(_) => true,
+        RefPolicy::Follow(_) => true,
     }
 }
 
-/// The edit moving `input` to the tag its policy picks from the refs of its
+/// The edit moving `input` to what its policy picks from the refs of its
 /// repository at `git_url`, or `None` when it stays.
 fn decide(input: &InputDef, refs: &Refs, git_url: &str) -> Result<Option<Update>, Problem> {
-    let new_tag = input
+    let written = input.version.written();
+    let new_ref = input
         .policy
-        .next_tag(input.version.current(), refs, git_url)?;
-    Ok(new_tag.map(|tag| {
-        let new_ref = input.flake_url.tag_ref(input.version.written(), &tag);
-        match &input.version {
-            RefLocation::Attr(attr) => {
-                Update::string_literal(&input.path, "ref", &new_ref, attr.range)
-            }
-            RefLocation::InUrl(_) => Update::string_literal(
-                &input.path,
-                "url",
-                &input.flake_url.with_ref(&new_ref),
-                input.url.range,
-            ),
-        }
+        .target(input.version.current(), refs, git_url)?
+        .map(|target| input.flake_url.ref_to(written, &target))
+        .filter(|new_ref| new_ref != written);
+    Ok(new_ref.map(|new_ref| match &input.version {
+        RefLocation::Attr(attr) => Update::string_literal(&input.path, "ref", &new_ref, attr.range),
+        RefLocation::InUrl(_) => Update::string_literal(
+            &input.path,
+            "url",
+            &input.flake_url.with_ref(&new_ref),
+            input.url.range,
+        ),
     }))
 }
 
@@ -531,6 +600,7 @@ impl UpdateRule for FlakeInputRule {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::remote::GitRef;
     use crate::rules::plan::test_support::{FixedRemote, refs};
 
     fn parse(url: &str) -> FlakeUrl {
@@ -718,7 +788,7 @@ mod tests {
     #[test]
     fn parenthesized_inputs_and_values_are_read() {
         let source = r#"{
-          inputs = ({ a.url = ("github:o/a?ref=v1.0"); b = ({ url = "github:o/b"; ref = "v1.0"; }); });
+          inputs = ({ a.url = ("github:o/a?ref=v1.0"); b = ({ type = "git"; url = "https://example.com/b"; ref = "v1.0"; }); });
         }"#;
         let root = crate::parser::NixFile::parse(source).unwrap().root_node();
         let mut names: Vec<String> = collect_inputs(&InputSource::Flake, &root)
@@ -732,7 +802,7 @@ mod tests {
     #[test]
     fn a_pin_in_the_parentheses_around_an_input_pins_it() {
         for source in [
-            "{ inputs.a = ( # pin\n { url = \"github:o/a\"; ref = \"v1.0\"; }); }",
+            "{ inputs.a = ( # pin\n { type = \"git\"; url = \"https://example.com/a\"; ref = \"v1.0\"; }); }",
             "{ inputs.a.url = ( # pin\n \"github:o/a?ref=v1.0\"); }",
         ] {
             assert_eq!(
@@ -773,11 +843,11 @@ mod tests {
         let tags = [("v1.0", "1"), ("v1.1", "2")];
         assert_eq!(
             decide_input(
-                r#"{ inputs.x = { url = "github:o/r"; ref = "v1.0"; }; }"#,
+                r#"{ inputs.x = { type = "git"; url = "https://example.com/r"; ref = "v1.0"; }; }"#,
                 &tags
             )
             .unwrap(),
-            Some(("inputs.x.ref".to_string(), "\"v1.1\"".to_string()))
+            Some(("inputs.x.ref".to_string(), "\"refs/tags/v1.1\"".to_string()))
         );
         assert_eq!(
             decide_input(r#"{ inputs.x.url = "github:o/r?ref=v1.0&dir=d"; }"#, &tags).unwrap(),
@@ -824,7 +894,7 @@ mod tests {
     fn pinned_branch_and_newest_inputs_are_left_alone() {
         for source in [
             r#"{ inputs.x = { # pin
-                 url = "github:o/r"; ref = "v1.0"; }; }"#,
+                 type = "git"; url = "https://example.com/r"; ref = "v1.0"; }; }"#,
             r#"{ inputs.x.url = "github:o/r?ref=main"; }"#,
             r#"{ inputs.x.url = "github:o/r?ref=v1.1"; }"#,
         ] {
@@ -840,8 +910,8 @@ mod tests {
     fn an_attribute_defined_twice_keeps_its_first_definition() {
         let tags = [("v1.0", "1"), ("v1.1", "2")];
         for source in [
-            r#"{ inputs.x.url = "github:o/r"; inputs.x.ref = "v1.0"; inputs.x.ref = "main"; }"#,
-            r#"{ inputs.x = { url = "github:o/r"; ref = "v1.0"; }; inputs.x.ref = "main"; }"#,
+            r#"{ inputs.x.type = "git"; inputs.x.url = "https://example.com/r"; inputs.x.ref = "v1.0"; inputs.x.ref = "main"; }"#,
+            r#"{ inputs.x = { type = "git"; url = "https://example.com/r"; ref = "v1.0"; }; inputs.x.ref = "main"; }"#,
             r#"{ inputs.x.url = "github:o/r?ref=v1.0"; inputs.x.url = "github:o/r?ref=main"; }"#,
         ] {
             assert!(decide_input(source, &tags).unwrap().is_some(), "{source}");
@@ -852,11 +922,12 @@ mod tests {
     fn inputs_are_checked_in_source_order() {
         let source = r#"{
   inputs.e.url = "github:o/e?ref=v1.0";
-  inputs = { c = { url = "github:o/c"; ref = "v1.0"; }; };
+  inputs = { c = { type = "git"; url = "https://example.com/c"; ref = "v1.0"; }; };
   inputs.a.url = "github:o/a?ref=v1.0";
   inputs.d = "github:o/d?ref=v1.0";
+  inputs.b.type = "git";
   inputs.b.ref = "v1.0";
-  inputs.b.url = "github:o/b";
+  inputs.b.url = "https://example.com/b";
 }"#;
         let root = crate::parser::NixFile::parse(source).unwrap().root_node();
         let remote = FixedRemote::new(refs(&[("v1.0", "1"), ("v1.1", "2")]));
@@ -894,14 +965,24 @@ mod tests {
                 "\"github:o/r?ref=v1.2.0\"",
             ),
             (
-                "{ inputs.x = { # follow:regex v1\\..*\n url = \"github:o/r\"; ref = \"v1.0.0\"; }; }",
+                "{ inputs.x = { # follow:regex v1\\..*\n type = \"git\"; url = \"https://example.com/r\"; ref = \"v1.0.0\"; }; }",
                 "inputs.x.ref",
-                "\"v1.2.0\"",
+                "\"refs/tags/v1.2.0\"",
             ),
             (
                 "{ inputs.x.url = \"github:o/r?ref=main\"; # follow:semver ^1.0\n }",
                 "inputs.x.url",
                 "\"github:o/r?ref=v1.2.0\"",
+            ),
+            (
+                "{ inputs.x.url = \"github:o/r?dir=d\"; # follow:semver ^1.0\n }",
+                "inputs.x.url",
+                "\"github:o/r?ref=v1.2.0&dir=d\"",
+            ),
+            (
+                "{ inputs.x.url = \"git+ssh://e.org/r?ref=v1.2.0\"; # follow:semver ^1.0\n }",
+                "inputs.x.url",
+                "\"git+ssh://e.org/r?ref=refs/tags/v1.2.0\"",
             ),
             (
                 "{ flake-file.inputs.x = { ... }: { # follow:semver ^1.0\n url = \"github:o/r?ref=v1.0.0\"; }; }",
@@ -915,6 +996,46 @@ mod tests {
                 "{source}"
             );
         }
+    }
+
+    #[test]
+    fn follow_branch_writes_the_name_of_the_branch() {
+        for (written, new) in [
+            ("?ref=v1.0", Some("?ref=v1.1")),
+            ("?ref=refs/tags/v1.0", Some("?ref=refs/heads/v1.1")),
+            ("", Some("?ref=v1.1")),
+            ("?ref=v1.1", None),
+            ("?ref=refs/heads/v1.1", None),
+        ] {
+            let source = format!(
+                "{{ inputs.x.url = \"git+ssh://e.org/r{written}\"; # follow:branch v1.1\n }}"
+            );
+            let root = crate::parser::NixFile::parse(&source).unwrap().root_node();
+            let input = collect_inputs(&InputSource::Flake, &root)
+                .remove(0)
+                .unwrap();
+            let refs = Refs::new(vec![GitRef {
+                kind: RefKind::Branch,
+                name: "v1.1".to_string(),
+                sha: "1".to_string(),
+            }]);
+            assert_eq!(
+                decide(&input, &refs, "url")
+                    .unwrap()
+                    .map(|update| update.replacement().to_string()),
+                new.map(|new| format!("\"git+ssh://e.org/r{new}\"")),
+                "{source}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_ref_attribute_needs_a_type() {
+        let source = r#"{ inputs.x = { url = "github:o/r"; ref = "v1.0"; }; }"#;
+        assert!(matches!(
+            decide_input(source, &[("v1.1", "2")]),
+            Err(Problem::FlakeRefWithoutType { input }) if input == "inputs.x"
+        ));
     }
 
     #[test]
@@ -943,9 +1064,9 @@ mod tests {
     #[test]
     fn a_follow_an_input_cannot_carry_out_is_a_problem() {
         type IsExpected = fn(&Problem) -> bool;
-        let cases: [(&str, &str, IsExpected); 4] = [
-            ("github:o/r?ref=v1.0.0", "branch main", |problem| {
-                matches!(problem, Problem::FollowBranchUnsupported { .. })
+        let cases: [(&str, &str, IsExpected); 5] = [
+            ("github:o/r?ref=v1.0.0", "branch dev", |problem| {
+                matches!(problem, Problem::FollowNoMatch { .. })
             }),
             ("github:o/r?ref=v1.0.0", "semver ^3", |problem| {
                 matches!(problem, Problem::FollowNoMatch { .. })
@@ -953,8 +1074,10 @@ mod tests {
             ("github:o/r?ref=v1.0.0", "semver x y", |problem| {
                 matches!(problem, Problem::InvalidFollowDirective { .. })
             }),
-            // No ref to write the tag to.
             ("github:o/r/v1.0.0", "semver ^1.0", |problem| {
+                matches!(problem, Problem::FollowUnsupported { .. })
+            }),
+            ("path:./r", "semver ^1.0", |problem| {
                 matches!(problem, Problem::FollowUnsupported { .. })
             }),
         ];
@@ -988,7 +1111,7 @@ mod tests {
             ),
             (
                 r#"{ inputs, lib, ... }: { flake-file.inputs = { x = {
-                     url = "github:o/x"; ref = "v1.0"; }; }; }"#,
+                     type = "git"; url = "https://example.com/x"; ref = "v1.0"; }; }; }"#,
                 "flake-file.inputs.x",
             ),
             (
@@ -1105,7 +1228,7 @@ mod tests {
     fn a_pin_after_a_one_line_input_pins_only_that_input() {
         let source = "{ inputs.x.url = \"github:o/x?ref=v1.0\"; # pin\n\
                       inputs.y.url = \"github:o/y?ref=v1.0\";\n\
-                      inputs.z = { url = \"github:o/z\"; ref = \"v1.0\"; }; # pin\n }";
+                      inputs.z = { type = \"git\"; url = \"https://example.com/z\"; ref = \"v1.0\"; }; # pin\n }";
         let root = crate::parser::NixFile::parse(source).unwrap().root_node();
         let moving: Vec<_> = collect_inputs(&InputSource::Flake, &root)
             .into_iter()

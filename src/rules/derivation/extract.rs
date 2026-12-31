@@ -4,12 +4,12 @@
 use std::collections::HashMap;
 
 use crate::parser::{NixNode, Scope, StrOrigin, StrValue, TextRange};
-use crate::rules::derivation::{Dependencies, DerivationVersion, MovingSrc, src_description};
+use crate::rules::derivation::{Dependencies, DerivationVersion, MovingSrc};
 use crate::rules::fetcher::kind::FetcherKind;
 use crate::rules::fetcher::{
     GitCall, RefAttr, RefKey, RefValue, WrittenRef, is_commit_hash, read_git_call,
 };
-use crate::rules::follow::{RefPolicy, VersionPolicy};
+use crate::rules::follow::RefPolicy;
 use crate::rules::traits::Problem;
 
 /// A derivation call this rule reads: `version`, and the git fetcher call
@@ -17,11 +17,11 @@ use crate::rules::traits::Problem;
 pub(super) struct DerivationCall {
     /// The function as the rule names it, e.g. `mkDerivation`.
     pub(super) function: &'static str,
-    pub(super) version: DerivationVersion,
+    pub(super) version: Option<DerivationVersion>,
     pub(super) source_ref: SourceRef,
     /// The git fetcher call at `src`.
     pub(super) src: GitCall,
-    pub(super) policy: VersionPolicy,
+    pub(super) policy: RefPolicy,
     pub(super) dependencies: Option<Dependencies>,
 }
 
@@ -29,8 +29,8 @@ pub(super) struct DerivationCall {
 /// derivation's `version`.
 pub(super) enum SourceRef {
     Missing,
-    /// A ref this rule does not move: a branch, a version other than
-    /// `version`, or a value resolved from other attributes.
+    /// A ref no edit can move: a value resolved from other attributes, or
+    /// the `ref` of `builtins.fetchGit`.
     Fixed(String),
     /// A ref written out as a plain string, which an edit can replace.
     Written(WrittenKind, WrittenRef),
@@ -45,6 +45,9 @@ pub(super) enum WrittenKind {
     Commit,
     /// `""`, filled with the version.
     Empty,
+    /// Anything else: a branch, or a version other than `version`. Only a
+    /// `# follow:` moves it.
+    Other,
 }
 
 /// How a ref is built from `version`.
@@ -83,68 +86,53 @@ impl VersionTemplate {
     }
 }
 
-/// The derivation call `node` is when it calls one of `functions` with a
-/// version-shaped `version` and a git fetcher `src`, or `None` when it is no
-/// call this rule reads (any other `version`, a source that needs
-/// evaluation to read). A source that cannot be read is a problem, and so
-/// is a `# follow:` on it: the version moves to the newest tag.
+/// The derivation call `node` is when it calls one of `functions` with a git
+/// fetcher `src`, or `None` when it is no call this rule reads (a source that
+/// needs evaluation to read included). A source that cannot be read, or an
+/// invalid `# follow:`, is a problem.
 pub(super) fn try_extract_call(
     functions: &[&'static str],
     node: &NixNode,
 ) -> Option<Result<DerivationCall, Problem>> {
     let moving = MovingSrc::of(node, functions)?;
-    let scope = moving.scope();
-    let dependencies = moving.dependencies();
-    let MovingSrc {
-        function,
-        attr_set: arg,
-        version,
-        src: src_value,
-        ..
-    } = moving;
     let FetcherKind::Git(fetcher) =
-        FetcherKind::from_name(&src_value.apply_function_short_name()?)?
+        FetcherKind::from_name(&moving.src.apply_function_short_name()?)?
     else {
         return None;
     };
-    let src_arg = src_value.apply_argument()?;
-    let policy = match RefPolicy::read_without_follow(
-        &[&arg, node, &src_arg, &src_value],
-        &src_description(fetcher.name(), function),
-    ) {
-        Ok(policy) => policy,
-        Err(problem) => return Some(Err(problem)),
-    };
-
-    let src = match read_git_call(fetcher, &src_arg, &scope) {
-        Ok(Some(src)) => src,
-        Ok(None) => return None,
-        Err(problem) => return Some(Err(problem)),
-    };
-    let source_ref = src
-        .source
-        .ref_attr
-        .as_ref()
-        .map_or(SourceRef::Missing, |ref_attr| {
-            classify_ref(ref_attr, &scope, &version.value)
-        });
-    Some(Ok(DerivationCall {
-        function,
-        version,
-        source_ref,
-        src,
-        policy,
-        dependencies,
+    let scope = moving.scope();
+    let src = read_git_call(fetcher, &moving.src.apply_argument()?, &scope).transpose()?;
+    Some(src.and_then(|src| {
+        let policy = moving.policy(node)?;
+        let dependencies = moving.dependencies();
+        let version = moving
+            .version
+            .as_ref()
+            .map(|version| version.value.as_str());
+        let source_ref = src
+            .source
+            .ref_attr
+            .as_ref()
+            .map_or(SourceRef::Missing, |ref_attr| {
+                classify_ref(ref_attr, &scope, version)
+            });
+        Ok(DerivationCall {
+            function: moving.function,
+            version: moving.version,
+            source_ref,
+            src,
+            policy,
+            dependencies,
+        })
     }))
 }
 
 /// The fetcher's ref attribute classified against the derivation's
 /// `version`, with the variables of `scope`.
-fn classify_ref(ref_attr: &RefAttr, scope: &Scope, version: &str) -> SourceRef {
+fn classify_ref(ref_attr: &RefAttr, scope: &Scope, version: Option<&str>) -> SourceRef {
     let key = ref_attr.key;
     if key == RefKey::Ref {
-        // `builtins.fetchGit`'s `ref` names a branch and never moves (see
-        // `fetcher::git::moving_ref`).
+        // `builtins.fetchGit`'s `ref` never moves (see `GitCall::new_ref`).
         return match &ref_attr.value {
             RefValue::Str(StrValue { value, .. }) => SourceRef::Fixed(value.clone()),
             RefValue::Template(node) => fixed_template(node, scope),
@@ -188,15 +176,15 @@ fn fixed_template(node: &NixNode, scope: &Scope) -> SourceRef {
 
 /// A ref written out as `value`, classified against the derivation's
 /// `version`.
-fn written_ref(key: RefKey, value: &str, range: TextRange, version: &str) -> SourceRef {
+fn written_ref(key: RefKey, value: &str, range: TextRange, version: Option<&str>) -> SourceRef {
     let kind = if value.is_empty() {
         WrittenKind::Empty
     } else if is_commit_hash(value) {
         WrittenKind::Commit
-    } else if value == version {
+    } else if Some(value) == version {
         WrittenKind::Version
     } else {
-        return SourceRef::Fixed(value.to_string());
+        WrittenKind::Other
     };
     SourceRef::Written(
         kind,

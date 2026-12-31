@@ -35,7 +35,7 @@ nix-update-git check --rule all file.nix
 | `build-haskell-package` | no | `buildHaskellPackage`, `mkHaskellPackage` | Haskell packages |
 | `build-emscripten-package` | no | `buildEmscriptenPackage` | Emscripten packages |
 
-The `src` of a call of one of the derivation functions above moves with the derivation when that function's rule is enabled and the call's `version` is a plain string shaped like a version: a git fetcher there is updated by the derivation rule, and a `fetchpatch` or `fetchTarball` there by the `fetcher` rule, which moves the derivation's `version` with its URL (see [URL fetchers as a derivation's `src`](#url-fetchers-as-a-derivations-src)). The `fetcher` rule reads the `src` of any other such call (its rule is disabled, or its `version` is missing, not a plain string or no version) as if it were pinned: an empty hash is filled at the current ref or URL, the ref and URL never move, and a `# follow:` there is an error. Enable a derivation rule to get version updates for its functions.
+The `src` of a call of one of the derivation functions above moves with the derivation when that function's rule is enabled: a git fetcher there is updated by the derivation rule, and a `fetchpatch` or `fetchTarball` there by the `fetcher` rule, which moves the derivation's `version` with its URL (see [URL fetchers as a derivation's `src`](#url-fetchers-as-a-derivations-src)). It moves to a newer version only when the call's `version` is a plain string shaped like one; without one, only a [`# follow:`](#pin-and-follow) moves it. When the function's rule is disabled, the `fetcher` rule reads its `src` as if it were pinned, whatever its comments: an empty hash is filled at the current ref or URL, and nothing moves. Enable a derivation rule to get updates for its functions.
 
 The `src` may be written in parentheses, `src = (fetchFromGitHub { ... });`.
 
@@ -45,16 +45,19 @@ A ref moves to the newest tag shaped like it: the same prefix (`v`, `release-`: 
 
 A pre-release is a version with a word after a hyphen (`2.0.0-rc.1`, `2.0-beta2`, `1.3-lts`, `1.3-arm64`), and is older than its release. It counts only when the current ref is one too: `v1.0.0` moves to `v1.1.0`, not to `v2.0.0-rc.1`, while `v2.0.0-alpha` moves to `v2.0.0-rc.1` or `v2.0.0`. A number after a hyphen belongs to the release (`release-76-1` moves to `release-77-1`). Numbers order by value (`rc9` before `rc10`) and words alphabetically, ignoring case. Build metadata after `+` is ignored.
 
-Projects tag their versions in many ways, and no rule fits all of them. For any other scheme, say which tags to track with `# follow:regex` (see [Branch following](#branch-following)). On a fetcher call that is not a derivation's `src`, a `# follow:` directive (see [Branch following](#branch-following)) tracks other tags, at their commit; on a flake input or a release tarball URL it tracks other tags by name.
+Projects tag their versions in many ways, and no rule fits all of them. For any other scheme, say which tags to track with `# follow:regex` (see [Pin and follow](#pin-and-follow)).
 
 ### Flake inputs — separate `ref`
 
 ```nix
 inputs.mylib = {
-  url = "github:owner/repo";
-  ref = "v1.0.0";
+  type = "git";
+  url = "https://github.com/owner/repo";
+  ref = "refs/tags/v1.0.0";
 };
 ```
+
+Nix takes a `ref` attribute next to `url` only with a `type`, so without one it is an error here too. Of the types, only `"git"` is read, where `url` is the URL of the repository, with or without `git+`.
 
 ### Flake inputs — inline `?ref=`
 
@@ -115,7 +118,7 @@ A `fetchTarball` whose `url` is a `.tar.gz` asset of a GitHub release moves to t
 
 ### mkDerivation
 
-`mkDerivation` updates `version` together with the source ref in `src` (priority: `tag` > `rev` > `ref`, where `ref` counts only for `builtins.fetchGit`, the one fetcher that takes it, and `tag` for every fetcher but `builtins.fetchGit`, which refuses it) and refreshes `hash`/`sha256` when needed. A `builtins.fetchGit` `ref` names a branch (Nix reads a `ref` not starting with `refs/` as `refs/heads/<ref>`), so it never moves, by version or by `# follow:`.
+`mkDerivation` updates `version` together with the source ref in `src` (priority: `tag` > `rev` > `ref`, where `ref` counts only for `builtins.fetchGit`, the one fetcher that takes it, and `tag` for every fetcher but `builtins.fetchGit`, which refuses it) and refreshes `hash`/`sha256` when needed. A `builtins.fetchGit` `ref` names a branch (Nix reads a `ref` not starting with `refs/` as `refs/heads/<ref>`), so it never moves, and a `# follow:` needs a `rev` there.
 
 Supported source-ref behaviors:
 
@@ -167,7 +170,7 @@ stdenv.mkDerivation rec {
 };
 ```
 
-With a `# pin` comment on the `mkDerivation` call or its `src`, `version` stays as it is; an empty source ref is still filled with `version`, and an empty hash at the current ref. A `# follow:` there is an error, whatever `version` holds: the derivation's `version` moves to the newest tag, so there is no ref of its own to follow.
+With a `# pin` comment on the `mkDerivation` call or its `src`, `version` stays as it is; an empty source ref is still filled with `version`, and an empty hash at the current ref. A [`# follow:`](#pin-and-follow) in either place says what the source moves to instead of the newest version.
 
 ### URL fetchers as a derivation's `src`
 
@@ -183,77 +186,69 @@ stdenv.mkDerivation rec {
 }
 ```
 
-When `version` is shaped like a version but names something else, a new URL is an error: the source would move without its version. When `version` is missing, not a plain string or no version, or the derivation function's rule is disabled, the URL stays where it is (see [Available rules](#available-rules)). `# pin` on the derivation or the call keeps both; a `# follow:` on either is an error.
+When `version` is shaped like a version but names something else, a new URL is an error: the source would move without its version. When `version` is missing, not a plain string or no version, the URL moves only by a `# follow:`; when the derivation function's rule is disabled, it stays where it is (see [Available rules](#available-rules)). `# pin` and [`# follow:`](#pin-and-follow) work on the derivation and on the call.
 
-### Branch following
+### Pin and follow
 
-Use `# follow:branch <name>` to track a branch's latest commit instead of version tags:
+A comment on a source says what it moves to. The same four comments work on flake inputs, on fetcher calls, and on derivations and their `src`:
+
+| Comment                         | The source                                                                                                  |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| none                            | moves to the newest version tag shaped like its ref ([above](#supported-patterns))                          |
+| `# pin`                         | stays                                                                                                       |
+| `# follow:semver <requirement>` | is at the newest tag whose version, after a prefix like `v`, satisfies the requirement                      |
+| `# follow:regex <pattern>`      | is at the newest tag that matches `^<pattern>$`                                                             |
+| `# follow:branch <name>`        | is at the head of the branch                                                                                |
 
 ```nix
-src = fetchgit { # follow:branch master
+inputs.stable.url = "github:owner/repo?ref=v1.0.0"; # pin
+inputs.mylib.url = "github:owner/repo?ref=v1.0.0"; # follow:semver ^1.0
+
+src = fetchgit { # follow:branch main
   url = "https://github.com/owner/repo";
   rev = "e67cc2e189679f991690ade03d0ee88566d2eb0f";
   hash = "sha256-...";
 };
-```
 
-The `# follow:` directive supports three modes:
-
-| Mode   | Syntax                          | Behavior                                                                                                                        |
-| ------ | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Branch | `# follow:branch <name>`        | Tracks the latest commit on the given branch                                                                                    |
-| Regex  | `# follow:regex <pattern>`      | Finds the latest tag matching `^<pattern>$` (full match) and resolves it to a SHA                                               |
-| Semver | `# follow:semver <requirement>` | Finds the latest tag whose version (after stripping prefix like `v`) satisfies the semver requirement, and resolves it to a SHA |
-
-Examples:
-
-```nix
-# Follow the main branch
-src = fetchgit { # follow:branch main
-  url = "https://github.com/owner/repo";
-  rev = "0000000000000000000000000000000000000000";
-  hash = "sha256-...";
-};
-
-# Follow tags matching a regex (full match)
-src = fetchgit { # follow:regex v[0-9]+\.[0-9]+\.[0-9]+
-  url = "https://github.com/owner/repo";
-  rev = "0000000000000000000000000000000000000000";
-  hash = "sha256-...";
-};
-
-# Follow tags within a semver range (prefix like 'v' is auto-stripped)
-src = fetchFromGitHub { # follow:semver ^0.1
-  owner = "owner";
-  repo = "repo";
-  rev = "v0.1.0";
-  hash = "sha256-...";
-};
-
-# Only allow updates within 0.x
-src = fetchFromGitHub { # follow:semver <1.0.0
-  owner = "owner";
-  repo = "repo";
-  rev = "v0.5.0";
-  hash = "sha256-...";
-};
-
-# fetchpatch also supports follow directives
 patches = [ (fetchpatch { # follow:branch main
   url = "https://github.com/owner/repo/commit/abc123.patch";
   hash = "";
 }) ];
+
+stdenv.mkDerivation rec {
+  version = "1.2.0";
+  src = fetchFromGitHub { # follow:semver ^1
+    owner = "owner";
+    repo = "repo";
+    rev = "v${version}";
+    hash = "sha256-...";
+  };
+}
 ```
 
-On a flake input, whose commit is in `flake.lock`, `# follow:semver` and `# follow:regex` write the name of the tag into `ref` or `?ref=`:
+A comment applies to the attribute, call or set it is in, or to the attribute right before it when it follows the `;` on the same line.
 
-```nix
-inputs.mylib.url = "github:owner/repo?ref=v1.0.0"; # follow:semver ^1.0
-```
+A `# follow:` says where the source is, not only where it may go: one outside the requirement (at `v2.0.0` with `^1.0`, or at a branch) moves to a tag within it, back if need be. With `semver`, a version tag keeps its prefix (`lib-v1.0.0` does not move to `cli-v1.1.0`); a regex matches the whole tag, prefix included. A `semver` requirement matches only tags with a full three-part version: for `3.4` or `2024.1`, use a regex.
 
-Here `ref` moves to the newest `v1.x` tag, and not to `v2.0.0`. The directive says where the ref is: one outside the requirement (`v2.0.0`, or a branch) moves to a tag within it. With `semver`, a version tag keeps its prefix (`lib-v1.0.0` does not move to `cli-v1.1.0`); a regex matches the whole tag, prefix included. A `semver` requirement matches only tags with a full three-part version: for `3.4` or `2024.1`, use a regex. `# follow:branch` is an error: name the branch in the URL (`github:owner/repo/main`) and run `nix flake update`. The URL of a release tarball, which is served only under its tag, takes `# follow:` the same way.
+What is written keeps the form of the ref:
 
-A `# follow:` directive that cannot be carried out is an error, and so is one where it does not apply: on a flake input without a `ref` or with a `rev=`, or on the `src` of a derivation (see above). On `fetchpatch` and `fetchTarball`, the source must be given as `url` (not only `urls`) and be a commit, compare or `.tar.gz` archive URL of GitHub, GitLab, SourceHut, Bitbucket or a Gitea-compatible host (Forgejo, Codeberg), or a [release tarball](#release-tarballs). On a git fetcher, the call needs a `rev` to write the commit to; a call that names a `tag`, or a `builtins.fetchGit` with only a `ref`, has none. An archive URL that names its ref as `archive/refs/tags/<tag>` keeps that form when it moves to a newer tag; a followed commit is written bare (`archive/<sha>`), since `refs/tags/<sha>` names nothing.
+- A tag's name replaces a name, and its commit replaces a commit (40 hex digits). On a `git+` flake input the name is `refs/tags/<tag>`, since Nix reads any other as a branch. The `rev` of `builtins.fetchGit` is always a commit, as Nix requires.
+- A branch is written as its latest commit. On a flake input it is written by name, since `flake.lock` has the commit.
+- A flake input without a ref gets a `?ref=`.
+- An archive URL that names its ref as `archive/refs/tags/<tag>` keeps that form for a tag; a commit is written bare (`archive/<sha>`).
+- The `version` of a derivation moves with a tag, however its ref is written: `rev = "v${version}"`, `rev = "v1.2.0"` or a commit. It stays when the source follows a branch, whose head has no version, and when it is no version (`"unstable"`).
+
+`# pin` wins over `# follow:`. An empty `hash`, `sha256`, `outputHash`, `cargoHash` or `npmDepsHash` of a pinned source is still filled at the current ref (the last two by their [rules](#dependency-hashes)); an existing non-empty hash is left untouched.
+
+#### Where a follow is an error
+
+A `# follow:` that matches nothing, is not written as above, or cannot be carried out is an error:
+
+- `# follow:branch` where only a tag can be named: a `tag` attribute, a ref built from `version`, or the URL of a [release tarball](#release-tarballs).
+- A git fetcher call without a `tag` or `rev` written out as a string.
+- A `fetchpatch` or `fetchTarball` that gives its source as `urls` only, or whose `url` is not a commit, compare or `.tar.gz` archive URL of GitHub, GitLab, SourceHut, Bitbucket or a Gitea-compatible host (Forgejo, Codeberg), nor a release tarball.
+- A derivation whose ref is built from `version` in a form the tag does not have, or whose `version` names another ref than its source's.
+- A flake input with a `rev`, or whose URL names its ref in the path (`github:owner/repo/main`) or no repository this tool reads.
 
 ### Hashes
 
@@ -283,32 +278,6 @@ nixpkgs reads the lockfile after unpacking and patching the source, which this t
 
 It is also an error for a `sourceRoot` that needs evaluation, for a computed attribute (`${key} = ...;`, which may be any of these or the hash) unless the call sets `cargoLock` or the like and no hash, for a `src` that is a `builtins.fetchGit` naming a `ref` instead of a `rev`, for a crate from a registry other than crates.io, and for `cargoSha256`, which this tool does not compute. `# pin` leaves such a package alone, unless its dependency hash is `""`. A call without `cargoHash` or `npmDepsHash` moves like any other package: a hash written inside `cargoDeps`, `npmDeps` or `cargoLock.outputHashes` is not updated, in any call.
 
-### Pinned inputs
-
-`# pin` pins the version: it prevents version updates and `# follow:` resolution, for flake inputs, fetcher calls and derivations alike. An empty `hash`, `sha256`, `outputHash`, `cargoHash` or `npmDepsHash` is still filled at the current ref (the last two by their [rules](#dependency-hashes)); an existing non-empty hash is left untouched.
-
-```nix
-inputs.stable = { # pin
-  url = "github:owner/repo";
-  ref = "v1.0.0";
-};
-```
-
-```nix
-src = fetchFromGitHub { # pin
-  owner = "owner";
-  repo = "repo";
-  rev = "v1.0.0";
-  hash = "sha256-...";
-};
-```
-
-The comment may also follow the `;` on the same line, where it applies to the attribute right before it. The same goes for `# follow:`.
-
-```nix
-inputs.stable.url = "github:owner/repo?ref=v1.0.0"; # pin
-```
-
 ### Supported URL types
 
 | Type      | Example                              |
@@ -331,7 +300,8 @@ inputs.stable.url = "github:owner/repo?ref=v1.0.0"; # pin
 Each error is printed with its file, and the exit code is 1. `update` leaves a source with an error exactly as it is, version and hashes, and still writes every other update. These are errors:
 
 - a repository that cannot be reached, or a hash that cannot be fetched;
-- a `# follow:` that matches nothing, cannot be read or carried out, or sits where it does not apply (the `src` of a derivation, a flake input without a `ref` or with a `rev=`);
+- a `# follow:` that matches nothing, cannot be read or carried out, or sits on a source with [no ref it can move](#where-a-follow-is-an-error);
+- a flake input with a `ref` next to its `url` and no `type`, which Nix refuses;
 - an update that cannot be written with its hash (see [Hashes](#hashes) and [Dependency hashes](#dependency-hashes));
 - a derivation's `src` URL that would move without its `version`;
 - a file that cannot be read or parsed, which is left as it is.

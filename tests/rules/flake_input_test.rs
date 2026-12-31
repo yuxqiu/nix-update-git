@@ -22,7 +22,8 @@ fn test_flake_input_with_non_version_ref() {
     let flake_content = r#"{
   inputs = {
     nixpkgs = {
-      url = "github:NixOS/nixpkgs";
+      type = "git";
+      url = "https://github.com/NixOS/nixpkgs";
       ref = "main";
     };
   };
@@ -50,6 +51,7 @@ fn test_flake_input_detects_version_update() {
         r#"{{
   inputs = {{
     mylib = {{
+      type = "git";
       url = "git+file://{}";
       ref = "v1.0.0";
     }};
@@ -74,7 +76,8 @@ fn test_flake_input_pinned() {
     let flake_content = r#"{
   inputs = {
     nixpkgs = { # pin
-      url = "github:NixOS/nixpkgs";
+      type = "git";
+      url = "https://github.com/NixOS/nixpkgs";
       ref = "v1.0.0";
     };
   };
@@ -91,7 +94,8 @@ fn test_flake_input_pinned_on_ref() {
     let flake_content = r#"{
   inputs = {
     nixpkgs = {
-      url = "github:NixOS/nixpkgs";
+      type = "git";
+      url = "https://github.com/NixOS/nixpkgs";
       ref = "v1.0.0"; # pin
     };
   };
@@ -109,6 +113,7 @@ fn test_flake_input_dotted_form() {
 
     let flake_content = format!(
         r#"{{
+  inputs.mylib.type = "git";
   inputs.mylib.url = "git+file://{}";
   inputs.mylib.ref = "v1.0.0";
 
@@ -218,6 +223,7 @@ fn test_update_mode_ref() {
         r#"{{
   inputs = {{
     mylib = {{
+      type = "git";
       url = "git+file://{}";
       ref = "v1.0.0";
     }};

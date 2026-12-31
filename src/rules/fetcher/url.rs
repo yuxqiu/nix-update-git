@@ -6,45 +6,44 @@ use crate::forge::WebUrl;
 use crate::parser::ParsedAttrs;
 use crate::remote::{HashRequest, NewRef, Remote, SourceTree};
 use crate::rules::derivation::Dependencies;
-use crate::rules::follow::{RefPolicy, VersionPolicy};
+use crate::rules::follow::{RefPolicy, Target, VersionPolicy};
 use crate::rules::plan::{self, HashFields, Plan, SourceAt};
 use crate::rules::traits::{Problem, Update};
 use crate::utils::PatchOptions;
 use crate::utils::TarballRoot;
 
 use super::attrs::{UrlCall, UrlSource};
-use super::extract::{Placement, SrcOf};
+use super::extract::SrcOf;
 use super::kind::{FetcherKind, UrlFetcher};
 use super::unreproducible::{Unreproducible, require_default};
 
 pub(super) fn check(
     remote: &dyn Remote,
     call: &UrlCall,
-    placement: &Placement,
+    policy: &RefPolicy,
+    src_of: Option<&SrcOf>,
 ) -> Result<Vec<Update>, Problem> {
     let UrlCall {
         source: UrlSource { fetcher, url },
         parsed,
     } = call;
     let fetcher = *fetcher;
-    let src_policy;
-    let (policy, src_of) = match placement {
-        Placement::Standalone(policy) => (policy, None),
-        Placement::SrcOf(src_of, policy) => {
-            src_policy = RefPolicy::Version(*policy);
-            (&src_policy, Some(src_of))
-        }
-    };
     let web = WebUrl::parse(url);
     let moved = match moving_web_url(policy, web.as_ref(), url)? {
-        Some(web) => next_ref(remote, policy, web)?.map(|new_ref| (web, new_ref)),
+        Some(web) => next_ref(remote, policy, web)?.map(|(target, new_ref)| (web, target, new_ref)),
         None => None,
     };
-    let mut edits = Vec::new();
-    if let (Some(src_of), Some((web, new_ref))) = (src_of, &moved) {
-        edits.push(version_edit(src_of, url, web, new_ref)?);
-    }
-    let new_url = moved.map(|(web, new_ref)| web.replace_ref(&new_ref));
+    let new_url = moved
+        .as_ref()
+        .map(|(web, _, new_ref)| web.replace_ref(new_ref));
+    let version_edit = match (src_of, &moved, &new_url) {
+        (Some(src_of), Some((web, Target::Tag { name, .. }, _)), Some(new_url)) => {
+            version_edit(src_of, url, web.current_ref(), name, new_url)?
+        }
+        // The head of a branch has no version.
+        _ => None,
+    };
+    let edits = version_edit.into_iter().collect();
     let dependencies = src_of.and_then(|src_of| src_of.dependencies.as_ref());
     let edits = decide(
         edits,
@@ -66,42 +65,52 @@ pub(super) fn check(
     Ok(edits)
 }
 
-/// The ref `web` moves to under `policy`, or `None` when it stays. The URL
-/// of a release asset can only name a tag.
+/// What `web` moves to under `policy`, and the ref to write for it, or `None`
+/// when it stays. The URL of a release asset can only name a tag.
 fn next_ref(
     remote: &dyn Remote,
     policy: &RefPolicy,
     web: &WebUrl,
-) -> Result<Option<NewRef>, Problem> {
-    let git_url = web.git_remote_url();
+) -> Result<Option<(Target, NewRef)>, Problem> {
     if web.is_release() {
-        let policy = policy.for_tags("the URL of a release asset")?;
-        let refs = plan::refs(remote, &git_url)?;
-        let new_tag = policy.next_tag(web.current_ref(), &refs, &git_url)?;
-        return Ok(new_tag.map(NewRef::Tag));
+        policy.require_tag("the URL of a release asset")?;
     }
+    let git_url = web.git_remote_url();
     let refs = plan::refs(remote, &git_url)?;
-    policy.next_ref(web.current_ref(), &refs, &git_url)
+    let current = web.current_ref();
+    Ok(policy
+        .target(current, &refs, &git_url)?
+        .map(|target| {
+            let new_ref = target.in_place_of(current);
+            (target, new_ref)
+        })
+        .filter(|(_, new_ref)| new_ref.name() != current))
 }
 
-/// The edit moving the version of the derivation `src_of` with its URL,
-/// from `web`'s ref to `new_ref`. A version that does not name the URL's
-/// ref is a problem: the source would move without it.
+/// The edit moving the version of the derivation `src_of` with its URL `url`,
+/// whose ref moves from `current` to `tag` in `new_url`, if it has one that
+/// moves ([`DerivationVersion::at_tag`]).
+///
+/// [`DerivationVersion::at_tag`]: crate::rules::derivation::DerivationVersion::at_tag
 fn version_edit(
     src_of: &SrcOf,
     url: &str,
-    web: &WebUrl,
-    new_ref: &NewRef,
-) -> Result<Update, Problem> {
-    src_of
-        .version
-        .after_move(web.current_ref(), new_ref.name())
-        .map(|new_version| src_of.version.edit(src_of.function, &new_version))
-        .ok_or_else(|| Problem::SrcMovesWithoutVersion {
-            url: url.to_string(),
-            new_url: web.replace_ref(new_ref),
-            function: src_of.function.to_string(),
-        })
+    current: &str,
+    tag: &str,
+    new_url: &str,
+) -> Result<Option<Update>, Problem> {
+    let Some(version) = &src_of.version else {
+        return Ok(None);
+    };
+    let new_version =
+        version
+            .at_tag(current, tag)
+            .map_err(|_| Problem::SrcMovesWithoutVersion {
+                url: url.to_string(),
+                new_url: new_url.to_string(),
+                function: src_of.function.to_string(),
+            })?;
+    Ok(new_version.map(|new| version.edit(src_of.function, &new)))
 }
 
 /// The web URL whose ref may move under `policy`, or `None` when nothing
@@ -244,10 +253,10 @@ mod tests {
             &["mkDerivation", "buildRustPackage"],
         )
         .unwrap()?;
-        let FetcherCall::Url(call, placement) = &call else {
+        let FetcherCall::Url(call, policy, src_of) = &call else {
             panic!("{name} is not a URL fetcher");
         };
-        super::check(remote, call, placement).map(|edits| labels(&edits))
+        super::check(remote, call, policy, src_of.as_ref()).map(|edits| labels(&edits))
     }
 
     const SHA: &str = "1111111111111111111111111111111111111111";

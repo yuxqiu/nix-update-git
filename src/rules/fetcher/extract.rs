@@ -1,12 +1,11 @@
 //! AST extraction: turning a `NODE_APPLY` into a `FetcherCall`, and placing
 //! a fetcher call at the `src` of a derivation call.
 //!
-//! The `src` of a derivation an enabled rule moves (the rule of its
-//! function is enabled and its `version` is version-shaped) moves with that
-//! version: a git fetcher there is the derivation rule's, and a URL fetcher
-//! there is read here and moves the version with its URL. The `src` of any
-//! other derivation call is read here as pinned: an empty hash is filled
-//! where the source is, and its ref or URL never moves.
+//! The `src` of a call of a function whose rule is enabled moves with that
+//! derivation: a git fetcher there is the derivation rule's, and a URL fetcher
+//! there is read here and moves the derivation's `version` with its URL. The
+//! `src` of any other derivation call is read here as pinned: an empty hash is
+//! filled where the source is, and its ref or URL never moves.
 
 use crate::parser::{NixNode, Scope};
 use crate::rules::derivation::{self, Dependencies, DerivationVersion, MovingSrc};
@@ -21,7 +20,9 @@ use super::kind::FetcherKind;
 /// on the derivation it is the `src` of) allow it to do.
 pub(super) enum FetcherCall {
     Git(GitCall, RefPolicy),
-    Url(UrlCall, Placement),
+    /// A URL fetcher, and the derivation an enabled rule moves it is the
+    /// `src` of.
+    Url(UrlCall, RefPolicy, Option<SrcOf>),
 }
 
 impl FetcherCall {
@@ -29,26 +30,16 @@ impl FetcherCall {
     pub(super) fn display_target(&self) -> String {
         match self {
             Self::Git(call, _) => call.source.repo.display_target(),
-            Self::Url(call, _) => call.source.display_target(),
+            Self::Url(call, ..) => call.source.display_target(),
         }
     }
-}
-
-/// Where a URL fetcher call is, and so what moves its URL.
-pub(super) enum Placement {
-    /// Not the `src` of a derivation an enabled rule moves: the URL moves as
-    /// the comments say (it is pinned at the `src` of any other derivation).
-    Standalone(RefPolicy),
-    /// The `src` of a derivation an enabled rule moves: the URL moves to the
-    /// newest tag together with the derivation's `version`, unless pinned.
-    SrcOf(SrcOf, VersionPolicy),
 }
 
 /// The derivation call a URL fetcher call is the `src` of.
 pub(super) struct SrcOf {
     /// The function's short name, e.g. `mkDerivation`.
     pub(super) function: &'static str,
-    pub(super) version: DerivationVersion,
+    pub(super) version: Option<DerivationVersion>,
     pub(super) dependencies: Option<Dependencies>,
 }
 
@@ -57,33 +48,30 @@ pub(super) struct SrcOf {
 /// `attrs::read_git_call` and `attrs::read_url_call`), or a git fetcher at
 /// the `src` of a derivation an enabled rule moves (`enabled` lists the
 /// functions of the enabled derivation rules). A source that cannot be
-/// read, an invalid `# follow:`, or a `# follow:` at the `src` of a
-/// derivation call, is a problem.
+/// read, or an invalid `# follow:`, is a problem.
 pub(super) fn try_extract_call(
     node: &NixNode,
     enabled: &[&'static str],
 ) -> Option<Result<FetcherCall, Problem>> {
     let kind = FetcherKind::from_name(&node.apply_function_short_name()?)?;
     let arg = node.apply_argument()?;
-    let site = Site::of(node, enabled);
-    match (kind, site) {
+    match (kind, Site::of(node, enabled)) {
         (FetcherKind::Git(_), Site::MovingSrc(..)) => None,
-        (FetcherKind::Url(fetcher), Site::MovingSrc(owner, src_of)) => {
+        (FetcherKind::Url(fetcher), Site::MovingSrc(owner, moving)) => {
             Some(read_url_call(fetcher, &arg).transpose()?.and_then(|call| {
-                let policy = RefPolicy::read_without_follow(
-                    &[&arg, node, &owner.attr_set, &owner.call],
-                    &derivation::src_description(kind.name(), owner.function),
-                )?;
-                Ok(FetcherCall::Url(call, Placement::SrcOf(src_of, policy)))
+                let policy = moving.policy(&owner.call)?;
+                let src_of = SrcOf {
+                    function: moving.function,
+                    dependencies: moving.dependencies(),
+                    version: moving.version,
+                };
+                Ok(FetcherCall::Url(call, policy, Some(src_of)))
             }))
         }
         (kind, Site::Standalone) => read_standalone(kind, &arg, || RefPolicy::read(&[&arg, node])),
         (kind, Site::PinnedSrc(owner)) => read_standalone(kind, &arg, || {
-            RefPolicy::read_without_follow(
-                &[&arg, node, &owner.attr_set, &owner.call],
-                &derivation::pinned_src_description(kind.name(), owner.function),
-            )
-            .map(|_| RefPolicy::Version(VersionPolicy::Pinned))
+            RefPolicy::read(&[&arg, node, &owner.attr_set, &owner.call])
+                .map(|_| RefPolicy::Version(VersionPolicy::Pinned))
         }),
     }
 }
@@ -101,7 +89,7 @@ fn read_standalone(
             .and_then(|call| Ok(FetcherCall::Git(call, policy()?))),
         FetcherKind::Url(fetcher) => read_url_call(fetcher, arg)
             .transpose()?
-            .and_then(|call| Ok(FetcherCall::Url(call, Placement::Standalone(policy()?)))),
+            .and_then(|call| Ok(FetcherCall::Url(call, policy()?, None))),
     };
     Some(call)
 }
@@ -111,7 +99,7 @@ enum Site {
     /// Not the `src` of a derivation call.
     Standalone,
     /// The `src` of a derivation an enabled rule moves.
-    MovingSrc(OwningDerivation, SrcOf),
+    MovingSrc(OwningDerivation, MovingSrc),
     /// The `src` of a derivation no enabled rule moves.
     PinnedSrc(OwningDerivation),
 }
@@ -124,15 +112,7 @@ impl Site {
             return Self::Standalone;
         };
         match MovingSrc::of(&owner.call, enabled) {
-            Some(moving) => {
-                let dependencies = moving.dependencies();
-                let src_of = SrcOf {
-                    function: moving.function,
-                    version: moving.version,
-                    dependencies,
-                };
-                Self::MovingSrc(owner, src_of)
-            }
+            Some(moving) => Self::MovingSrc(owner, moving),
             None => Self::PinnedSrc(owner),
         }
     }
@@ -142,7 +122,6 @@ impl Site {
 struct OwningDerivation {
     call: NixNode,
     attr_set: NixNode,
-    function: &'static str,
 }
 
 impl OwningDerivation {
@@ -158,12 +137,9 @@ impl OwningDerivation {
         let attr_set = call.apply_argument_set()?.attr_set;
         (derivation::src_call(&attr_set).as_ref() == Some(node)).then_some(())?;
         let name = call.apply_function_short_name()?;
-        let function = derivation_functions().find(|&function| function == name)?;
-        Some(Self {
-            call,
-            attr_set,
-            function,
-        })
+        derivation_functions()
+            .any(|function| function == name)
+            .then_some(Self { call, attr_set })
     }
 }
 
@@ -250,23 +226,10 @@ mod tests {
         let Some(Ok(call)) = extract(content, "fetchTarball") else {
             panic!("expected a call");
         };
-        let super::FetcherCall::Url(_, super::Placement::SrcOf(src_of, _)) = call else {
+        let super::FetcherCall::Url(_, _, Some(src_of)) = call else {
             panic!("expected the src of a derivation");
         };
         assert_eq!(src_of.function, "mkDerivation");
-        assert_eq!(src_of.version.value, "1.0");
-    }
-
-    #[test]
-    fn follow_on_a_url_fetcher_at_a_derivation_src_is_a_problem() {
-        let content = r#"stdenv.mkDerivation rec {
-  version = "1.0";
-  src = fetchTarball { # follow:branch main
-    url = "https://github.com/o/r/archive/v1.0.tar.gz"; sha256 = ""; };
-}"#;
-        assert!(matches!(
-            extract(content, "fetchTarball"),
-            Some(Err(Problem::FollowUnsupported { .. }))
-        ));
+        assert_eq!(src_of.version.unwrap().value, "1.0");
     }
 }

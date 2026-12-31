@@ -695,3 +695,16 @@ so `2.0-1+deb12u1` never moves to `+deb12u2`.
 - Evidence: old and new rules compared on the tags of 34 GitHub projects. The old ones stopped at vim `v9.2.0999` (now `v9.2.1638`), moved stable netty `4.2.9.Final` to `5.0.0.Alpha5` (now `4.2.22.Final`) and `pcre2-10.47` to its release candidate.
 - Cost: a word after `-` is always a pre-release, `final` and `sp1` included; a version without a `-<number>` revision does not move to one with it, nor back; `1.0.0-rc9` is older than `1.0.0-rc10`, where semver.org §11 orders the two as text.
 - Rejected: every part after `-` as a pre-release, as semver reads it: ICU's `release-76-1` would move to `release-77-rc`.
+
+## 2026-12-31 — `# pin` and `# follow:` mean the same on every source
+
+- What: all three directives work wherever a ref can express what they pick, the `src` of a derivation included. A tag keeps the form of the ref (name for name, commit for commit), a branch is written as its commit, or by name on a flake input; a derivation's `version` moves with a tag and stays for a branch. Replaces: `# follow:` as an error on a derivation's `src`, `# follow:branch` as an error on a flake input, a tag written into `rev` or an archive URL always as its commit, and `# follow:` refused on a `tag` attribute and on a flake input without a ref (which now gets a `?ref=`).
+- Why (owner): unusual version tags are for `# follow:regex`, so it has to work everywhere, with one meaning.
+- The `src` of a derivation whose rule is disabled stays, with or without a `# follow:`, and is no error: the directive is carried out once the rule is on.
+- The derivation rule reads calls without a version-shaped `version` too, since a `# follow:` can move them; without one they stay and get their empty hashes filled, as the fetcher rule did.
+- Rejected: writing `0-unstable-<date>` as the version of a followed branch: `git ls-remote` gives no date, and the form is a nixpkgs convention.
+
+## 2026-12-31 — A flake input's `ref` attribute needs a `type`
+
+- What: `ref` next to `url` without `type` is an error; with `type = "git"` it moves, whether or not `url` has the `git+`.
+- Evidence: Nix's `parseFlakeInput` (2.4, 2.18.1, 2.35.6) refuses the first ("unexpected flake input attribute 'ref'") and reads the second, checked with `nix eval` 2.35.6.

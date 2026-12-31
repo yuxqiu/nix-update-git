@@ -293,18 +293,20 @@ mod tests {
         }
 
         #[test]
-        fn follow_at_a_src_no_enabled_rule_moves_is_a_problem() {
+        fn a_follow_waits_for_the_rule_of_its_derivation() {
             let source = r#"rustPlatform.buildRustPackage rec {
   version = "1.0";
   src = fetchFromGitHub { # follow:branch main
     owner = "o"; repo = "r"; rev = "v1.0"; hash = "sha256-old"; };
 }"#;
-            let (edits, problems, _) = run(&["fetcher"], source);
+            let (edits, problems, remote) = run(&["fetcher"], source);
+            assert!(problems.is_empty(), "{problems:?}");
             assert_eq!(edits, []);
-            assert!(
-                matches!(&problems[..], [Problem::FollowUnsupported { on }] if on.contains("no enabled rule moves")),
-                "{problems:?}"
-            );
+            assert_eq!(remote.asked(), []);
+
+            let (edits, problems, _) = run(&["build-rust-package"], source);
+            assert!(problems.is_empty(), "{problems:?}");
+            assert_eq!(edits.len(), 2, "{edits:?}");
         }
 
         const TARBALL_SRC: &str = r#"stdenv.mkDerivation rec {
@@ -338,6 +340,35 @@ mod tests {
         }
 
         #[test]
+        fn a_url_src_follows_with_its_version() {
+            let old = "https://github.com/o/r/archive/v1.0.tar.gz";
+            for (directive, edits) in [
+                (
+                    "regex v2.*",
+                    vec![
+                        edit("mkDerivation.version", "2.0"),
+                        edit("fetchTarball.url", &old.replace("v1.0", "v2.0")),
+                    ],
+                ),
+                (
+                    "branch main",
+                    vec![edit(
+                        "fetchTarball.url",
+                        &old.replace("v1.0", &"a".repeat(40)),
+                    )],
+                ),
+            ] {
+                let source = TARBALL_SRC.replace(
+                    "src = fetchTarball {",
+                    &format!("src = fetchTarball {{ # follow:{directive}\n"),
+                );
+                let (found, problems, _) = run(&["all"], &source);
+                assert!(problems.is_empty(), "{problems:?}");
+                assert_eq!(found[..found.len() - 1], edits, "{directive}");
+            }
+        }
+
+        #[test]
         fn the_src_of_a_derivation_whose_version_is_no_version_is_pinned() {
             let git = r#"stdenv.mkDerivation rec {
   version = "unstable";
@@ -351,13 +382,6 @@ mod tests {
             let (edits, problems, _) = run(&["all"], &url);
             assert!(problems.is_empty(), "{problems:?}");
             assert_eq!(edits, []);
-
-            let follow = git.replace("{ owner", "{ # follow:branch main\n owner");
-            let (_, problems, _) = run(&["all"], &follow);
-            assert!(
-                matches!(&problems[..], [Problem::FollowUnsupported { .. }]),
-                "{problems:?}"
-            );
         }
 
         #[test]

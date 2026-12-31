@@ -120,7 +120,9 @@ impl UpdateRule for FetcherRule {
         };
         let outcome = match &call {
             FetcherCall::Git(git_call, policy) => git::check(remote, git_call, policy),
-            FetcherCall::Url(url_call, placement) => url::check(remote, url_call, placement),
+            FetcherCall::Url(url_call, policy, src_of) => {
+                url::check(remote, url_call, policy, src_of.as_ref())
+            }
         };
         CheckResult::of_source(outcome, Some(call.display_target()))
     }
