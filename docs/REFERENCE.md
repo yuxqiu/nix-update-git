@@ -55,9 +55,16 @@ inputs.mylib = {
   url = "https://github.com/owner/repo";
   ref = "refs/tags/v1.0.0";
 };
+# or
+inputs.mylib = {
+  type = "github";
+  owner = "owner";
+  repo = "repo";
+  ref = "v1.0.0";
+};
 ```
 
-Nix takes a `ref` attribute next to `url` only with a `type`, so without one it is an error here too. Of the types, only `"git"` is read, where `url` is the URL of the repository, with or without `git+`.
+These types are read: `"git"`, where `url` is the URL of the repository, with or without `git+`; and `"github"`, `"gitlab"` and `"sourcehut"`, with an `owner`, a `repo` and, for another instance, a `host`. Nix takes a `ref` attribute next to `url` only with a `type`, so without one it is an error here too.
 
 ### Flake inputs — inline `?ref=`
 
@@ -69,7 +76,7 @@ inputs.mylib = "git+https://example.com/repo.git?ref=refs/tags/v1.0.0";
 
 On a `git+` URL a tag is written as `refs/tags/<tag>`, also where the current ref is not: Nix reads a name that does not start with `refs/` as a branch when it fetches a remote one. On a forge shorthand a `refs/tags/` stays if it is there. An input with `rev=` in its URL is left alone, since Nix fetches that commit whatever the ref.
 
-Only these URLs are read. An input given any other way (`type = "github"; owner = ...;`, an `https://` tarball) is left alone; a `# follow:` on it is an error.
+Only these forms are read. An input given any other way (an `https://` tarball, `type = "indirect"`) is left alone; a `# follow:` on it is an error.
 
 Only the `inputs` of the file's top-level attribute set are flake inputs; an `inputs` attribute nested deeper (a module's `specialArgs`, say) is left alone. A `github:`, `gitlab:` or `sourcehut:` shorthand is listed where Nix fetches it: on its `?host=` host when it has one, with a percent-encoded owner decoded (`gitlab:group%2Fsub/repo` is `gitlab.com/group/sub/repo`).
 
@@ -235,7 +242,7 @@ What is written keeps the form of the ref:
 - A tag's name replaces a name, and its commit replaces a commit (40 hex digits). On a `git+` flake input the name is `refs/tags/<tag>`, since Nix reads any other as a branch. The `rev` of `builtins.fetchGit` is always a commit, as Nix requires.
 - A branch is written as its latest commit. On a flake input it is written by name, since `flake.lock` has the commit.
 - A ref written as `refs/tags/<tag>` stays a full one.
-- A flake input without a ref gets a `?ref=` in its URL, except with `type = "git"`, where that is an error.
+- A flake input without a ref gets a `?ref=` in its URL, except with a `type`, where that is an error.
 - An archive URL that names its ref as `archive/refs/tags/<tag>` keeps that form for a tag; a commit is written bare (`archive/<sha>`).
 - The `version` of a derivation moves with a tag, however its ref is written: `rev = "v${version}"`, `rev = "v1.2.0"` or a commit. It stays when the source follows a branch, whose head has no version, when it is no version (`"unstable"`), and when the tag has no number (`nightly`). A `/commit/` URL always gets a commit.
 
@@ -249,7 +256,7 @@ A `# follow:` that matches nothing, is not written as above, or cannot be carrie
 - A git fetcher call without a `tag` or `rev` written out as a string.
 - A `fetchpatch` or `fetchTarball` that gives its source as `urls` only, or whose `url` is not a commit, compare or `.tar.gz` archive URL of GitHub, GitLab, SourceHut, Bitbucket or a Gitea-compatible host (Forgejo, Codeberg), nor a release tarball.
 - A derivation whose ref is built from `version` in a form the tag does not have, or whose `version` names another ref than its source's.
-- A flake input with a `rev`, with `type = "git"` and no `ref`, or whose URL names its ref in the path (`github:owner/repo/main`) or no repository this tool reads.
+- A flake input with a `rev`, with a `type` and no `ref`, or whose URL names its ref in the path (`github:owner/repo/main`) or no repository this tool reads.
 
 ### Hashes
 

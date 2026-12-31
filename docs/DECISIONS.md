@@ -714,3 +714,8 @@ so `2.0-1+deb12u1` never moves to `+deb12u2`.
 - What: a `version` and a ref written out move together when the version is a spelling of the ref (`1.0` beside `rev = "v1.0"`), with or without a `# follow:`, as they already did at a URL `src`. Until now a git `src` needed the two to be equal, and otherwise stayed silently. A ref the version does not name still stays.
 - A tag without a number (`nightly`) leaves the version as it is, like a branch. Any other tag the new version cannot be read from is an error: a source never moves and leaves an old version behind silently.
 - An annotated tag's commit is the one it points to (the `<tag>^{}` line of `git ls-remote`), not the tag object: GitHub serves no `/commit/<tag object>.patch`.
+
+## 2026-12-31 — Forge flake inputs written as attributes are read
+
+- What: with `type = "github"`, `"gitlab"` or `"sourcehut"`, `owner`, `repo` and `host` name the repository and the `ref` attribute moves, in the form written. One whose `owner`, `repo` or `host` is an expression is left alone, since the repository is unknown.
+- Evidence: `GitArchiveInputScheme` in Nix's `src/libfetchers/github.cc` (2.35.6) takes these attributes, and refuses `url` beside them and a `ref` beside a `rev`; checked with `nix flake metadata` 2.35.6. Its API request takes a GitLab subgroup as `group%2Fsub`, as in a URL.

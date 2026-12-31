@@ -1,5 +1,6 @@
-//! Flake inputs (`inputs.NAME.url`, with the ref in `inputs.NAME.ref` or in
-//! the URL's `?ref=`).
+//! Flake inputs (`inputs.NAME.url`, or `inputs.NAME.owner` and
+//! `inputs.NAME.repo`, with the ref in `inputs.NAME.ref` or in the URL's
+//! `?ref=`).
 //!
 //! A version ref moves to the newest tag, and any ref to the tag or branch a
 //! `# follow:` directive picks.
@@ -87,8 +88,8 @@ enum FlakeRepo {
     },
 }
 
-/// A flake URL this rule reads: its repository and its query parameters
-/// other than `ref=`.
+/// A flake URL this rule reads, or the attributes that say the same: its
+/// repository and its query parameters other than `ref=`.
 struct FlakeUrl {
     repo: FlakeRepo,
     /// The query parameters other than `ref=`, in order.
@@ -222,8 +223,12 @@ struct SourceValue {
 enum RefLocation {
     /// `inputs.NAME.ref`.
     Attr(SourceValue),
-    /// The `?ref=` of the URL; `""` when a `# follow:` is to add it.
-    InUrl(String),
+    /// The `?ref=` of the URL at `url_range`; `""` when a `# follow:` is to
+    /// add it.
+    InUrl {
+        written: String,
+        url_range: TextRange,
+    },
 }
 
 impl RefLocation {
@@ -231,7 +236,7 @@ impl RefLocation {
     fn written(&self) -> &str {
         match self {
             Self::Attr(attr) => &attr.value,
-            Self::InUrl(value) => value,
+            Self::InUrl { written, .. } => written,
         }
     }
 
@@ -241,13 +246,12 @@ impl RefLocation {
     }
 }
 
-/// An input this rule reads: a flake URL it understands, with a ref or a
+/// An input this rule reads: a repository it understands, with a ref or a
 /// `# follow:` that gives it one.
 struct InputDef {
     /// The path edit labels name it by: `inputs.NAME`,
     /// `flake-file.inputs.NAME`.
     path: String,
-    url: SourceValue,
     flake_url: FlakeUrl,
     version: RefLocation,
     policy: RefPolicy,
@@ -255,15 +259,30 @@ struct InputDef {
 
 /// The `type` of an input written as attributes, which decides how Nix reads
 /// the others (`parseFlakeInput`, `src/libflake/flake.cc`).
-#[derive(Default, Clone, Copy, PartialEq, Eq)]
+#[derive(Default, Clone, Copy)]
 enum InputType {
     /// None: `url` is a flake URL, and Nix refuses a `ref` next to it.
     #[default]
     Unset,
     /// `"git"`: `url` is the URL of the repository, with or without `git+`.
     Git,
+    /// The scheme of a forge (`"github"`): `owner`, `repo` and `host` name the
+    /// repository, and there is no `url` (`GitArchiveInputScheme`,
+    /// `src/libfetchers/github.cc`).
+    Forge(&'static FlakeForge),
     /// Any other, which this rule does not read.
     Other,
+}
+
+/// The `host` of an input written as attributes.
+#[derive(Default)]
+enum HostAttr {
+    /// The forge's default host.
+    #[default]
+    Unset,
+    Str(String),
+    /// Set to an expression, so the repository is unknown.
+    Unreadable,
 }
 
 /// The attributes found for one input, before they are known to make
@@ -273,6 +292,9 @@ struct InputEntries {
     input_type: InputType,
     url: Option<SourceValue>,
     ref_attr: Option<SourceValue>,
+    owner: Option<SourceValue>,
+    repo: Option<SourceValue>,
+    host: HostAttr,
     has_rev_attr: bool,
     /// The attributes whose comments give the input's policy.
     policy_nodes: Vec<NixNode>,
@@ -287,10 +309,29 @@ impl InputEntries {
         Some(range.start)
     }
 
-    /// The input, or `None` when this rule has nothing to move: no URL it
-    /// reads, or no ref that says what is fetched (none at all, or one beside
-    /// a `rev`). A `# follow:` on it is then a problem, except that it gives
-    /// an input without a ref a `?ref=`. A `ref` Nix refuses is a problem.
+    /// The repository that `owner`, `repo` and `host` name on `forge`, or
+    /// `None` when one of them is missing or an expression.
+    fn forge_url(&self, forge: &'static FlakeForge) -> Option<FlakeUrl> {
+        let params = match &self.host {
+            HostAttr::Unset => Vec::new(),
+            HostAttr::Str(host) => vec![format!("host={host}")],
+            HostAttr::Unreadable => return None,
+        };
+        Some(FlakeUrl {
+            repo: FlakeRepo::Forge {
+                forge,
+                owner: self.owner.as_ref()?.value.clone(),
+                repo: self.repo.as_ref()?.value.clone(),
+            },
+            params,
+        })
+    }
+
+    /// The input, or `None` when this rule has nothing to move: no repository
+    /// it reads, or no ref that says what is fetched (none at all, or one
+    /// beside a `rev`). A `# follow:` on it is then a problem, except that it
+    /// gives an input without a ref a `?ref=`. A `ref` Nix refuses is a
+    /// problem.
     fn into_input(self, path: String) -> Option<Result<InputDef, Problem>> {
         let nodes: Vec<&NixNode> = self.policy_nodes.iter().collect();
         let policy = match RefPolicy::read(&nodes) {
@@ -305,43 +346,57 @@ impl InputEntries {
                 })
             })
         };
-        let Some(url) = self.url else {
-            return not_read("which has no `url` written as a string");
-        };
-        if self.input_type == InputType::Unset && self.ref_attr.is_some() {
-            return Some(Err(Problem::FlakeRefWithoutType { input: path }));
-        }
-        let parsed = match self.input_type {
-            InputType::Unset => FlakeUrl::parse(&url.value),
-            InputType::Git if url.value.starts_with("git+") => FlakeUrl::parse(&url.value),
-            // An edit of the URL would add the `git+`, so only the `ref`
-            // attribute is moved.
-            InputType::Git => {
-                FlakeUrl::parse(&format!("git+{}", url.value)).map(|(url, _)| (url, None))
-            }
-            InputType::Other => None,
-        };
-        let Some((flake_url, inline_ref)) = parsed else {
-            return not_read("whose URL names no repository this tool reads");
+        // The repository, and for a URL that can hold the ref, its `?ref=`
+        // and its range.
+        let (flake_url, in_url) = if let InputType::Forge(forge) = self.input_type {
+            let Some(flake_url) = self.forge_url(forge) else {
+                return not_read("whose `owner`, `repo` or `host` is not written as a string");
+            };
+            (flake_url, None)
+        } else {
+            let Some(url) = &self.url else {
+                return not_read("which has no `url` written as a string");
+            };
+            let parsed = match self.input_type {
+                InputType::Unset if self.ref_attr.is_some() => {
+                    return Some(Err(Problem::FlakeRefWithoutType { input: path }));
+                }
+                InputType::Unset => FlakeUrl::parse(&url.value),
+                InputType::Git if url.value.starts_with("git+") => FlakeUrl::parse(&url.value),
+                // An edit of the URL would add the `git+`, so only the `ref`
+                // attribute is moved.
+                InputType::Git => {
+                    FlakeUrl::parse(&format!("git+{}", url.value)).map(|(url, _)| (url, None))
+                }
+                InputType::Forge(_) | InputType::Other => None,
+            };
+            let Some((flake_url, inline_ref)) = parsed else {
+                return not_read("whose URL names no repository this tool reads");
+            };
+            (flake_url, Some((inline_ref, url.range)))
         };
         if self.has_rev_attr || flake_url.has_rev() {
             return not_read("which its `rev` keeps at a commit");
         }
-        let version = match (self.ref_attr, inline_ref) {
+        let version = match (self.ref_attr, in_url) {
             (Some(attr), _) => RefLocation::Attr(attr),
-            (None, Some(inline_ref)) => RefLocation::InUrl(inline_ref),
-            (None, None) if self.input_type == InputType::Git => {
-                return not_read("which has no `ref`");
+            (None, Some((Some(written), url_range))) => RefLocation::InUrl { written, url_range },
+            (None, Some((None, url_range))) if matches!(self.input_type, InputType::Unset) => {
+                if flake_url.has_ref_in_path() {
+                    return not_read("which names its ref in the path; write it as `?ref=`");
+                }
+                if !follows {
+                    return None;
+                }
+                RefLocation::InUrl {
+                    written: String::new(),
+                    url_range,
+                }
             }
-            (None, None) if flake_url.has_ref_in_path() => {
-                return not_read("which names its ref in the path; write it as `?ref=`");
-            }
-            (None, None) if follows => RefLocation::InUrl(String::new()),
-            (None, None) => return None,
+            (None, _) => return not_read("which has no `ref`"),
         };
         Some(Ok(InputDef {
             path,
-            url,
             flake_url,
             version,
             policy,
@@ -487,8 +542,18 @@ fn add_input_entry(input: &mut InputEntries, path: &[String], entry: &NixNode) {
                 "type" => {
                     input.input_type = match defined.pure_string_content().as_deref() {
                         Some("git") => InputType::Git,
-                        _ => InputType::Other,
+                        Some(name) => FLAKE_FORGES
+                            .iter()
+                            .find(|forge| forge.scheme == name)
+                            .map_or(InputType::Other, InputType::Forge),
+                        None => InputType::Other,
                     };
+                    return;
+                }
+                "host" => {
+                    input.host = defined
+                        .pure_string_content()
+                        .map_or(HostAttr::Unreadable, HostAttr::Str);
                     return;
                 }
                 "rev" => {
@@ -497,6 +562,8 @@ fn add_input_entry(input: &mut InputEntries, path: &[String], entry: &NixNode) {
                 }
                 "url" => &mut input.url,
                 "ref" => &mut input.ref_attr,
+                "owner" => &mut input.owner,
+                "repo" => &mut input.repo,
                 // Another attribute's value (`inputs.NAME.inputs = { ... }`)
                 // holds comments about other inputs.
                 _ => return,
@@ -538,11 +605,11 @@ fn decide(input: &InputDef, refs: &Refs, git_url: &str) -> Result<Option<Update>
         .filter(|new_ref| new_ref != written);
     Ok(new_ref.map(|new_ref| match &input.version {
         RefLocation::Attr(attr) => Update::string_literal(&input.path, "ref", &new_ref, attr.range),
-        RefLocation::InUrl(_) => Update::string_literal(
+        RefLocation::InUrl { url_range, .. } => Update::string_literal(
             &input.path,
             "url",
             &input.flake_url.with_ref(&new_ref),
-            input.url.range,
+            *url_range,
         ),
     }))
 }
@@ -1040,6 +1107,90 @@ mod tests {
             decide_input(source, &[("v1.1", "2")]),
             Err(Problem::FlakeRefWithoutType { input }) if input == "inputs.x"
         ));
+    }
+
+    #[test]
+    fn a_forge_input_written_as_attributes_moves_its_ref() {
+        for (attrs, listed, new_ref) in [
+            (
+                r#"type = "github"; owner = "o"; repo = "r"; ref = "v1.0";"#,
+                "https://github.com/o/r",
+                "v1.1",
+            ),
+            (
+                r#"type = "github"; owner = "o"; repo = "r"; ref = "refs/tags/v1.0";"#,
+                "https://github.com/o/r",
+                "refs/tags/v1.1",
+            ),
+            (
+                r#"type = "gitlab"; owner = "g%2Fsub"; repo = "r"; host = "gitlab.gnome.org"; ref = "v1.0";"#,
+                "https://gitlab.gnome.org/g/sub/r",
+                "v1.1",
+            ),
+            (
+                r#"type = "sourcehut"; owner = "~u"; repo = "r"; ref = "v1.0"; flake = false;"#,
+                "https://git.sr.ht/~u/r",
+                "v1.1",
+            ),
+        ] {
+            let source = format!("{{ inputs.x = {{ {attrs} }}; }}");
+            let root = crate::parser::NixFile::parse(&source).unwrap().root_node();
+            let input = collect_inputs(&InputSource::Flake, &root)
+                .remove(0)
+                .unwrap();
+            assert_eq!(input.flake_url.remote_url(), listed, "{source}");
+            assert_eq!(
+                decide_input(&source, &[("v1.0", "1"), ("v1.1", "2")]).unwrap(),
+                Some(("inputs.x.ref".to_string(), format!("\"{new_ref}\""))),
+                "{source}"
+            );
+        }
+    }
+
+    #[test]
+    fn comments_mean_the_same_on_a_forge_input_written_as_attributes() {
+        let tags = [("v1.0.0", "1"), ("v1.2.0", "2"), ("v2.0.0", "3")];
+        for (comment, new_ref) in [
+            ("# pin", None),
+            ("# follow:semver ^1.0", Some("v1.2.0")),
+            ("# follow:regex v2.*", Some("v2.0.0")),
+        ] {
+            let source = format!(
+                "{{ inputs.x = {{ {comment}\n type = \"github\"; owner = \"o\"; repo = \"r\"; ref = \"v1.0.0\"; }}; }}"
+            );
+            assert_eq!(
+                decide_input(&source, &tags).unwrap(),
+                new_ref.map(|new| ("inputs.x.ref".to_string(), format!("\"{new}\""))),
+                "{source}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_forge_input_that_cannot_move_is_left_alone_unless_it_follows() {
+        for attrs in [
+            r#"owner = "o"; repo = "r";"#,
+            r#"owner = o; repo = "r"; ref = "v1.0.0";"#,
+            r#"owner = "o"; repo = "r"; ref = "v1.0.0"; host = h;"#,
+            r#"owner = "o"; repo = "r"; rev = "1111";"#,
+        ] {
+            let source = format!("{{ inputs.x = {{ type = \"github\"; {attrs} }}; }}");
+            assert_eq!(
+                input_paths(&InputSource::Flake, &source),
+                Vec::<String>::new(),
+                "{source}"
+            );
+            let source = format!(
+                "{{ inputs.x = {{ # follow:semver ^1.0\n type = \"github\"; {attrs} }}; }}"
+            );
+            assert!(
+                matches!(
+                    decide_input(&source, &[("v1.2.0", "2")]),
+                    Err(Problem::FollowUnsupported { .. })
+                ),
+                "{source}"
+            );
+        }
     }
 
     #[test]
