@@ -654,17 +654,21 @@ fn an_attribute_path_is_static_or_computed() {
 }
 
 #[test]
-fn a_comment_after_an_attribute_on_its_line_belongs_to_it_and_its_value() {
+fn a_comment_belongs_to_the_attribute_on_its_line_or_below_it() {
     let root = parse(
-        "{ a = \"1\"; # pin\n b = (f { }); # pin\n c = { }; d = 1; # pin\n # pin\n e = 1;\n # pin\n}",
+        "{ a = \"1\"; # pin\n b = (f { }); # pin\n c = { }; d = 1; # pin\n # pin\n\n # why\n e = 1;\n g = 1; /* x */ # pin\n h = 1;\n inherit x; # pin\n i = 1;\n}",
     );
     let attrs = find_attr_set(&root).unwrap();
+    assert!(!attrs.has_pin_comment());
     for (key, pinned) in [
         ("a", true),
         ("b", true),
         ("c", false),
         ("d", true),
-        ("e", false),
+        ("e", true),
+        ("g", true),
+        ("h", false),
+        ("i", false),
     ] {
         let attr = attrs.find_attr_by_key(key).unwrap();
         assert_eq!(attr.has_pin_comment(), pinned, "{key}");
@@ -676,4 +680,15 @@ fn a_comment_after_an_attribute_on_its_line_belongs_to_it_and_its_value() {
     }
     let argument = attrs.find_attr_by_key("b").unwrap().attr_value().unwrap();
     assert!(!argument.apply_argument().unwrap().has_pin_comment());
+}
+
+#[test]
+fn a_comment_after_the_opening_brace_or_with_nothing_below_belongs_to_the_set() {
+    for source in ["{ # pin\n a = 1; }", "{ a = 1;\n # pin\n}", "{\n # pin\n}"] {
+        let attrs = find_attr_set(&parse(source)).unwrap();
+        assert!(attrs.has_pin_comment(), "{source}");
+        if let Some(attr) = attrs.find_attr_by_key("a") {
+            assert!(!attr.has_pin_comment(), "{source}");
+        }
+    }
 }

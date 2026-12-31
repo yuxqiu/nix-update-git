@@ -1211,6 +1211,29 @@ mod tests {
     }
 
     #[test]
+    fn a_comment_above_an_input_is_about_that_input_only() {
+        let source = r#"{ inputs = {
+            # pin
+            a.url = "github:o/a?ref=v1.0";
+            b = {
+              url = "github:o/b?ref=v1.0";
+              # pin
+              inputs.c.url = "github:o/c?ref=v1.0";
+            };
+            # pin
+            d = { url = "github:o/d?ref=v1.0"; };
+        }; }"#;
+        let root = crate::parser::NixFile::parse(source).unwrap().root_node();
+        let moving: Vec<_> = collect_inputs(&InputSource::Flake, &root)
+            .into_iter()
+            .map(Result::unwrap)
+            .filter(is_tracked)
+            .map(|input| input.path)
+            .collect();
+        assert_eq!(moving, ["inputs.b"]);
+    }
+
+    #[test]
     fn a_pin_wins_over_a_follow_on_an_input() {
         let source = r#"{ inputs.x = { # pin
             url = "github:o/r?ref=v1.0.0"; # follow:semver ^1.0

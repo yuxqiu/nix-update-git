@@ -395,6 +395,66 @@ mod tests {
             }
         }
 
+        /// The `rev`s written for a derivation with the source `src`, its
+        /// comments at the places `P1` to `P9` replaced by `comment` at `place`.
+        fn revs_with_comment(place: &str, comment: &str) -> Vec<(String, String)> {
+            let mut source = r#"{
+P1
+x = stdenv.mkDerivation { P2
+  P3
+  pname = "p"; P4
+  version = "1.0"; P5
+  src = fetchgit { P6
+    url = "u";
+    rev = "v1.0"; hash = "h"; P7
+  }; P8
+  P9
+  vendored = fetchgit { url = "u"; rev = "v1.0"; hash = "h"; }; P0
+}; }"#
+                .replace(place, comment);
+            for other in 0..10 {
+                source = source.replace(&format!("P{other}"), "");
+            }
+            let (edits, problems, _) = run(&["fetcher", "mk-derivation"], &source);
+            assert!(problems.is_empty(), "{place}: {problems:?}");
+            edits
+                .into_iter()
+                .filter(|(field, _)| field == "fetchgit.rev")
+                .collect()
+        }
+
+        #[test]
+        fn a_comment_moves_only_the_source_it_is_about() {
+            let head = "a".repeat(40);
+            let newest = || edit("fetchgit.rev", "v2.0");
+            let followed = || edit("fetchgit.rev", &head);
+            for place in ["P1", "P2", "P5", "P6", "P7", "P8"] {
+                let follow = revs_with_comment(place, "# follow:branch main");
+                assert_eq!(follow, [followed(), newest()], "{place}");
+                assert_eq!(revs_with_comment(place, "# pin"), [newest()], "{place}");
+            }
+            for place in ["P9", "P0"] {
+                let follow = revs_with_comment(place, "# follow:branch main");
+                assert_eq!(follow, [newest(), followed()], "{place}");
+                assert_eq!(revs_with_comment(place, "# pin"), [newest()], "{place}");
+            }
+            for place in ["P3", "P4"] {
+                let follow = revs_with_comment(place, "# follow:branch main");
+                assert_eq!(follow, [newest(), newest()], "{place}");
+            }
+        }
+
+        #[test]
+        fn a_comment_above_a_fetcher_call_is_about_it() {
+            for above in ["# pin\n", "\n# pin\n", "a = 1; # x\n# pin\n"] {
+                let source = format!(
+                    r#"{{ {above} x = fetchgit {{ url = "u"; rev = "v1.0"; hash = "h"; }}; }}"#
+                );
+                let (edits, _, _) = run(&["fetcher"], &source);
+                assert_eq!(edits.is_empty(), !above.starts_with('#'), "{source}");
+            }
+        }
+
         #[test]
         fn a_url_src_moves_without_a_version_that_names_another_ref() {
             // The repository has no tag v1.0.

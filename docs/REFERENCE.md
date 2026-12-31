@@ -234,7 +234,22 @@ stdenv.mkDerivation rec {
 }
 ```
 
-A comment applies to the attribute, call or set it is in, or to the attribute right before it when it follows the `;` on the same line.
+A comment belongs to the attribute on its line, or to the one below it when it has a line of its own. Right after a `{` it belongs to the whole set. A source reads the comments that belong to:
+
+- the source itself: the attribute it is the value of (`src = ...`, `x = fetchgit { ... }`, `inputs.x = ...`), or its set;
+- any attribute of its fetcher call or flake input, such as `rev`, `url` or `hash`;
+- for the `src` of a derivation, also the derivation (`mkDerivation { # pin`) and its `version`.
+
+A comment on any other attribute of a derivation is not about its `src`:
+
+```nix
+stdenv.mkDerivation {
+  version = "1.0.0"; # pin
+  src = fetchgit { ... };         # pinned
+  # follow:branch main
+  vendored = fetchgit { ... };    # follows main
+}
+```
 
 A `# follow:` says where the source is, not only where it may go: one outside the requirement (at `v2.0.0` with `^1.0`, or at a branch) moves to a tag within it, back if need be. With `semver`, a version tag keeps its prefix (`lib-v1.0.0` does not move to `cli-v1.1.0`); a regex matches the whole tag, prefix included. A `semver` requirement matches only full three-part versions (for a ref built from `version`, in what stands for it or in the whole tag): for `3.4` or `2024.1`, use a regex.
 

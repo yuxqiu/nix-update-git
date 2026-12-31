@@ -316,7 +316,7 @@ mod tests {
         let source = |comment: &str, os: &str| {
             format!(
                 r#"stdenv.mkDerivation rec {{
-  version = "1.0.0"; channel = "stable"; {os} {comment}
+  channel = "stable"; {os} version = "1.0.0"; {comment}
   src = fetchFromGitHub {{ owner = "o"; repo = "r"; rev = "v${{version}}-${{channel}}-${{os}}"; hash = "sha256-old"; }};
 }}"#
             )

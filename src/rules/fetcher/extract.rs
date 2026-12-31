@@ -72,8 +72,12 @@ pub(super) fn try_extract_call(
             }))
         }
         (kind, Site::Standalone) => {
-            let nodes: Vec<&NixNode> = arg.into_iter().chain([node]).collect();
-            read_call(kind, arg, RefPolicy::read(&nodes))
+            let nodes = call_nodes(node);
+            read_call(
+                kind,
+                arg,
+                RefPolicy::read(&nodes.iter().collect::<Vec<_>>()),
+            )
         }
         (kind, Site::PinnedSrc) => {
             read_call(kind, arg, Ok(RefPolicy::Version(VersionPolicy::Pinned)))
@@ -102,6 +106,18 @@ fn read_call(
                 .map(|(call, policy)| FetcherCall::Url(call, policy, None))
         }
     })
+}
+
+/// The nodes whose comments are about the source of the fetcher call `call`:
+/// the call, its argument set and all of the set's attributes, since a call
+/// has only one source.
+pub fn call_nodes(call: &NixNode) -> Vec<NixNode> {
+    let mut nodes = vec![call.clone()];
+    if let Some(arg) = call.apply_argument() {
+        nodes.extend(arg.children());
+        nodes.push(arg);
+    }
+    nodes
 }
 
 /// Where a fetcher call sits.

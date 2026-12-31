@@ -16,6 +16,7 @@ mod unreproducible;
 mod url;
 
 pub(crate) use attrs::{GitCall, RefAttr, RefValue, read_git_call};
+pub(crate) use extract::call_nodes;
 pub(crate) use hashing::source_tree;
 pub use unreproducible::Unreproducible;
 

@@ -268,7 +268,8 @@ mod tests {
 
     #[test]
     fn an_empty_dependency_hash_is_filled_at_a_pinned_version() {
-        let text = package("buildRustPackage", "cargoHash = \"\"; # pin");
+        let text = package("buildRustPackage", "cargoHash = \"\";")
+            .replace("version = \"1.0\";", "version = \"1.0\"; # pin");
         let (edits, problems, remote) = check("buildRustPackage", &text);
         assert!(problems.is_empty(), "{problems:?}");
         assert_eq!(

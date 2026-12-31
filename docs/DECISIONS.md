@@ -740,3 +740,10 @@ so `2.0-1+deb12u1` never moves to `+deb12u2`.
 
 - What: without a `# follow:`, a ref that names a branch and no tag of the repository stays, on every source, even when it is shaped like a version (`release-1.0`).
 - Why: it was replaced by a newer tag of that shape, which pins a source that followed a branch. The refs are listed at that point, so the repository tells which it is.
+
+## 2026-12-31 — A comment belongs to one attribute, or to the set it opens
+
+- What: a comment belongs to the attribute before it on its line, else to the one below it, else (right after `{`, or with nothing below) to the set. A derivation's `src` reads those of the derivation, its `version`, the `src` attribute and the fetcher call; a fetcher call and a flake input read those of all their own attributes, since each has one source. Replaces, in "A comment after an attribute's `;` on its line belongs to it" (2026-12-30), that such a comment applies to the enclosing call, too.
+- Why (owner): a directive is about what it is written on. A `# follow:` on or above another fetcher call in a derivation moved the `src`, and one on its own line above `x = fetchgit { ... };` was ignored.
+- Cost: a comment on or above an unrelated attribute of a derivation (`pname`, `cargoHash`) no longer applies to its `src`.
+- Rejected: reading only the comment on the ref attribute: `fetchgit { # follow:` is the natural place for a ref built from `version`, and dropping `hash = "..."; # pin` would unpin sources without a message.

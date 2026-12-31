@@ -7,6 +7,7 @@ pub use core::DerivationRule;
 pub(crate) use dependencies::Dependencies;
 
 use crate::parser::{ArgumentSet, AttrPath, NixNode, Scope, TextRange};
+use crate::rules::fetcher::call_nodes;
 use crate::rules::follow::{RefPolicy, VersionPolicy};
 use crate::rules::traits::{Problem, Update};
 use crate::utils::VersionDetector;
@@ -48,14 +49,17 @@ impl MovingSrc {
         })
     }
 
-    /// What the comments on the derivation call, or on the fetcher call at its
-    /// `src`, allow the source to do. Without a `# follow:`, the source
-    /// moves with a version, so one without a version stays.
+    /// What the comments on the derivation call, its `version`, or the fetcher
+    /// call at its `src` allow the source to do. One on another attribute of
+    /// the derivation says nothing about the source. Without a `# follow:`,
+    /// the source moves with a version, so one without a version stays.
     pub(crate) fn policy(&self) -> Result<RefPolicy, Problem> {
-        let src_arg = self.src.apply_argument();
-        let nodes: Vec<&NixNode> = [&self.attr_set, &self.call, &self.src]
+        let version = self.attr_set.find_attr_by_key("version");
+        let src = call_nodes(&self.src);
+        let nodes: Vec<&NixNode> = [&self.attr_set, &self.call]
             .into_iter()
-            .chain(&src_arg)
+            .chain(&version)
+            .chain(&src)
             .collect();
         let policy = RefPolicy::read(&nodes)?;
         Ok(match policy {
