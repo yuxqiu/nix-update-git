@@ -19,7 +19,7 @@ many_single_char_names = "allow"
 
 [package]
 name = "nix-update-git"
-version = "0.9.1"
+version = "0.10.0"
 edition = "2024"
 
 [lints]
