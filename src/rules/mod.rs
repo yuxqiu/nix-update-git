@@ -375,6 +375,27 @@ mod tests {
         }
 
         #[test]
+        fn a_follow_on_a_call_without_a_written_argument_set_is_a_problem() {
+            for function in ["fetchgit", "fetchTarball"] {
+                for source in [
+                    format!("{{ x = {function} args; # C\n }}"),
+                    format!(
+                        "stdenv.mkDerivation {{ version = \"1.0\"; src = {function} (a // {{ }}); # C\n }}"
+                    ),
+                ] {
+                    let rules = ["fetcher", "mk-derivation"];
+                    let (_, problems, _) = run(&rules, &source);
+                    assert!(problems.is_empty(), "{source}: {problems:?}");
+                    let (_, problems, _) = run(&rules, &source.replace('C', "follow:semver ^1"));
+                    assert!(
+                        matches!(&problems[..], [Problem::FollowUnsupported { .. }]),
+                        "{source}: {problems:?}"
+                    );
+                }
+            }
+        }
+
+        #[test]
         fn a_url_src_moves_without_a_version_that_names_another_ref() {
             // The repository has no tag v1.0.
             let source = TARBALL_SRC.replace(r#"version = "1.0""#, r#"version = "3.0""#);

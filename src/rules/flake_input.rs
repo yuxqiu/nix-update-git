@@ -602,12 +602,7 @@ fn decide(input: &InputDef, refs: &Refs, git_url: &str) -> Result<Option<Update>
     let written = input.version.written();
     let new_ref = input
         .policy
-        .target(
-            input.version.current(),
-            &RefTemplate::default(),
-            refs,
-            git_url,
-        )?
+        .target(written, &RefTemplate::default(), refs, git_url)?
         .map(|target| input.flake_url.ref_to(written, &target))
         .filter(|new_ref| new_ref != written);
     Ok(new_ref.map(|new_ref| match &input.version {

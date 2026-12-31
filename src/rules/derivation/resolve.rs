@@ -2,7 +2,9 @@
 //! `version`, the new source ref when the ref is written out, and the hash of
 //! the source at the new ref.
 
-use crate::remote::{RefTemplate, Remote};
+use std::borrow::Cow;
+
+use crate::remote::{RefTemplate, Remote, full_tag};
 use crate::rules::fetcher::kind::GitFetcher;
 use crate::rules::fetcher::source_tree;
 use crate::rules::follow::{RefPolicy, Target, VersionPolicy};
@@ -29,7 +31,15 @@ pub(super) fn check(remote: &dyn Remote, call: &DerivationCall) -> Result<Vec<Up
                 SourceRef::FromVersion(template) => template.clone(),
                 _ => RefTemplate::default(),
             };
-            let target = call.policy.target(current, &template, &refs, git_url)?;
+            let at = match (&call.source_ref, &call.src.source.ref_attr) {
+                // Beside a commit or an empty ref, the version names no branch.
+                (SourceRef::Written(WrittenKind::Commit | WrittenKind::Empty, _), _) => {
+                    Cow::Owned(full_tag(current))
+                }
+                (_, Some(ref_attr)) => ref_attr.key.full_ref(current),
+                (_, None) => Cow::Borrowed(current.as_str()),
+            };
+            let target = call.policy.target(&at, &template, &refs, git_url)?;
             let tag = match call.source_ref {
                 SourceRef::Written(WrittenKind::Name, _) => call.policy.current_tag(current, &refs),
                 // Beside a commit or an empty ref, the version names no tag
@@ -215,7 +225,7 @@ fn plan_edits(call: &DerivationCall, change: &Change) -> Result<Plan, Problem> {
 
 #[cfg(test)]
 mod tests {
-    use crate::remote::{HashRequest, SourceTree};
+    use crate::remote::{GitRef, HashRequest, RefKind, Refs, SourceTree};
     use crate::rules::derivation::extract::try_extract_call;
     use crate::rules::plan::test_support::{FixedRemote, NEW_SRI, apply_node, edit, labels, refs};
     use crate::rules::traits::Problem;
@@ -486,6 +496,39 @@ mod tests {
                     edit("fetchFromGitHub.rev", new),
                     edit("fetchFromGitHub.hash", NEW_SRI),
                 ]
+            );
+        }
+    }
+
+    #[test]
+    fn a_branch_named_as_the_version_keeps_only_a_ref_that_can_name_it() {
+        let branch = GitRef {
+            kind: RefKind::Branch,
+            name: "2.4".to_string(),
+            sha: OLD.to_string(),
+        };
+        let tag = GitRef {
+            kind: RefKind::Tag,
+            name: "2.5".to_string(),
+            sha: NEW.to_string(),
+        };
+        let remote = FixedRemote::new(Refs::new(vec![branch, tag]));
+        for (src, moves) in [
+            (r#"rev = "2.4";"#, false),
+            ("rev = version;", false),
+            (r#"rev = "${version}";"#, false),
+            (r#"rev = "1111111111111111111111111111111111111111";"#, true),
+            (r#"rev = "";"#, true),
+            (r#"tag = "2.4";"#, true),
+            ("tag = version;", true),
+            (r#"rev = "refs/tags/2.4";"#, true),
+            (r#"rev = "refs/tags/${version}";"#, true),
+        ] {
+            let edits = check(&derivation("2.4", src), &remote).unwrap();
+            assert_eq!(
+                edits.contains(&edit("mkDerivation.version", "2.5")),
+                moves,
+                "{src}: {edits:?}"
             );
         }
     }

@@ -55,11 +55,12 @@ pub(super) fn try_extract_call(
     enabled: &[&'static str],
 ) -> Option<Result<FetcherCall, Problem>> {
     let kind = FetcherKind::from_name(&node.apply_function_short_name()?)?;
-    let arg = node.apply_argument()?;
+    let arg = node.apply_argument();
+    let arg = arg.as_ref();
     match (kind, Site::of(node, enabled)) {
         (FetcherKind::Git(_), Site::MovingSrc(_)) => None,
         (FetcherKind::Url(fetcher), Site::MovingSrc(moving)) => {
-            let call = read_url_call(fetcher, &arg);
+            let call = arg.map_or(Ok(None), |arg| read_url_call(fetcher, arg));
             let read = RefPolicy::of_source(call, moving.policy(), kind.name())?;
             Some(read.map(|(call, policy)| {
                 let src_of = SrcOf {
@@ -70,28 +71,35 @@ pub(super) fn try_extract_call(
                 FetcherCall::Url(call, policy, Some(src_of))
             }))
         }
-        (kind, Site::Standalone) => read_call(kind, &arg, RefPolicy::read(&[&arg, node])),
+        (kind, Site::Standalone) => {
+            let nodes: Vec<&NixNode> = arg.into_iter().chain([node]).collect();
+            read_call(kind, arg, RefPolicy::read(&nodes))
+        }
         (kind, Site::PinnedSrc) => {
-            read_call(kind, &arg, Ok(RefPolicy::Version(VersionPolicy::Pinned)))
+            read_call(kind, arg, Ok(RefPolicy::Version(VersionPolicy::Pinned)))
         }
     }
 }
 
-/// The call of `kind` with argument `arg`, whose ref or URL moves under
+/// The call of `kind` with argument `arg` (`None` when it is no attribute set
+/// written out), whose ref or URL moves under
 /// `policy`.
 fn read_call(
     kind: FetcherKind,
-    arg: &NixNode,
+    arg: Option<&NixNode>,
     policy: Result<RefPolicy, Problem>,
 ) -> Option<Result<FetcherCall, Problem>> {
     Some(match kind {
         FetcherKind::Git(fetcher) => {
-            let call = read_git_call(fetcher, arg, &Scope::default());
+            let call = arg.map_or(Ok(None), |arg| {
+                read_git_call(fetcher, arg, &Scope::default())
+            });
             RefPolicy::of_source(call, policy, kind.name())?
                 .map(|(call, policy)| FetcherCall::Git(call, policy))
         }
         FetcherKind::Url(fetcher) => {
-            RefPolicy::of_source(read_url_call(fetcher, arg), policy, kind.name())?
+            let call = arg.map_or(Ok(None), |arg| read_url_call(fetcher, arg));
+            RefPolicy::of_source(call, policy, kind.name())?
                 .map(|(call, policy)| FetcherCall::Url(call, policy, None))
         }
     })

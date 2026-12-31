@@ -13,10 +13,12 @@
 //!   `/-/archive/{ref}/{repo}-{ref}.tar.gz`, Bitbucket `/get/{ref}.tar.gz`).
 //! - **Release asset** (GitHub only): `/releases/download/{tag}/{name}.tar.gz`.
 
+use std::borrow::Cow;
+
 use percent_encoding::percent_decode_str;
 
 use super::{Forge, WEB_FORGES};
-use crate::remote::{NewRef, RefKind};
+use crate::remote::{NewRef, RefKind, full_tag};
 use crate::utils::VersionDetector;
 
 /// Which kind of page a web URL names.
@@ -179,6 +181,20 @@ impl WebUrl {
     #[must_use]
     pub const fn is_release(&self) -> bool {
         matches!(self.web_ref.shape, WebShape::Release)
+    }
+
+    /// The ref the URL is at: in full where it can only be a tag, for a release
+    /// asset and an archive of `refs/tags/<tag>`.
+    #[must_use]
+    pub fn full_ref(&self) -> Cow<'_, str> {
+        match self.web_ref.shape {
+            WebShape::Release | WebShape::Archive(ArchiveRef::Tag) => {
+                Cow::Owned(full_tag(self.current_ref()))
+            }
+            WebShape::Commit | WebShape::Compare { .. } | WebShape::Archive(ArchiveRef::Bare) => {
+                Cow::Borrowed(self.current_ref())
+            }
+        }
     }
 
     /// Whether the URL is that of a commit, which names it by its SHA only.

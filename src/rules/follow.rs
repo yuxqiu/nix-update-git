@@ -69,6 +69,9 @@ impl RefPolicy {
     /// a `current` that is a version tag: `lib-v1.0.0` moves to no
     /// `cli-v1.1.0`, and `v1.0.0` to no `1.1.0`.
     ///
+    /// Without a `# follow:`, a `current` that names a branch and no tag stays.
+    /// One that can only name a tag is given in full ([`crate::remote::full_tag`]).
+    ///
     /// Only a tag `template` can name is picked, by the version it then has:
     /// the text around it says nothing about which is newer.
     pub fn target(
@@ -78,15 +81,12 @@ impl RefPolicy {
         refs: &Refs,
         git_url: &str,
     ) -> Result<Option<Target>, Problem> {
+        // A branch may be named like a version (`release-1.0`).
+        let at_branch = refs.branch_sha(current).is_some() && refs.tag_sha(current).is_none();
         let current = without_tag_namespace(current);
         match self {
             Self::Version(VersionPolicy::Pinned) => Ok(None),
-            // A branch may be named like a version (`release-1.0`).
-            Self::Version(VersionPolicy::Latest)
-                if refs.tag_sha(current).is_none() && refs.branch_sha(current).is_some() =>
-            {
-                Ok(None)
-            }
+            Self::Version(VersionPolicy::Latest) if at_branch => Ok(None),
             Self::Version(VersionPolicy::Latest) => Ok(template
                 .version_in(current)
                 .and_then(|version| refs.newer_tag(version, template))
@@ -333,6 +333,13 @@ mod tests {
                 .map(|target| target.sha().to_string())
         };
         assert_eq!(latest(vec![branch.clone(), newer.clone()]), None);
+        let full = RefPolicy::Version(VersionPolicy::Latest).target(
+            "refs/tags/release-1.0",
+            &RefTemplate::default(),
+            &Refs::new(vec![branch.clone(), newer.clone()]),
+            "url",
+        );
+        assert_eq!(full.unwrap().unwrap().sha(), "1100");
         let tag = git_ref(RefKind::Tag, "release-1.0", "1000");
         assert_eq!(latest(vec![branch, tag, newer]).as_deref(), Some("1100"));
     }

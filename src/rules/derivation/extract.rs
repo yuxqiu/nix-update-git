@@ -62,7 +62,10 @@ pub(super) fn try_extract_call(
         return None;
     };
     let scope = moving.scope();
-    let src = read_git_call(fetcher, &moving.src.apply_argument()?, &scope);
+    let src = moving
+        .src
+        .apply_argument()
+        .map_or(Ok(None), |arg| read_git_call(fetcher, &arg, &scope));
     let read = RefPolicy::of_source(src, moving.policy(), fetcher.name())?;
     Some(read.map(|(src, policy)| {
         let dependencies = moving.dependencies(&policy);

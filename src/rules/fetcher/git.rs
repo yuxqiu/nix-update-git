@@ -79,8 +79,9 @@ pub(super) fn check(
     let new_ref = match moving {
         Some(current) => {
             let refs = plan::refs(remote, git_url)?;
+            let at = current.key.full_ref(&current.value);
             policy
-                .target(&current.value, &RefTemplate::default(), &refs, git_url)?
+                .target(&at, &RefTemplate::default(), &refs, git_url)?
                 .map(|target| call.new_ref(current, &target))
                 .transpose()?
                 .filter(|new_ref| new_ref.name() != current.value)

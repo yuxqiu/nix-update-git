@@ -41,7 +41,7 @@ The `src` may be written in parentheses, `src = (fetchFromGitHub { ... });`.
 
 ## Supported patterns
 
-A ref moves to the newest tag shaped like it: the same prefix (`v`, `release-`, `log4j-`: everything before the first number that is not part of a name) and the same separators, with numbers and words in the same places. So `v1.0` moves to `v1.1`, but not to `v2.0.0`, `1.1` or `v1.1a`, and `3.5a` moves to `3.6b`.
+A ref moves to the newest tag shaped like it: the same prefix (`v`, `release-`, `log4j-`: everything before the first number that is not part of a name) and the same separators, with numbers and words in the same places. So `v1.0` moves to `v1.1`, but not to `v2.0.0`, `1.1` or `v1.1a`, and `3.5a` moves to `3.6b`. A ref that names a branch of the repository and no tag stays, even when it looks like a version (`release-1.0`).
 
 A pre-release is a version with a word after a hyphen (`2.0.0-rc.1`, `2.0-beta2`, `1.3-lts`, `1.3-arm64`), and is older than its release. It counts only when the current ref is one too: `v1.0.0` moves to `v1.1.0`, not to `v2.0.0-rc.1`, while `v2.0.0-alpha` moves to `v2.0.0-rc.1` or `v2.0.0`. A number after a hyphen belongs to the release (`release-76-1` moves to `release-77-1`). Numbers order by value (`rc9` before `rc10`) and words alphabetically, ignoring case. Build metadata after `+` is ignored.
 
@@ -255,7 +255,7 @@ A `# follow:` that matches nothing, is not written as above, or cannot be carrie
 
 - `# follow:branch` where only a tag can be named: a `tag` attribute, a ref built from `version`, or the URL of a [release tarball](#release-tarballs).
 - A git fetcher call without a `tag` or `rev` written out as a string, or built from the derivation's `version`. A ref that interpolates only other strings (`"v1.0-${os}"`) has nothing to edit.
-- A fetcher call whose source needs evaluation to read (`rev = "v${version}-${system}"` with `system` from outside the derivation), or that fetches no git repository.
+- A fetcher call whose source needs evaluation to read (`rev = "v${version}-${system}"` with `system` from outside the derivation, `fetchgit args`), or that fetches no git repository.
 - A `fetchpatch` or `fetchTarball` that gives its source as `urls` only, or whose `url` is not a commit, compare or `.tar.gz` archive URL of GitHub, GitLab, SourceHut, Bitbucket or a Gitea-compatible host (Forgejo, Codeberg), nor a release tarball.
 - A derivation whose ref is built from `version` and can name none of the tags that match, or whose new `version` cannot be read from the tag (`k8s1.29.0`).
 - A flake input with a `rev`, with a `type` and no `ref`, or whose URL names its ref in the path (`github:owner/repo/main`) or no repository this tool reads.

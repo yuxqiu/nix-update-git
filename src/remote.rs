@@ -36,6 +36,16 @@ impl RefKind {
     }
 }
 
+/// The tag `name` in full, `refs/tags/<name>`, which names no branch.
+#[must_use]
+pub fn full_tag(name: &str) -> String {
+    format!(
+        "{}{}",
+        RefKind::Tag.namespace(),
+        without_tag_namespace(name)
+    )
+}
+
 /// The tag or other ref `written` names, without `refs/tags/`.
 #[must_use]
 pub fn without_tag_namespace(written: &str) -> &str {

@@ -1,5 +1,7 @@
+use std::borrow::Cow;
+
 use crate::parser::{NixNode, StrOrigin, StrValue, TextRange};
-use crate::remote::Remote;
+use crate::remote::{Remote, full_tag};
 use crate::rules::traits::{CheckResult, UpdateRule};
 
 use extract::FetcherCall;
@@ -33,6 +35,15 @@ impl RefKey {
             Self::Tag => "tag",
             Self::Rev => "rev",
             Self::Ref => "ref",
+        }
+    }
+
+    /// The ref `value` names in this attribute: in full for `tag`, which
+    /// names no branch.
+    pub(crate) fn full_ref(self, value: &str) -> Cow<'_, str> {
+        match self {
+            Self::Tag => Cow::Owned(full_tag(value)),
+            Self::Rev | Self::Ref => Cow::Borrowed(value),
         }
     }
 }

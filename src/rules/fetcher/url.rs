@@ -34,7 +34,7 @@ pub(super) fn check(
             let git_url = web.git_remote_url();
             let refs = plan::refs(remote, &git_url)?;
             policy
-                .target(web.current_ref(), &RefTemplate::default(), &refs, &git_url)?
+                .target(&web.full_ref(), &RefTemplate::default(), &refs, &git_url)?
                 .map(|target| {
                     let new_ref = new_ref(web, &target)?;
                     let current_tag = policy.current_tag(web.current_ref(), &refs);
