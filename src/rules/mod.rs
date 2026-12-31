@@ -340,6 +340,18 @@ mod tests {
         }
 
         #[test]
+        fn a_url_src_at_a_ref_its_version_does_not_name_is_a_problem() {
+            // The repository has no tag v1.0.
+            let source = TARBALL_SRC.replace(r#"version = "1.0""#, r#"version = "3.0""#);
+            let (edits, problems, _) = run(&["all"], &source);
+            assert_eq!(edits, []);
+            assert!(
+                matches!(&problems[..], [Problem::SrcMovesWithoutVersion { .. }]),
+                "{problems:?}"
+            );
+        }
+
+        #[test]
         fn a_url_src_follows_with_its_version() {
             let old = "https://github.com/o/r/archive/v1.0.tar.gz";
             for (directive, edits) in [

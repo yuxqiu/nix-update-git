@@ -1,10 +1,9 @@
-//! What a newer tag means for a derivation: its new `version`, the new
-//! source ref when the ref is written out, and the hash of the source at
-//! the new ref.
+//! What the tag or branch a derivation's source moves to means for it: its new
+//! `version`, the new source ref when the ref is written out, and the hash of
+//! the source at the new ref.
 
-use std::cmp::Ordering;
-
-use crate::remote::{Refs, Remote};
+use crate::remote::Remote;
+use crate::rules::fetcher::kind::GitFetcher;
 use crate::rules::fetcher::source_tree;
 use crate::rules::follow::{RefPolicy, Target, VersionPolicy};
 use crate::rules::plan::{self, Plan, SourceAt};
@@ -15,24 +14,33 @@ use super::extract::{DerivationCall, SourceRef, VersionRef, WrittenKind};
 
 pub(super) fn check(remote: &dyn Remote, call: &DerivationCall) -> Result<Vec<Update>, Problem> {
     let git_url = &call.src.source.repo.git_url;
-    let version = call.version_text();
-    let change = match &call.policy {
-        RefPolicy::Version(VersionPolicy::Pinned) => call.source_ref.at_current(version),
-        RefPolicy::Version(VersionPolicy::Latest) => match call.source_ref.version_query(version) {
-            Some(current) => {
-                let refs = plan::refs(remote, git_url)?;
-                call.source_ref.decide(version, &current, &refs)
-            }
-            None => call.source_ref.at_current(version),
-        },
-        RefPolicy::Follow(_) => {
+    let compared = match &call.policy {
+        RefPolicy::Version(VersionPolicy::Pinned) => None,
+        RefPolicy::Version(VersionPolicy::Latest) => call.version_ref(),
+        RefPolicy::Follow(_) => Some(call.current_ref().unwrap_or_default()),
+    };
+    let target = match &compared {
+        Some(current) => {
             let refs = plan::refs(remote, git_url)?;
-            let current = call.source_ref.at(version).unwrap_or_default();
-            match call.policy.target(&current, &refs, git_url)? {
-                Some(target) => call.follow(&current, &target)?,
-                None => Change::Stays,
+            let target = call.policy.target(current, &refs, git_url)?;
+            target.map(|target| (current, refs.tag_at(current), target))
+        }
+        None => None,
+    };
+    let change = match target {
+        Some((current, tag, target)) => {
+            match (call.move_to(current, tag, &target)?, &call.policy) {
+                (Some(change), _) => change,
+                (None, RefPolicy::Version(_)) => Change::Stays,
+                (None, RefPolicy::Follow(_)) => {
+                    return Err(Problem::FollowedTagUnwritable {
+                        git_url: git_url.clone(),
+                        tag: target.in_place_of(current).name().to_string(),
+                    });
+                }
             }
         }
+        None => call.fill_empty_ref(remote)?,
     };
     plan_edits(call, &change)?.finish(remote)
 }
@@ -58,21 +66,51 @@ impl DerivationCall {
             .map_or("", |version| version.value.as_str())
     }
 
-    /// The change when a `# follow:` picks `target` for the source, now at
-    /// `current`. The version moves with a tag, and stays for the head of a
-    /// branch, which has none.
-    fn follow(&self, current: &str, target: &Target) -> Result<Change, Problem> {
-        let git_url = || self.src.source.repo.git_url.clone();
+    /// The ref the source is at; `None` when it names none.
+    fn current_ref(&self) -> Option<String> {
+        self.source_ref.at(self.version_text())
+    }
+
+    /// The ref that stands for the derivation's version, which moves to a
+    /// newer one: where the source is, or the version itself beside a commit
+    /// or an empty ref. `None` when the source is at no ref the version names
+    /// (a branch, another version).
+    fn version_ref(&self) -> Option<String> {
+        match &self.source_ref {
+            SourceRef::Written(WrittenKind::Commit | WrittenKind::Empty, _) => {
+                Some(self.version_text().to_string())
+            }
+            SourceRef::Written(WrittenKind::Name, written) => self
+                .version
+                .as_ref()
+                .is_some_and(|version| version.names(&written.value))
+                .then(|| written.value.clone()),
+            SourceRef::FromVersion(_) => self.current_ref(),
+            SourceRef::Fixed(_) | SourceRef::Missing => None,
+        }
+    }
+
+    /// The change that takes the source from the ref `current`, which is the
+    /// tag `current_tag` if any, to `target`, or `None`
+    /// when its ref is built from the version in a form `target` does not
+    /// have. The version moves with a tag, and stays for the head of a branch,
+    /// which has none.
+    fn move_to(
+        &self,
+        current: &str,
+        current_tag: Option<&str>,
+        target: &Target,
+    ) -> Result<Option<Change>, Problem> {
         let (version, source_ref) = match (&self.source_ref, target) {
             (SourceRef::Fixed(_) | SourceRef::Missing, _) => return Err(self.src.no_written_ref()),
             (SourceRef::Written(_, written), _) => {
                 let new_ref = self.src.new_ref(written, target)?.name().to_string();
                 let version = match (&self.version, target) {
                     (Some(version), Target::Tag { name, .. }) => version
-                        .at_tag(current, name)
+                        .at_tag(current_tag, name)
                         .map_err(|_| Problem::SrcMovesWithoutVersion {
-                            url: format!("{} at {current}", git_url()),
-                            new_url: name.clone(),
+                            from: current.to_string(),
+                            to: name.clone(),
                             function: self.function.to_string(),
                         })?,
                     _ => None,
@@ -87,89 +125,50 @@ impl DerivationCall {
                     ),
                 });
             }
-            (SourceRef::FromVersion(version_ref), Target::Tag { name, .. }) => {
+            (SourceRef::FromVersion(version_ref), Target::Tag { .. }) => {
+                let new_ref = target.in_place_of(current).name().to_string();
                 let version = match version_ref {
-                    VersionRef::Ident => Some(name.clone()),
-                    VersionRef::Template(template) => template.version_in(name),
-                }
-                .ok_or_else(|| Problem::FollowedTagUnwritable {
-                    git_url: git_url(),
-                    tag: name.clone(),
-                })?;
-                let moved = (version != self.version_text()).then_some(version);
-                (moved, name.clone())
+                    VersionRef::Ident => Some(new_ref.clone()),
+                    VersionRef::Template(template) => template.version_in(&new_ref),
+                };
+                let Some(version) = version else {
+                    return Ok(None);
+                };
+                ((version != self.version_text()).then_some(version), new_ref)
             }
         };
-        Ok(Change::Moves {
+        Ok(Some(Change::Moves {
             version,
             source_ref,
-        })
+        }))
+    }
+
+    /// The change that writes the version into an empty ref, when it is one:
+    /// by name, or as the commit of its tag into the `rev` of
+    /// `builtins.fetchGit`, which takes nothing else.
+    fn fill_empty_ref(&self, remote: &dyn Remote) -> Result<Change, Problem> {
+        let version = self.version_text();
+        if !matches!(self.source_ref, SourceRef::Written(WrittenKind::Empty, _))
+            || !VersionDetector::is_version(version)
+        {
+            return Ok(Change::Stays);
+        }
+        let source_ref = if matches!(self.src.source.fetcher, GitFetcher::BuiltinsFetchGit) {
+            let refs = plan::refs(remote, &self.src.source.repo.git_url)?;
+            refs.tag_sha(version).map(str::to_string)
+        } else {
+            Some(version.to_string())
+        };
+        Ok(
+            source_ref.map_or(Change::Stays, |source_ref| Change::Moves {
+                version: None,
+                source_ref,
+            }),
+        )
     }
 }
 
 impl SourceRef {
-    /// The ref compared with the repository's tags when the derivation is
-    /// at `version`, or `None` when the ref does not follow the version.
-    /// That is where the source is, except that a commit or an empty ref
-    /// is compared as the version it stands for, and a ref that names
-    /// neither is not compared at all.
-    fn version_query(&self, version: &str) -> Option<String> {
-        match self {
-            Self::Written(WrittenKind::Commit | WrittenKind::Empty, _) => Some(version.to_string()),
-            Self::Written(WrittenKind::Other, _) | Self::Fixed(_) => None,
-            Self::Written(WrittenKind::Version, _) | Self::FromVersion(_) | Self::Missing => {
-                self.at(version)
-            }
-        }
-    }
-
-    /// The change when the version stays at `version`: an empty ref is
-    /// filled with it, unless it is no version.
-    fn at_current(&self, version: &str) -> Change {
-        match self {
-            Self::Written(WrittenKind::Empty, _) if VersionDetector::is_version(version) => {
-                Change::Moves {
-                    version: None,
-                    source_ref: version.to_string(),
-                }
-            }
-            _ => Change::Stays,
-        }
-    }
-
-    /// What the newest tag newer than `current` (from
-    /// [`Self::version_query`]) means for a derivation at `version`.
-    fn decide(&self, version: &str, current: &str, refs: &Refs) -> Change {
-        let Some(newer) = refs.newer_tag(current) else {
-            return self.at_current(version);
-        };
-        match self {
-            Self::Written(WrittenKind::Version | WrittenKind::Empty, _)
-            | Self::FromVersion(VersionRef::Ident) => Change::Moves {
-                source_ref: newer.clone(),
-                version: Some(newer),
-            },
-            Self::Written(WrittenKind::Commit, _) => {
-                refs.tag_sha(&newer)
-                    .map_or(Change::Stays, |sha| Change::Moves {
-                        source_ref: sha.to_string(),
-                        version: Some(newer),
-                    })
-            }
-            Self::FromVersion(VersionRef::Template(template)) => template
-                .version_in(&newer)
-                .filter(|candidate| {
-                    VersionDetector::is_version(candidate)
-                        && VersionDetector::compare(version, candidate) == Ordering::Less
-                })
-                .map_or(Change::Stays, |new_version| Change::Moves {
-                    version: Some(new_version),
-                    source_ref: newer,
-                }),
-            Self::Written(WrittenKind::Other, _) | Self::Fixed(_) | Self::Missing => Change::Stays,
-        }
-    }
-
     /// The ref the source is at when the derivation is at `version`; `None`
     /// when it names none.
     fn at(&self, version: &str) -> Option<String> {
@@ -194,7 +193,7 @@ fn plan_edits(call: &DerivationCall, change: &Change) -> Result<Plan, Problem> {
             source_ref,
         } => (version.as_deref(), Some(source_ref.as_str())),
     };
-    let current = call.source_ref.at(call.version_text());
+    let current = call.current_ref();
     let moved_to = new_ref.filter(|&new_ref| current.as_deref() != Some(new_ref));
     let mut edits = Vec::new();
     if let (Some(version), Some(new_version)) = (&call.version, new_version) {
@@ -372,6 +371,11 @@ mod tests {
                 vec![new_version("1.2.0")],
             ),
             ("1.2.0", r#"rev = "v${version}";"#, vec![]),
+            (
+                "1.0.0",
+                r#"rev = "refs/tags/v${version}";"#,
+                vec![new_version("1.2.0")],
+            ),
             ("v1.0.0", "rev = version;", vec![new_version("v1.2.0")]),
             (
                 "1.0.0",
@@ -394,6 +398,52 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_version_moves_with_the_ref_it_names() {
+        let remote = FixedRemote::new(refs(&[("v1.0", OLD), ("v1.1", NEW)]));
+        for (rev, new) in [("v1.0", "v1.1"), ("refs/tags/v1.0", "refs/tags/v1.1")] {
+            assert_eq!(
+                check(&derivation("1.0", &format!(r#"rev = "{rev}";"#)), &remote).unwrap(),
+                [
+                    edit("mkDerivation.version", "1.1"),
+                    edit("fetchFromGitHub.rev", new),
+                    edit("fetchFromGitHub.hash", NEW_SRI),
+                ]
+            );
+        }
+        let other = check(&derivation("9.0", r#"rev = "v1.0";"#), &remote);
+        assert_eq!(other.unwrap(), []);
+    }
+
+    #[test]
+    fn the_rev_of_builtins_fetch_git_is_always_a_commit() {
+        let remote = FixedRemote::new(refs(&[("1.0", OLD), ("1.1", NEW)]));
+        for (comment, rev, new) in [("", "1.0", NEW), ("", "", NEW), ("# pin", "", OLD)] {
+            let source = format!(
+                r#"stdenv.mkDerivation rec {{ {comment}
+  version = "1.0";
+  src = builtins.fetchGit {{ url = "https://e.org/r"; rev = "{rev}"; }};
+}}"#
+            );
+            assert_eq!(
+                check(&source, &remote).unwrap().last(),
+                Some(&edit("builtins.fetchGit.rev", new)),
+                "{source}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_source_at_a_branch_named_like_a_version_follows_tags() {
+        assert_eq!(
+            follow("semver ^1", r#"version = "1.0.0";"#, r#"rev = "1.x";"#).unwrap(),
+            [
+                edit("mkDerivation.version", "1.2.0"),
+                edit("fetchFromGitHub.rev", "v1.2.0"),
+            ]
+        );
     }
 
     #[test]

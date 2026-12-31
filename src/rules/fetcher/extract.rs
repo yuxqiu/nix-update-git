@@ -56,23 +56,22 @@ pub(super) fn try_extract_call(
     let kind = FetcherKind::from_name(&node.apply_function_short_name()?)?;
     let arg = node.apply_argument()?;
     match (kind, Site::of(node, enabled)) {
-        (FetcherKind::Git(_), Site::MovingSrc(..)) => None,
-        (FetcherKind::Url(fetcher), Site::MovingSrc(owner, moving)) => {
+        (FetcherKind::Git(_), Site::MovingSrc(_)) => None,
+        (FetcherKind::Url(fetcher), Site::MovingSrc(moving)) => {
             Some(read_url_call(fetcher, &arg).transpose()?.and_then(|call| {
-                let policy = moving.policy(&owner.call)?;
+                let policy = moving.policy()?;
                 let src_of = SrcOf {
                     function: moving.function,
-                    dependencies: moving.dependencies(),
+                    dependencies: moving.dependencies(&policy),
                     version: moving.version,
                 };
                 Ok(FetcherCall::Url(call, policy, Some(src_of)))
             }))
         }
         (kind, Site::Standalone) => read_standalone(kind, &arg, || RefPolicy::read(&[&arg, node])),
-        (kind, Site::PinnedSrc(owner)) => read_standalone(kind, &arg, || {
-            RefPolicy::read(&[&arg, node, &owner.attr_set, &owner.call])
-                .map(|_| RefPolicy::Version(VersionPolicy::Pinned))
-        }),
+        (kind, Site::PinnedSrc) => {
+            read_standalone(kind, &arg, || Ok(RefPolicy::Version(VersionPolicy::Pinned)))
+        }
     }
 }
 
@@ -99,48 +98,36 @@ enum Site {
     /// Not the `src` of a derivation call.
     Standalone,
     /// The `src` of a derivation an enabled rule moves.
-    MovingSrc(OwningDerivation, MovingSrc),
+    MovingSrc(MovingSrc),
     /// The `src` of a derivation no enabled rule moves.
-    PinnedSrc(OwningDerivation),
+    PinnedSrc,
 }
 
 impl Site {
     /// Where the fetcher call `node` sits, when the derivation rules for
     /// `enabled` run.
     fn of(node: &NixNode, enabled: &[&'static str]) -> Self {
-        let Some(owner) = OwningDerivation::of(node) else {
-            return Self::Standalone;
-        };
-        match MovingSrc::of(&owner.call, enabled) {
-            Some(moving) => Self::MovingSrc(owner, moving),
-            None => Self::PinnedSrc(owner),
-        }
+        owning_derivation(node).map_or(Self::Standalone, |call| {
+            MovingSrc::of(&call, enabled).map_or(Self::PinnedSrc, Self::MovingSrc)
+        })
     }
 }
 
-/// A call of a function a derivation rule reads, and its argument.
-struct OwningDerivation {
-    call: NixNode,
-    attr_set: NixNode,
-}
-
-impl OwningDerivation {
-    /// The derivation call whose `src` (see [`derivation::src_call`]) the
-    /// fetcher call `node` is: a call of a function some derivation rule
-    /// reads (`mkDerivation`, `buildRustPackage`, ...), whether or not that
-    /// rule is enabled.
-    fn of(node: &NixNode) -> Option<Self> {
-        let mut call = node.parent()?;
-        while call.kind() != rnix::SyntaxKind::NODE_APPLY {
-            call = call.parent()?;
-        }
-        let attr_set = call.apply_argument_set()?.attr_set;
-        (derivation::src_call(&attr_set).as_ref() == Some(node)).then_some(())?;
-        let name = call.apply_function_short_name()?;
-        derivation_functions()
-            .any(|function| function == name)
-            .then_some(Self { call, attr_set })
+/// The derivation call whose `src` (see [`derivation::src_call`]) the fetcher
+/// call `node` is: a call of a function some derivation rule reads
+/// (`mkDerivation`, `buildRustPackage`, ...), whether or not that rule is
+/// enabled.
+fn owning_derivation(node: &NixNode) -> Option<NixNode> {
+    let mut call = node.parent()?;
+    while call.kind() != rnix::SyntaxKind::NODE_APPLY {
+        call = call.parent()?;
     }
+    let attr_set = call.apply_argument_set()?.attr_set;
+    (derivation::src_call(&attr_set).as_ref() == Some(node)).then_some(())?;
+    let name = call.apply_function_short_name()?;
+    derivation_functions()
+        .any(|function| function == name)
+        .then_some(call)
 }
 
 #[cfg(test)]

@@ -9,4 +9,4 @@ pub use nix_prefetch_git::nar::flat_hash;
 pub use nix_prefetch_git::nar::hash_path;
 pub use patch::{PatchHasher, PatchOptions};
 pub use tarball::{TarballRoot, UnpackedTarball};
-pub use version::VersionDetector;
+pub use version::{VersionDetector, is_commit_hash};

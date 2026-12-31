@@ -2,10 +2,9 @@
 //! and where a ref moves under that policy.
 
 use crate::parser::NixNode;
-use crate::remote::{NewRef, Refs};
-use crate::rules::fetcher::is_commit_hash;
+use crate::remote::{NewRef, RefKind, Refs, without_tag_namespace};
 use crate::rules::traits::Problem;
-use crate::utils::VersionDetector;
+use crate::utils::{VersionDetector, is_commit_hash};
 
 /// What the comments on a source allow its ref to do. `# pin` wins over
 /// `# follow:`.
@@ -32,7 +31,8 @@ impl RefPolicy {
             })
     }
 
-    /// What a source at the ref `current` moves to, from the refs of its
+    /// What a source at the ref `current`, with or without `refs/tags/`, moves
+    /// to, from the refs of its
     /// repository at `git_url`; `None` when it stays. A `# follow:` says
     /// where the source is, so it always gives one, which may be older than
     /// `current` or `current` itself. A `# follow:semver` keeps the prefix of
@@ -44,6 +44,7 @@ impl RefPolicy {
         refs: &Refs,
         git_url: &str,
     ) -> Result<Option<Target>, Problem> {
+        let current = without_tag_namespace(current);
         match self {
             Self::Version(VersionPolicy::Pinned) => Ok(None),
             Self::Version(VersionPolicy::Latest) => Ok(refs.newer_tag(current).and_then(|name| {
@@ -51,17 +52,6 @@ impl RefPolicy {
                 Some(Target::Tag { name, sha })
             })),
             Self::Follow(spec) => spec.target(current, refs, git_url).map(Some),
-        }
-    }
-
-    /// Refuses a `# follow:branch` on a source, named `on`, whose ref can
-    /// only be the name of a tag.
-    pub fn require_tag(&self, on: &str) -> Result<(), Problem> {
-        match self {
-            Self::Follow(FollowSpec::Branch(_)) => {
-                Err(Problem::FollowBranchUnsupported { on: on.to_string() })
-            }
-            Self::Version(_) | Self::Follow(FollowSpec::Tag(_)) => Ok(()),
         }
     }
 }
@@ -75,14 +65,24 @@ pub enum Target {
 }
 
 impl Target {
-    /// The ref to write in place of `current` where the file is what pins the
-    /// source. A tag keeps the form written: its commit in place of a
-    /// commit, its name in place of anything else. A branch is written as
-    /// its commit, since its name would pin nothing.
-    pub fn in_place_of(&self, current: &str) -> NewRef {
+    pub fn sha(&self) -> &str {
         match self {
-            Self::Tag { name, .. } if !is_commit_hash(current) => NewRef::Tag(name.clone()),
-            Self::Tag { sha, .. } | Self::Branch { sha, .. } => NewRef::Commit(sha.clone()),
+            Self::Tag { sha, .. } | Self::Branch { sha, .. } => sha,
+        }
+    }
+
+    /// The ref to write in place of `written` where the file is what pins the
+    /// source. A tag keeps the form written: its commit in place of a
+    /// commit, `refs/tags/<tag>` in place of a full ref, its name in place of
+    /// anything else. A branch is written as its commit, since its name would
+    /// pin nothing.
+    pub fn in_place_of(&self, written: &str) -> NewRef {
+        match self {
+            Self::Tag { name, .. } if written.starts_with("refs/") => {
+                NewRef::Tag(format!("{}{name}", RefKind::Tag.namespace()))
+            }
+            Self::Tag { name, .. } if !is_commit_hash(written) => NewRef::Tag(name.clone()),
+            Self::Tag { .. } | Self::Branch { .. } => NewRef::Commit(self.sha().to_string()),
         }
     }
 }
@@ -315,6 +315,11 @@ mod tests {
             // The directive says where the ref is, so it can move back.
             ("semver ^1.0", "v2.0.0", "v1.2.0"),
             ("semver ^1.0", "lib-v1.0.0", "lib-v1.8.0"),
+            (
+                "semver ^1.0",
+                "refs/tags/lib-v1.0.0",
+                "refs/tags/lib-v1.8.0",
+            ),
             ("semver ^1.0", "main", "1.9.0"),
             // A branch, for all that it looks like a version.
             ("semver ^1.0", "release-1.x", "1.9.0"),
@@ -332,15 +337,6 @@ mod tests {
             next_tag("semver ^3", "v1.0.0", &tags),
             Err(Problem::FollowNoMatch { .. })
         ));
-    }
-
-    #[test]
-    fn a_source_that_can_only_name_a_tag_follows_no_branch() {
-        assert!(matches!(
-            follow("branch main").require_tag("the source"),
-            Err(Problem::FollowBranchUnsupported { on }) if on == "the source"
-        ));
-        assert!(follow("semver ^1").require_tag("the source").is_ok());
     }
 
     #[test]

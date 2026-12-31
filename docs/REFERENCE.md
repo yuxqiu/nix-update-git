@@ -41,7 +41,7 @@ The `src` may be written in parentheses, `src = (fetchFromGitHub { ... });`.
 
 ## Supported patterns
 
-A ref moves to the newest tag shaped like it: the same prefix (`v`, `release-`: everything before the first digit) and the same separators, with numbers and words in the same places. So `v1.0` moves to `v1.1`, but not to `v2.0.0`, `1.1` or `v1.1a`, and `3.5a` moves to `3.6b`.
+A ref moves to the newest tag shaped like it: the same prefix (`v`, `release-`, `log4j-`: everything before the first number that is not part of a name) and the same separators, with numbers and words in the same places. So `v1.0` moves to `v1.1`, but not to `v2.0.0`, `1.1` or `v1.1a`, and `3.5a` moves to `3.6b`.
 
 A pre-release is a version with a word after a hyphen (`2.0.0-rc.1`, `2.0-beta2`, `1.3-lts`, `1.3-arm64`), and is older than its release. It counts only when the current ref is one too: `v1.0.0` moves to `v1.1.0`, not to `v2.0.0-rc.1`, while `v2.0.0-alpha` moves to `v2.0.0-rc.1` or `v2.0.0`. A number after a hyphen belongs to the release (`release-76-1` moves to `release-77-1`). Numbers order by value (`rc9` before `rc10`) and words alphabetically, ignoring case. Build metadata after `+` is ignored.
 
@@ -69,7 +69,7 @@ inputs.mylib = "git+https://example.com/repo.git?ref=refs/tags/v1.0.0";
 
 On a `git+` URL a tag is written as `refs/tags/<tag>`, also where the current ref is not: Nix reads a name that does not start with `refs/` as a branch when it fetches a remote one. On a forge shorthand a `refs/tags/` stays if it is there. An input with `rev=` in its URL is left alone, since Nix fetches that commit whatever the ref.
 
-Only these URLs are read. An input given any other way (`type = "github"; owner = ...;`, an `https://` tarball) is left alone, comments included.
+Only these URLs are read. An input given any other way (`type = "github"; owner = ...;`, an `https://` tarball) is left alone; a `# follow:` on it is an error.
 
 Only the `inputs` of the file's top-level attribute set are flake inputs; an `inputs` attribute nested deeper (a module's `specialArgs`, say) is left alone. A `github:`, `gitlab:` or `sourcehut:` shorthand is listed where Nix fetches it: on its `?host=` host when it has one, with a percent-encoded owner decoded (`gitlab:group%2Fsub/repo` is `gitlab.com/group/sub/repo`).
 
@@ -122,7 +122,7 @@ A `fetchTarball` whose `url` is a `.tar.gz` asset of a GitHub release moves to t
 
 Supported source-ref behaviors:
 
-- Pure version ref equal to `version` (for example `rev = "v1.0.0"`) updates both together.
+- Ref written out that `version` names (`rev = "v1.0.0"` with `version = "v1.0.0"` or `"1.0.0"`) updates both together. A ref it does not name (a branch, another version) stays.
 - Pure commit-hash ref uses `version` to find newer upstream tags, then updates `version` and the ref.
 - Empty source ref can be populated from `version`.
 - Interpolated source refs that depend on `${version}` (in `rec` or lambda-wrapped attrsets) update `version`; the interpolated ref text stays as-is.
@@ -234,9 +234,10 @@ What is written keeps the form of the ref:
 
 - A tag's name replaces a name, and its commit replaces a commit (40 hex digits). On a `git+` flake input the name is `refs/tags/<tag>`, since Nix reads any other as a branch. The `rev` of `builtins.fetchGit` is always a commit, as Nix requires.
 - A branch is written as its latest commit. On a flake input it is written by name, since `flake.lock` has the commit.
-- A flake input without a ref gets a `?ref=`.
+- A ref written as `refs/tags/<tag>` stays a full one.
+- A flake input without a ref gets a `?ref=` in its URL, except with `type = "git"`, where that is an error.
 - An archive URL that names its ref as `archive/refs/tags/<tag>` keeps that form for a tag; a commit is written bare (`archive/<sha>`).
-- The `version` of a derivation moves with a tag, however its ref is written: `rev = "v${version}"`, `rev = "v1.2.0"` or a commit. It stays when the source follows a branch, whose head has no version, and when it is no version (`"unstable"`).
+- The `version` of a derivation moves with a tag, however its ref is written: `rev = "v${version}"`, `rev = "v1.2.0"` or a commit. It stays when the source follows a branch, whose head has no version, when it is no version (`"unstable"`), and when the tag has no number (`nightly`). A `/commit/` URL always gets a commit.
 
 `# pin` wins over `# follow:`. An empty `hash`, `sha256`, `outputHash`, `cargoHash` or `npmDepsHash` of a pinned source is still filled at the current ref (the last two by their [rules](#dependency-hashes)); an existing non-empty hash is left untouched.
 
@@ -248,7 +249,7 @@ A `# follow:` that matches nothing, is not written as above, or cannot be carrie
 - A git fetcher call without a `tag` or `rev` written out as a string.
 - A `fetchpatch` or `fetchTarball` that gives its source as `urls` only, or whose `url` is not a commit, compare or `.tar.gz` archive URL of GitHub, GitLab, SourceHut, Bitbucket or a Gitea-compatible host (Forgejo, Codeberg), nor a release tarball.
 - A derivation whose ref is built from `version` in a form the tag does not have, or whose `version` names another ref than its source's.
-- A flake input with a `rev`, or whose URL names its ref in the path (`github:owner/repo/main`) or no repository this tool reads.
+- A flake input with a `rev`, with `type = "git"` and no `ref`, or whose URL names its ref in the path (`github:owner/repo/main`) or no repository this tool reads.
 
 ### Hashes
 
@@ -269,7 +270,7 @@ A forge fetcher is hashed from the forge's archive unless an attribute makes its
 
 When the `src` of a `buildRustPackage` or `buildNpmPackage` moves, or its `cargoHash` or `npmDepsHash` is `""`, and the rule of that function is enabled, the hash is computed from the lockfile in the source: `Cargo.lock`, or `npm-shrinkwrap.json` or else `package-lock.json`, in the directory `sourceRoot` (and `cargoRoot`) names. Every dependency the lockfile names is downloaded, and checked against its checksum there (a git dependency has none, only its commit). `forceGitDeps`, `forceEmptyCache` and `npmDepsFetcherVersion` are followed.
 
-The call itself must have a `version` written as a plain string shaped like a version, and a supported fetcher call as its `src` (for a `fetchTarball`, the `fetcher` rule must be enabled, too). In any other call (`version = "unstable";`, `inherit version;`, `inherit src;` from a `let`, a `fetchCrate`) the dependency hash is not read: it stays as it is, without an error, even when it is `""` or when the `fetcher` rule moves the source defined elsewhere.
+The call itself must have a `version` written as a plain string shaped like a version, or a `# follow:`, and a supported fetcher call as its `src` (for a `fetchTarball`, the `fetcher` rule must be enabled, too). In any other call (`version = "unstable";`, `inherit version;`, `inherit src;` from a `let`, a `fetchCrate`) the dependency hash is not read: it stays as it is, without an error, even when it is `""` or when the `fetcher` rule moves the source defined elsewhere.
 
 nixpkgs reads the lockfile after unpacking and patching the source, which this tool does not do. So a needed dependency hash is an error when the call sets, to other than `""` or `[ ]` (or `null` for `cargoDeps`, `cargoLock`, `cargoVendorDir` and `srcs`):
 

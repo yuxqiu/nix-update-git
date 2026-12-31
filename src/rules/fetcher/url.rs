@@ -30,19 +30,35 @@ pub(super) fn check(
     let fetcher = *fetcher;
     let web = WebUrl::parse(url);
     let moved = match moving_web_url(policy, web.as_ref(), url)? {
-        Some(web) => next_ref(remote, policy, web)?.map(|(target, new_ref)| (web, target, new_ref)),
+        Some(web) => {
+            let git_url = web.git_remote_url();
+            let refs = plan::refs(remote, &git_url)?;
+            policy
+                .target(web.current_ref(), &refs, &git_url)?
+                .map(|target| {
+                    let new_ref = new_ref(web, &target)?;
+                    // A version that moves is a tag's, whether or not the
+                    // repository still has it.
+                    let current_tag = match policy {
+                        RefPolicy::Version(_) => Some(web.current_ref()),
+                        RefPolicy::Follow(_) => refs.tag_at(web.current_ref()),
+                    };
+                    Ok((web, current_tag, target, new_ref))
+                })
+                .transpose()?
+        }
         None => None,
     };
-    let new_url = moved
-        .as_ref()
-        .map(|(web, _, new_ref)| web.replace_ref(new_ref));
-    let version_edit = match (src_of, &moved, &new_url) {
-        (Some(src_of), Some((web, Target::Tag { name, .. }, _)), Some(new_url)) => {
-            version_edit(src_of, url, web.current_ref(), name, new_url)?
+    let version_edit = match (src_of, &moved) {
+        (Some(src_of), Some((web, current_tag, Target::Tag { name, .. }, new_ref))) => {
+            version_edit(src_of, url, *current_tag, name, &web.replace_ref(new_ref))?
         }
         // The head of a branch has no version.
         _ => None,
     };
+    let new_url = moved
+        .filter(|(web, .., new_ref)| new_ref.name() != web.current_ref())
+        .map(|(web, .., new_ref)| web.replace_ref(&new_ref));
     let edits = version_edit.into_iter().collect();
     let dependencies = src_of.and_then(|src_of| src_of.dependencies.as_ref());
     let edits = decide(
@@ -65,37 +81,27 @@ pub(super) fn check(
     Ok(edits)
 }
 
-/// What `web` moves to under `policy`, and the ref to write for it, or `None`
-/// when it stays. The URL of a release asset can only name a tag.
-fn next_ref(
-    remote: &dyn Remote,
-    policy: &RefPolicy,
-    web: &WebUrl,
-) -> Result<Option<(Target, NewRef)>, Problem> {
-    if web.is_release() {
-        policy.require_tag("the URL of a release asset")?;
+/// The ref to write for `web` to be at `target`. The URL of a commit names
+/// only a commit, and that of a release asset only a tag.
+fn new_ref(web: &WebUrl, target: &Target) -> Result<NewRef, Problem> {
+    match target {
+        Target::Branch { .. } if web.is_release() => Err(Problem::FollowBranchUnsupported {
+            on: "the URL of a release asset".to_string(),
+        }),
+        _ if web.is_commit() => Ok(NewRef::Commit(target.sha().to_string())),
+        _ => Ok(target.in_place_of(web.current_ref())),
     }
-    let git_url = web.git_remote_url();
-    let refs = plan::refs(remote, &git_url)?;
-    let current = web.current_ref();
-    Ok(policy
-        .target(current, &refs, &git_url)?
-        .map(|target| {
-            let new_ref = target.in_place_of(current);
-            (target, new_ref)
-        })
-        .filter(|(_, new_ref)| new_ref.name() != current))
 }
 
 /// The edit moving the version of the derivation `src_of` with its URL `url`,
-/// whose ref moves from `current` to `tag` in `new_url`, if it has one that
+/// whose ref moves to `tag` in `new_url`, from the tag `current` if any, if it has one that
 /// moves ([`DerivationVersion::at_tag`]).
 ///
 /// [`DerivationVersion::at_tag`]: crate::rules::derivation::DerivationVersion::at_tag
 fn version_edit(
     src_of: &SrcOf,
     url: &str,
-    current: &str,
+    current: Option<&str>,
     tag: &str,
     new_url: &str,
 ) -> Result<Option<Update>, Problem> {
@@ -106,8 +112,8 @@ fn version_edit(
         version
             .at_tag(current, tag)
             .map_err(|_| Problem::SrcMovesWithoutVersion {
-                url: url.to_string(),
-                new_url: new_url.to_string(),
+                from: url.to_string(),
+                to: new_url.to_string(),
                 function: src_of.function.to_string(),
             })?;
     Ok(new_version.map(|new| version.edit(src_of.function, &new)))
@@ -336,6 +342,21 @@ mod tests {
                 root: TarballRoot::StrippedIfOneDirectory
             })]
         );
+    }
+
+    #[test]
+    fn a_commit_url_follows_a_tag_by_its_commit() {
+        let sha = "b".repeat(40);
+        let remote = FixedRemote::new(refs(&[("v1.0.0", &sha)]));
+        let edits = check(
+            r#"fetchpatch { # follow:semver ^1
+                url = "https://github.com/o/r/commit/289a68ba.patch"; }"#,
+            "fetchpatch",
+            &remote,
+        )
+        .unwrap();
+        let new_url = format!("https://github.com/o/r/commit/{sha}.patch");
+        assert_eq!(edits, [edit("fetchpatch.url", &new_url)]);
     }
 
     #[test]

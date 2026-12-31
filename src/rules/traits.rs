@@ -147,12 +147,12 @@ pub enum Problem {
         reason: AttrError,
     },
 
-    /// The source `url` at the `src` of a call of `function` would move to
-    /// `new_url`, but the call's `version` names another ref than the source's,
+    /// The source at the `src` of a call of `function` would move from the URL
+    /// or ref `from` to `to`, but the call's `version` names another ref than the source's,
     /// so the source would move without its version.
     SrcMovesWithoutVersion {
-        url: String,
-        new_url: String,
+        from: String,
+        to: String,
         function: String,
     },
 }
@@ -225,13 +225,9 @@ impl fmt::Display for Problem {
                     "cannot read where a {fetcher} call fetches from: {reason}"
                 )
             }
-            Self::SrcMovesWithoutVersion {
-                url,
-                new_url,
-                function,
-            } => write!(
+            Self::SrcMovesWithoutVersion { from, to, function } => write!(
                 f,
-                "cannot update {url} to {new_url}: it is the src of a {function} call whose version does not name its ref, so the source would move without its version"
+                "cannot update {from} to {to}: it is the src of a {function} call whose version does not name its ref, so the source would move without its version"
             ),
         }
     }

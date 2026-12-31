@@ -17,16 +17,6 @@ pub(crate) use attrs::{GitCall, RefAttr, RefValue, read_git_call};
 pub(crate) use hashing::source_tree;
 pub use unreproducible::Unreproducible;
 
-/// Whether a written ref is a full commit id: a SHA-1 object name as `git
-/// ls-remote` prints one, 40 lowercase hex digits, the form a followed
-/// branch's commit is written in. This decides what the rules treat as a
-/// pinned commit, not how a checkout fetches `rev` (`UserRev` in
-/// nix-prefetch-git, which, as nixpkgs' `clone_user_rev`, fetches lowercase
-/// hex of any length as a commit).
-pub(crate) fn is_commit_hash(s: &str) -> bool {
-    s.len() == 40 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-}
-
 /// An attribute that names a git fetcher's ref.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum RefKey {
@@ -125,26 +115,5 @@ impl UpdateRule for FetcherRule {
             }
         };
         CheckResult::of_source(outcome, Some(call.display_target()))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_is_commit_hash_valid() {
-        assert!(is_commit_hash("4f56fd184ef6020626492a6f954a486d54f8b7ba"));
-        assert!(is_commit_hash("0000000000000000000000000000000000000000"));
-    }
-
-    #[test]
-    fn test_is_commit_hash_invalid() {
-        assert!(!is_commit_hash("v1.0.0"));
-        assert!(!is_commit_hash("main"));
-        assert!(!is_commit_hash("short"));
-        assert!(!is_commit_hash("4f56fd184ef6020626492a6f954a486d54f8b7ba0"));
-        assert!(!is_commit_hash("4f56fd184ef6020626492a6f954a486d54f8b7b"));
-        assert!(!is_commit_hash("4F56FD184EF6020626492A6F954A486D54F8B7BA"));
     }
 }

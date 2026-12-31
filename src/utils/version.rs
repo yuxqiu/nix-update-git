@@ -2,6 +2,18 @@ use std::cmp::Ordering;
 
 pub struct VersionDetector;
 
+/// Whether `s` is a full commit id.
+///
+/// That is a SHA-1 object name as `git ls-remote` prints one, 40 lowercase hex
+/// digits. This decides what the rules treat as
+/// a commit, not how a checkout fetches `rev` (`UserRev` in nix-prefetch-git,
+/// which, as nixpkgs' `clone_user_rev`, fetches lowercase hex of any length as
+/// a commit).
+#[must_use]
+pub fn is_commit_hash(s: &str) -> bool {
+    s.len() == 40 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
 /// A version tag's parts: `release-2.0-rc1+b5` is the prefix `release-`, the
 /// release `2.0` and the pre-release `rc1`. A pre-release starts at the first
 /// `-` before a letter; a number after `-` belongs to the release (`76-1`,
@@ -40,13 +52,22 @@ impl<'a> TagParts<'a> {
 }
 
 impl VersionDetector {
-    /// Whether `s` is a number, or starts with one that no letter follows,
-    /// after its prefix: `v1.0` and `release-2`, but not `main` or a commit
-    /// hash (`0f14e03`).
+    /// Whether `s` holds a version after its prefix, one that starts with a
+    /// number no letter follows: `v1.0` and `release-2`, but not `main`,
+    /// `2024a` or a commit hash.
     #[must_use]
     pub fn is_version(s: &str) -> bool {
         let mut runs = runs(Self::split_prefix(s).1);
-        matches!(runs.next(), Some(Run::Number(_))) && !matches!(runs.next(), Some(Run::Word(_)))
+        !is_commit_hash(s)
+            && matches!(runs.next(), Some(Run::Number(_)))
+            && !matches!(runs.next(), Some(Run::Word(_)))
+    }
+
+    /// Whether `a` and `b` have the same prefix and the same form
+    /// (`2024a` and `2025b`).
+    #[must_use]
+    pub fn same_shape(a: &str, b: &str) -> bool {
+        TagParts::of(a).shaped_like(&TagParts::of(b))
     }
 
     /// How `a` and `b` order as versions, whatever their prefixes: by their
@@ -83,11 +104,32 @@ impl VersionDetector {
             .copied()
     }
 
-    /// `s` split before its first digit: the prefix (`v`, `release-`) and
-    /// the version after it.
+    /// `s` split before its version: the prefix (`v`, `release-`) and the
+    /// rest. The version starts at the first number, unless that is part of a
+    /// name (`log4j-2.17`): a letter comes before and after it, and the first
+    /// number without a letter after it follows a separator.
     #[must_use]
     pub fn split_prefix(s: &str) -> (&str, &str) {
-        s.split_at(s.find(|c: char| c.is_ascii_digit()).unwrap_or(s.len()))
+        let bytes = s.as_bytes();
+        let is_digit = |i: usize| bytes.get(i).is_some_and(u8::is_ascii_digit);
+        let mut numbers = (0..s.len()).filter(|&i| is_digit(i) && (i == 0 || !is_digit(i - 1)));
+        let Some(first) = numbers.next() else {
+            return (s, "");
+        };
+        let no_letter_after = |&start: &usize| {
+            !s[start..]
+                .trim_start_matches(|c: char| c.is_ascii_digit())
+                .starts_with(|c: char| c.is_ascii_alphabetic())
+        };
+        let after_name = std::iter::once(first)
+            .chain(numbers)
+            .find(no_letter_after)
+            .filter(|&start| {
+                first > 0
+                    && bytes[first - 1].is_ascii_alphabetic()
+                    && !bytes[start - 1].is_ascii_alphanumeric()
+            });
+        s.split_at(after_name.unwrap_or(first))
     }
 
     /// The ways a source writes the version tag `tag`, in the order they are
@@ -199,6 +241,20 @@ mod tests {
         assert_eq!(VersionDetector::split_prefix("140.0").0, "");
         assert_eq!(VersionDetector::split_prefix("release-1.0.0").0, "release-");
         assert_eq!(VersionDetector::split_prefix("rc-2.0-beta").0, "rc-");
+        assert_eq!(VersionDetector::split_prefix("log4j-2.17.0").0, "log4j-");
+        assert_eq!(VersionDetector::split_prefix("p11kit-0.24").0, "p11kit-");
+        for unclear in ["8s1.29.0", "8s1_29_0", "8s1.29.0-1"] {
+            let tag = format!("k{unclear}");
+            assert_eq!(VersionDetector::split_prefix(&tag), ("k", unclear));
+        }
+        assert_eq!(VersionDetector::split_prefix("2024a-1").0, "");
+        assert_eq!(
+            VersionDetector::split_prefix("release-2024a-1").0,
+            "release-"
+        );
+        assert_eq!(VersionDetector::split_prefix("2024a"), ("", "2024a"));
+        assert_eq!(VersionDetector::split_prefix("0f14e03").1, "0f14e03");
+        assert_eq!(VersionDetector::split_prefix("nightly"), ("nightly", ""));
     }
 
     #[test]
@@ -318,7 +374,7 @@ mod tests {
     }
 
     #[test]
-    fn a_complex_version_moves_only_to_one_with_the_same_separators() {
+    fn a_version_moves_only_to_one_with_the_same_separators() {
         assert_eq!(VersionDetector::newer_matching(&["1.3~1"], "1.2_1"), None);
         assert_eq!(
             VersionDetector::newer_matching(&["1.3~1", "1.3_1"], "1.2_1"),
@@ -343,7 +399,7 @@ mod tests {
             VersionDetector::compare("1.2-2ubuntu1", "1.2-3"),
             std::cmp::Ordering::Less
         );
-        // Zero is a number like any other, in a numeric chunk or not.
+        // Zero is a number like any other.
         assert_eq!(
             VersionDetector::compare("1.2-0a", "1.2-0"),
             std::cmp::Ordering::Greater
@@ -395,5 +451,21 @@ mod tests {
     fn prereleases_and_prefixed_numbers_are_versions() {
         assert!(VersionDetector::is_version("1.0.0-beta.1"));
         assert!(VersionDetector::is_version("rc-2"));
+    }
+
+    #[test]
+    fn test_is_commit_hash_valid() {
+        assert!(is_commit_hash("4f56fd184ef6020626492a6f954a486d54f8b7ba"));
+        assert!(is_commit_hash("0000000000000000000000000000000000000000"));
+    }
+
+    #[test]
+    fn test_is_commit_hash_invalid() {
+        assert!(!is_commit_hash("v1.0.0"));
+        assert!(!is_commit_hash("main"));
+        assert!(!is_commit_hash("short"));
+        assert!(!is_commit_hash("4f56fd184ef6020626492a6f954a486d54f8b7ba0"));
+        assert!(!is_commit_hash("4f56fd184ef6020626492a6f954a486d54f8b7b"));
+        assert!(!is_commit_hash("4F56FD184EF6020626492A6F954A486D54F8B7BA"));
     }
 }

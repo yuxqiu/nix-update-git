@@ -14,7 +14,7 @@ use percent_encoding::percent_decode_str;
 
 use crate::forge::strip_url_scheme;
 use crate::parser::{AttrPath, NixNode, TextRange};
-use crate::remote::{RefKind, Refs, Remote};
+use crate::remote::{RefKind, Refs, Remote, without_tag_namespace};
 use crate::rules::follow::{RefPolicy, Target, VersionPolicy};
 use crate::rules::plan;
 use crate::rules::traits::{CheckResult, Problem, Update, UpdateRule};
@@ -159,19 +159,19 @@ impl FlakeUrl {
         self.params.iter().any(|param| param.starts_with("rev="))
     }
 
-    /// How a ref written `current` names `target`; the commit is in
+    /// How a ref written `written` names `target`; the commit is in
     /// `flake.lock`. Nix reads the ref of a remote `git+` URL that does not
     /// start with `refs/` as a branch (`refs/heads/<ref>`,
     /// `src/libfetchers/git.cc`), so on a `git+` URL a tag is written in full.
     /// Anything else keeps the form written: GitHub and GitLab resolve both,
     /// `SourceHut` only the bare name.
-    fn ref_to(&self, current: &str, target: &Target) -> String {
+    fn ref_to(&self, written: &str, target: &Target) -> String {
         let (kind, name) = match target {
             Target::Tag { name, .. } => (RefKind::Tag, name),
             Target::Branch { name, .. } => (RefKind::Branch, name),
         };
         let git_tag = kind == RefKind::Tag && matches!(self.repo, FlakeRepo::Git { .. });
-        if git_tag || current.starts_with("refs/") {
+        if git_tag || written.starts_with("refs/") {
             format!("{}{name}", kind.namespace())
         } else {
             name.clone()
@@ -235,13 +235,9 @@ impl RefLocation {
         }
     }
 
-    /// The ref without `refs/tags/` or `refs/heads/`.
+    /// The ref without `refs/tags/`.
     fn current(&self) -> &str {
-        let written = self.written();
-        [RefKind::Tag, RefKind::Branch]
-            .iter()
-            .find_map(|kind| written.strip_prefix(kind.namespace()))
-            .unwrap_or(written)
+        without_tag_namespace(self.written())
     }
 }
 
@@ -283,6 +279,14 @@ struct InputEntries {
 }
 
 impl InputEntries {
+    /// Where the input is in the file: at its URL, or else at its first
+    /// attribute with comments of its own.
+    fn position(&self) -> Option<usize> {
+        let node = || self.policy_nodes.first().map(NixNode::text_range);
+        let range = self.url.as_ref().map(|url| url.range).or_else(node)?;
+        Some(range.start)
+    }
+
     /// The input, or `None` when this rule has nothing to move: no URL it
     /// reads, or no ref that says what is fetched (none at all, or one beside
     /// a `rev`). A `# follow:` on it is then a problem, except that it gives
@@ -407,7 +411,7 @@ fn collect_inputs(source: &InputSource, root: &NixNode) -> Vec<Result<InputDef, 
         }
     }
     let mut entries: Vec<_> = entries.into_iter().collect();
-    entries.sort_by_key(|(_, entries)| entries.url.as_ref().map(|url| url.range.start));
+    entries.sort_by_key(|(_, entries)| entries.position());
     entries
         .into_iter()
         .filter_map(|(path, entries)| entries.into_input(path))

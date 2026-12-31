@@ -36,6 +36,14 @@ impl RefKind {
     }
 }
 
+/// The tag or other ref `written` names, without `refs/tags/`.
+#[must_use]
+pub fn without_tag_namespace(written: &str) -> &str {
+    written
+        .strip_prefix(RefKind::Tag.namespace())
+        .unwrap_or(written)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct GitRef {
     pub kind: RefKind,
@@ -72,24 +80,34 @@ impl Refs {
         Self(refs)
     }
 
-    /// Parses the output of `git ls-remote --tags --heads --refs`. A line
-    /// naming anything but a tag or a branch is left out.
+    /// Parses the output of `git ls-remote --tags --heads`. A line naming
+    /// anything but a tag or a branch is left out. An annotated tag has a
+    /// second line, `<tag>^{}`, with the commit it points to (`git help
+    /// ls-remote`), which is the one kept.
     #[must_use]
     pub fn parse_ls_remote(output: &str) -> Self {
-        let refs = output
-            .lines()
-            .filter_map(|line| {
-                let (sha, full_ref) = line.split_once('\t')?;
-                let (kind, name) = [RefKind::Tag, RefKind::Branch]
-                    .into_iter()
-                    .find_map(|kind| Some((kind, full_ref.strip_prefix(kind.namespace())?)))?;
-                Some(GitRef {
+        let mut refs: Vec<GitRef> = Vec::new();
+        for line in output.lines() {
+            let Some((sha, full_ref)) = line.split_once('\t') else {
+                continue;
+            };
+            if let (Some(tag), Some(last)) = (full_ref.strip_suffix("^{}"), refs.last_mut())
+                && tag.strip_prefix(last.kind.namespace()) == Some(last.name.as_str())
+            {
+                last.sha = sha.to_string();
+                continue;
+            }
+            let named = [RefKind::Tag, RefKind::Branch]
+                .into_iter()
+                .find_map(|kind| Some((kind, full_ref.strip_prefix(kind.namespace())?)));
+            if let Some((kind, name)) = named {
+                refs.push(GitRef {
                     kind,
                     name: name.to_string(),
                     sha: sha.to_string(),
-                })
-            })
-            .collect();
+                });
+            }
+        }
         Self(refs)
     }
 
@@ -117,6 +135,14 @@ impl Refs {
     #[must_use]
     pub fn tag_sha(&self, tag: &str) -> Option<&str> {
         self.find(RefKind::Tag, tag)
+    }
+
+    /// The tag a source at `written`, with or without `refs/tags/`, is at;
+    /// `None` for a commit, a branch or a tag the repository does not have.
+    #[must_use]
+    pub fn tag_at<'a>(&self, written: &'a str) -> Option<&'a str> {
+        let name = without_tag_namespace(written);
+        self.tag_sha(name).map(|_| name)
     }
 
     #[must_use]
@@ -318,7 +344,7 @@ fn ls_remote_command(outside: &TempDir, url: &str) -> Command {
             outside.path().parent().unwrap_or_else(|| outside.path()),
         )
         .env("GIT_TERMINAL_PROMPT", "0")
-        .args(["ls-remote", "--tags", "--heads", "--refs", "--", url]);
+        .args(["ls-remote", "--tags", "--heads", "--", url]);
     command
 }
 
@@ -370,6 +396,16 @@ mod tests {
             Some("2222222222222222222222222222222222222222")
         );
         assert_eq!(refs.tag_sha("main"), None);
+    }
+
+    #[test]
+    fn an_annotated_tag_has_the_commit_it_points_to() {
+        let refs = Refs::parse_ls_remote(
+            "aaaa\trefs/tags/v1\nbbbb\trefs/tags/v1^{}\ncccc\trefs/tags/v2\n",
+        );
+        assert_eq!(refs.all().len(), 2);
+        assert_eq!(refs.tag_sha("v1"), Some("bbbb"));
+        assert_eq!(refs.tag_sha("v2"), Some("cccc"));
     }
 
     #[test]

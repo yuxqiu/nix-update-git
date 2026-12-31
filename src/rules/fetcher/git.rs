@@ -12,7 +12,7 @@ use crate::utils::VersionDetector;
 use super::attrs::GitCall;
 use super::hashing::source_tree;
 use super::kind::{FetcherKind, GitFetcher};
-use super::{RefKey, WrittenRef, is_commit_hash};
+use super::{RefKey, WrittenRef};
 
 impl GitCall {
     /// The edit moving the call's ref attribute `written` to `new_ref`.
@@ -33,14 +33,13 @@ impl GitCall {
     /// repository", checked with Nix 2.35.6 over `git://`).
     pub(crate) fn new_ref(&self, written: &WrittenRef, target: &Target) -> Result<NewRef, Problem> {
         let fetcher = self.source.fetcher;
-        let (Target::Tag { sha, .. } | Target::Branch { sha, .. }) = target;
         match (written.key, target) {
             (RefKey::Ref, _) => Err(self.no_written_ref()),
             (RefKey::Tag, Target::Branch { .. }) => Err(Problem::FollowBranchUnsupported {
                 on: format!("the `tag` of a {} call", fetcher.name()),
             }),
             (RefKey::Rev, _) if matches!(fetcher, GitFetcher::BuiltinsFetchGit) => {
-                Ok(NewRef::Commit(sha.clone()))
+                Ok(NewRef::Commit(target.sha().to_string()))
             }
             (RefKey::Tag | RefKey::Rev, _) => Ok(target.in_place_of(&written.value)),
         }
@@ -112,15 +111,9 @@ fn moving_ref<'a>(
     match policy {
         RefPolicy::Version(VersionPolicy::Pinned) => Ok(None),
         RefPolicy::Follow(_) => written.map(Some).ok_or_else(|| call.no_written_ref()),
-        RefPolicy::Version(VersionPolicy::Latest) => {
-            Ok(written.filter(|written| match written.key {
-                RefKey::Tag => true,
-                RefKey::Rev => {
-                    !is_commit_hash(&written.value) && VersionDetector::is_version(&written.value)
-                }
-                RefKey::Ref => false,
-            }))
-        }
+        RefPolicy::Version(VersionPolicy::Latest) => Ok(written.filter(|written| {
+            written.key != RefKey::Ref && VersionDetector::is_version(&written.value)
+        })),
     }
 }
 

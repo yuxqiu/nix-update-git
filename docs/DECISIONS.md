@@ -690,7 +690,7 @@ so `2.0-1+deb12u1` never moves to `+deb12u2`.
 
 ## 2026-12-31 — One version rule for every tag; other schemes use `# follow:regex`
 
-- What: a tag is a prefix, a release and an optional pre-release, which starts at the first `-` before a letter. Shape and order both come from the runs of digits, letters and separators. Replaces the separate rules for semantic, general and complex versions, `RELEASE_WORDS` (rounds 23 to 28) and the `versions` crate.
+- What: a tag is a prefix, a release and an optional pre-release, which starts at the first `-` before a letter. The prefix ends at the first number that is not part of a name (`log4j-2.17`). Shape and order both come from the runs of digits, letters and separators. Replaces the separate rules for semantic, general and complex versions, `RELEASE_WORDS` (rounds 23 to 28) and the `versions` crate.
 - Why (owner): there is no consensus on version tags, so the rule should be reasonable and short, and an unusual scheme can say what it tracks with a regex.
 - Evidence: old and new rules compared on the tags of 34 GitHub projects. The old ones stopped at vim `v9.2.0999` (now `v9.2.1638`), moved stable netty `4.2.9.Final` to `5.0.0.Alpha5` (now `4.2.22.Final`) and `pcre2-10.47` to its release candidate.
 - Cost: a word after `-` is always a pre-release, `final` and `sp1` included; a version without a `-<number>` revision does not move to one with it, nor back; `1.0.0-rc9` is older than `1.0.0-rc10`, where semver.org §11 orders the two as text.
@@ -708,3 +708,9 @@ so `2.0-1+deb12u1` never moves to `+deb12u2`.
 
 - What: `ref` next to `url` without `type` is an error; with `type = "git"` it moves, whether or not `url` has the `git+`.
 - Evidence: Nix's `parseFlakeInput` (2.4, 2.18.1, 2.35.6) refuses the first ("unexpected flake input attribute 'ref'") and reads the second, checked with `nix eval` 2.35.6.
+
+## 2026-12-31 — A derivation's version moves with the ref it names
+
+- What: a `version` and a ref written out move together when the version is a spelling of the ref (`1.0` beside `rev = "v1.0"`), with or without a `# follow:`, as they already did at a URL `src`. Until now a git `src` needed the two to be equal, and otherwise stayed silently. A ref the version does not name still stays.
+- A tag without a number (`nightly`) leaves the version as it is, like a branch. Any other tag the new version cannot be read from is an error: a source never moves and leaves an old version behind silently.
+- An annotated tag's commit is the one it points to (the `<tag>^{}` line of `git ls-remote`), not the tag object: GitHub serves no `/commit/<tag object>.patch`.

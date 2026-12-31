@@ -181,6 +181,12 @@ impl WebUrl {
         matches!(self.web_ref.shape, WebShape::Release)
     }
 
+    /// Whether the URL is that of a commit, which names it by its SHA only.
+    #[must_use]
+    pub const fn is_commit(&self) -> bool {
+        matches!(self.web_ref.shape, WebShape::Commit)
+    }
+
     #[must_use]
     pub fn is_version_ref(&self) -> bool {
         VersionDetector::is_version(self.current_ref())
@@ -373,12 +379,11 @@ mod tests {
     /// `info`'s URL naming `new_ref`: a commit when it is a full commit id
     /// or starts with `newsha`, a tag otherwise.
     fn replaced(info: &WebUrl, new_ref: &str) -> String {
-        let new_ref =
-            if new_ref.starts_with("newsha") || crate::rules::fetcher::is_commit_hash(new_ref) {
-                NewRef::Commit(new_ref.to_string())
-            } else {
-                NewRef::Tag(new_ref.to_string())
-            };
+        let new_ref = if new_ref.starts_with("newsha") || crate::utils::is_commit_hash(new_ref) {
+            NewRef::Commit(new_ref.to_string())
+        } else {
+            NewRef::Tag(new_ref.to_string())
+        };
         info.replace_ref(&new_ref)
     }
 
