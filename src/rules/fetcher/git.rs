@@ -3,7 +3,7 @@
 //! what a `# follow:` directive picks, and the hash of the source at that
 //! ref.
 
-use crate::remote::{HashRequest, NewRef, Remote};
+use crate::remote::{HashRequest, NewRef, RefTemplate, Remote};
 use crate::rules::follow::{RefPolicy, Target, VersionPolicy};
 use crate::rules::plan::{self, HashFields, Plan, SourceAt};
 use crate::rules::traits::{Problem, Update};
@@ -80,7 +80,7 @@ pub(super) fn check(
         Some(current) => {
             let refs = plan::refs(remote, git_url)?;
             policy
-                .target(&current.value, &refs, git_url)?
+                .target(&current.value, &RefTemplate::default(), &refs, git_url)?
                 .map(|target| call.new_ref(current, &target))
                 .transpose()?
                 .filter(|new_ref| new_ref.name() != current.value)

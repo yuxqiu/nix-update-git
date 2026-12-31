@@ -4,7 +4,7 @@
 
 use crate::forge::WebUrl;
 use crate::parser::ParsedAttrs;
-use crate::remote::{HashRequest, NewRef, Remote, SourceTree};
+use crate::remote::{HashRequest, NewRef, RefTemplate, Remote, SourceTree};
 use crate::rules::derivation::Dependencies;
 use crate::rules::follow::{RefPolicy, Target, VersionPolicy};
 use crate::rules::plan::{self, HashFields, Plan, SourceAt};
@@ -34,7 +34,7 @@ pub(super) fn check(
             let git_url = web.git_remote_url();
             let refs = plan::refs(remote, &git_url)?;
             policy
-                .target(web.current_ref(), &refs, &git_url)?
+                .target(web.current_ref(), &RefTemplate::default(), &refs, &git_url)?
                 .map(|target| {
                     let new_ref = new_ref(web, &target)?;
                     let current_tag = policy.current_tag(web.current_ref(), &refs);

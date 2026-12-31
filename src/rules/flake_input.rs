@@ -15,7 +15,7 @@ use percent_encoding::percent_decode_str;
 
 use crate::forge::strip_url_scheme;
 use crate::parser::{AttrPath, NixNode, TextRange};
-use crate::remote::{RefKind, Refs, Remote, without_tag_namespace};
+use crate::remote::{RefKind, RefTemplate, Refs, Remote, without_tag_namespace};
 use crate::rules::follow::{RefPolicy, Target, VersionPolicy};
 use crate::rules::plan;
 use crate::rules::traits::{CheckResult, Problem, Update, UpdateRule};
@@ -600,7 +600,12 @@ fn decide(input: &InputDef, refs: &Refs, git_url: &str) -> Result<Option<Update>
     let written = input.version.written();
     let new_ref = input
         .policy
-        .target(input.version.current(), refs, git_url)?
+        .target(
+            input.version.current(),
+            &RefTemplate::default(),
+            refs,
+            git_url,
+        )?
         .map(|target| input.flake_url.ref_to(written, &target))
         .filter(|new_ref| new_ref != written);
     Ok(new_ref.map(|new_ref| match &input.version {

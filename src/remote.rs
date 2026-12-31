@@ -70,6 +70,50 @@ impl NewRef {
     }
 }
 
+/// What a ref is written around the version: `v` and `-linux` for
+/// `"v${version}-linux"`. Nothing (the default) for a ref that is not built
+/// from a version, or is the version itself.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RefTemplate {
+    pub prefix: String,
+    pub suffix: String,
+}
+
+impl RefTemplate {
+    /// The ref written when the version is `version`.
+    #[must_use]
+    pub fn ref_for(&self, version: &str) -> String {
+        format!("{}{version}{}", self.prefix, self.suffix)
+    }
+
+    /// The version for which the ref is `written`, a tag's name (also where
+    /// the prefix starts with `refs/tags/`), or `None` when no version gives
+    /// it.
+    #[must_use]
+    pub fn version_in<'a>(&self, written: &'a str) -> Option<&'a str> {
+        written
+            .strip_prefix(&self.prefix)
+            .or_else(|| written.strip_prefix(without_tag_namespace(&self.prefix)))?
+            .strip_suffix(&self.suffix)
+            .filter(|version| !version.is_empty())
+    }
+}
+
+impl fmt::Display for RefTemplate {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.ref_for("${version}"))
+    }
+}
+
+/// A tag a [`RefTemplate`] can name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VersionTag<'a> {
+    /// The version for which the ref names the tag.
+    pub version: &'a str,
+    pub name: &'a str,
+    pub sha: &'a str,
+}
+
 /// The tags and branches of one repository.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Refs(Vec<GitRef>);
@@ -124,12 +168,23 @@ impl Refs {
             .map(|r| (r.name.as_str(), r.sha.as_str()))
     }
 
-    /// The tag `current` moves to ([`VersionDetector::newer_matching`]).
-    /// Every rule asks for an update this way.
+    /// The tags a ref written as `template` can name.
+    pub fn version_tags(&self, template: &RefTemplate) -> impl Iterator<Item = VersionTag<'_>> {
+        self.tags().filter_map(|(name, sha)| {
+            let version = template.version_in(name)?;
+            Some(VersionTag { version, name, sha })
+        })
+    }
+
+    /// The tag a ref written as `template` moves to from the version
+    /// `current` ([`VersionDetector::newer_matching`]). Every rule asks for an
+    /// update this way.
     #[must_use]
-    pub fn newer_tag(&self, current: &str) -> Option<String> {
-        let names: Vec<&str> = self.tags().map(|(name, _)| name).collect();
-        VersionDetector::newer_matching(&names, current).map(str::to_string)
+    pub fn newer_tag(&self, current: &str, template: &RefTemplate) -> Option<VersionTag<'_>> {
+        let tags: Vec<VersionTag> = self.version_tags(template).collect();
+        let versions: Vec<&str> = tags.iter().map(|tag| tag.version).collect();
+        let newest = VersionDetector::newer_matching(&versions, current)?;
+        tags.into_iter().find(|tag| tag.version == newest)
     }
 
     #[must_use]
@@ -411,10 +466,32 @@ mod tests {
     #[test]
     fn newer_tag_orders_by_version() {
         let refs = Refs::parse_ls_remote(LS_REMOTE);
-        assert_eq!(refs.newer_tag("v1.0.0").as_deref(), Some("v1.10.0"));
-        assert_eq!(refs.newer_tag("v1.10.0"), None);
-        assert_eq!(refs.newer_tag("v2.0.0"), None);
-        assert_eq!(Refs::new(vec![]).newer_tag("v1.0.0"), None);
+        let newer = |refs: &Refs, current: &str| {
+            refs.newer_tag(current, &RefTemplate::default())
+                .map(|tag| tag.name.to_string())
+        };
+        assert_eq!(newer(&refs, "v1.0.0").as_deref(), Some("v1.10.0"));
+        assert_eq!(newer(&refs, "v1.10.0"), None);
+        assert_eq!(newer(&refs, "v2.0.0"), None);
+        assert_eq!(newer(&Refs::new(vec![]), "v1.0.0"), None);
+    }
+
+    #[test]
+    fn a_template_reads_the_version_of_the_refs_it_can_name() {
+        let template = |prefix: &str, suffix: &str| RefTemplate {
+            prefix: prefix.to_string(),
+            suffix: suffix.to_string(),
+        };
+        for (template, written, version) in [
+            (template("v", "-linux"), "v1.0-linux", Some("1.0")),
+            (template("v", "-linux"), "v1.0", None),
+            (template("v", "-linux"), "v-linux", None),
+            (template("refs/tags/v", ""), "v1.0", Some("1.0")),
+            (template("refs/tags/v", ""), "refs/tags/v1.0", Some("1.0")),
+            (template("", ""), "refs/tags/v1.0", Some("refs/tags/v1.0")),
+        ] {
+            assert_eq!(template.version_in(written), version, "{written}");
+        }
     }
 
     #[test]

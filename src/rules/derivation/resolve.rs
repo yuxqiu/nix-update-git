@@ -2,7 +2,7 @@
 //! `version`, the new source ref when the ref is written out, and the hash of
 //! the source at the new ref.
 
-use crate::remote::Remote;
+use crate::remote::{RefTemplate, Remote};
 use crate::rules::fetcher::kind::GitFetcher;
 use crate::rules::fetcher::source_tree;
 use crate::rules::follow::{RefPolicy, Target, VersionPolicy};
@@ -10,7 +10,7 @@ use crate::rules::plan::{self, Plan, SourceAt};
 use crate::rules::traits::{Problem, Update};
 use crate::utils::VersionDetector;
 
-use super::extract::{DerivationCall, SourceRef, VersionRef, WrittenKind};
+use super::extract::{DerivationCall, SourceRef, WrittenKind};
 
 pub(super) fn check(remote: &dyn Remote, call: &DerivationCall) -> Result<Vec<Update>, Problem> {
     let git_url = &call.src.source.repo.git_url;
@@ -22,7 +22,11 @@ pub(super) fn check(remote: &dyn Remote, call: &DerivationCall) -> Result<Vec<Up
     let target = match &compared {
         Some(current) => {
             let refs = plan::refs(remote, git_url)?;
-            let target = call.policy.target(current, &refs, git_url)?;
+            let template = match &call.source_ref {
+                SourceRef::FromVersion(template) => template.clone(),
+                _ => RefTemplate::default(),
+            };
+            let target = call.policy.target(current, &template, &refs, git_url)?;
             let tag = match call.source_ref {
                 SourceRef::Written(WrittenKind::Name, _) => call.policy.current_tag(current, &refs),
                 _ => refs.tag_at(current),
@@ -32,18 +36,7 @@ pub(super) fn check(remote: &dyn Remote, call: &DerivationCall) -> Result<Vec<Up
         None => None,
     };
     let change = match target {
-        Some((current, tag, target)) => {
-            match (call.move_to(current, tag, &target)?, &call.policy) {
-                (Some(change), _) => change,
-                (None, RefPolicy::Version(_)) => Change::Stays,
-                (None, RefPolicy::Follow(_)) => {
-                    return Err(Problem::FollowedTagUnwritable {
-                        git_url: git_url.clone(),
-                        tag: target.in_place_of(current).name().to_string(),
-                    });
-                }
-            }
-        }
+        Some((current, tag, target)) => call.move_to(current, tag, &target)?,
         None => call.fill_empty_ref(remote)?,
     };
     plan_edits(call, &change)?.finish(remote)
@@ -92,16 +85,14 @@ impl DerivationCall {
     }
 
     /// The change that takes the source from the ref `current`, which is the
-    /// tag `current_tag` if any, to `target`, or `None`
-    /// when its ref is built from the version in a form `target` does not
-    /// have. A version that names `current_tag` moves with a tag; it stays for
+    /// tag `current_tag` if any, to `target`, a tag its ref can name. A version that names `current_tag` moves with a tag; it stays for
     /// the head of a branch, which has none.
     fn move_to(
         &self,
         current: &str,
         current_tag: Option<&str>,
         target: &Target,
-    ) -> Result<Option<Change>, Problem> {
+    ) -> Result<Change, Problem> {
         let (version, source_ref) = match (&self.source_ref, target) {
             (SourceRef::Fixed(_) | SourceRef::Missing, _) => return Err(self.src.no_written_ref()),
             (SourceRef::Written(_, written), _) => {
@@ -126,22 +117,19 @@ impl DerivationCall {
                     ),
                 });
             }
-            (SourceRef::FromVersion(version_ref), Target::Tag { .. }) => {
+            (SourceRef::FromVersion(template), Target::Tag { .. }) => {
                 let new_ref = target.in_place_of(current).name().to_string();
-                let version = match version_ref {
-                    VersionRef::Ident => Some(new_ref.clone()),
-                    VersionRef::Template(template) => template.version_in(&new_ref),
-                };
-                let Some(version) = version else {
-                    return Ok(None);
-                };
+                let version = template
+                    .version_in(&new_ref)
+                    .expect("a target is a tag the template can name")
+                    .to_string();
                 ((version != self.version_text()).then_some(version), new_ref)
             }
         };
-        Ok(Some(Change::Moves {
+        Ok(Change::Moves {
             version,
             source_ref,
-        }))
+        })
     }
 
     /// The change that writes the version into an empty ref, when it is one:
@@ -176,8 +164,7 @@ impl SourceRef {
         match self {
             Self::Fixed(value) => Some(value.clone()),
             Self::Written(_, written) => written.current().map(str::to_string),
-            Self::FromVersion(VersionRef::Template(template)) => template.ref_for(version),
-            Self::FromVersion(VersionRef::Ident) => Some(version.to_string()),
+            Self::FromVersion(template) => Some(template.ref_for(version)),
             Self::Missing => None,
         }
     }
@@ -293,6 +280,52 @@ mod tests {
             ]
         );
         assert_eq!(remote.asked(), [archive("v1.2")]);
+    }
+
+    #[test]
+    fn an_interpolated_ref_moves_to_the_newest_tag_it_can_name() {
+        let remote = FixedRemote::new(refs(&[
+            ("v1.0.0-stable-linux", OLD),
+            ("v1.1.0-stable-linux", NEW),
+            ("v1.2.0-rc1-stable-linux", OLD),
+            ("v2.0.0-stable-darwin", OLD),
+            ("v3.0.0-beta-linux", OLD),
+            ("v4.0.0", OLD),
+        ]));
+        let source = |comment: &str, os: &str| {
+            format!(
+                r#"stdenv.mkDerivation rec {{
+  version = "1.0.0"; channel = "stable"; {os} {comment}
+  src = fetchFromGitHub {{ owner = "o"; repo = "r"; rev = "v${{version}}-${{channel}}-${{os}}"; hash = "sha256-old"; }};
+}}"#
+            )
+        };
+        let linux = r#"os = "linux";"#;
+        for comment in [
+            "",
+            "# follow:semver ^1\n",
+            "# follow:regex v1\\.1.*\n",
+            "# follow:regex v[14].[01].*\n",
+        ] {
+            assert_eq!(
+                check(&source(comment, linux), &remote).unwrap(),
+                [
+                    edit("mkDerivation.version", "1.1.0"),
+                    edit("fetchFromGitHub.hash", NEW_SRI),
+                ],
+                "{comment}"
+            );
+        }
+        let problem = check(&source("# follow:semver ^2\n", linux), &remote).unwrap_err();
+        assert!(
+            problem
+                .to_string()
+                .ends_with(r#"that the ref "v${version}-stable-linux" can name"#),
+            "{problem}"
+        );
+        // `os` is defined outside the derivation.
+        let node = apply_node(&source("", ""), "stdenv.mkDerivation");
+        assert!(try_extract_call(&["mkDerivation"], &node).is_none());
     }
 
     #[test]
@@ -502,7 +535,7 @@ mod tests {
                 matches!(problem, Problem::FollowBranchUnsupported { .. })
             }),
             ("semver ^1", r#"rev = "r-${version}";"#, |problem| {
-                matches!(problem, Problem::FollowedTagUnwritable { .. })
+                matches!(problem, Problem::FollowNoMatch { .. })
             }),
             ("semver ^1", "", |problem| {
                 matches!(problem, Problem::FollowWithoutRef { .. })

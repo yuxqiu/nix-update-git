@@ -2,7 +2,7 @@
 //! and where a ref moves under that policy.
 
 use crate::parser::NixNode;
-use crate::remote::{NewRef, RefKind, Refs, without_tag_namespace};
+use crate::remote::{NewRef, RefKind, RefTemplate, Refs, VersionTag, without_tag_namespace};
 use crate::rules::traits::Problem;
 use crate::utils::{VersionDetector, is_commit_hash};
 
@@ -48,20 +48,24 @@ impl RefPolicy {
     /// `current` or `current` itself. A `# follow:semver` keeps the prefix of
     /// a `current` that is a version tag: `lib-v1.0.0` moves to no
     /// `cli-v1.1.0`, and `v1.0.0` to no `1.1.0`.
+    ///
+    /// Only a tag `template` can name is picked, by the version it then has:
+    /// the text around it says nothing about which is newer.
     pub fn target(
         &self,
         current: &str,
+        template: &RefTemplate,
         refs: &Refs,
         git_url: &str,
     ) -> Result<Option<Target>, Problem> {
         let current = without_tag_namespace(current);
         match self {
             Self::Version(VersionPolicy::Pinned) => Ok(None),
-            Self::Version(VersionPolicy::Latest) => Ok(refs.newer_tag(current).and_then(|name| {
-                let sha = refs.tag_sha(&name)?.to_string();
-                Some(Target::Tag { name, sha })
-            })),
-            Self::Follow(spec) => spec.target(current, refs, git_url).map(Some),
+            Self::Version(VersionPolicy::Latest) => {
+                let version = template.version_in(current).unwrap_or(current);
+                Ok(refs.newer_tag(version, template).map(Target::from))
+            }
+            Self::Follow(spec) => spec.target(current, template, refs, git_url).map(Some),
         }
     }
 }
@@ -72,6 +76,15 @@ impl RefPolicy {
 pub enum Target {
     Tag { name: String, sha: String },
     Branch { name: String, sha: String },
+}
+
+impl From<VersionTag<'_>> for Target {
+    fn from(tag: VersionTag) -> Self {
+        Self::Tag {
+            name: tag.name.to_string(),
+            sha: tag.sha.to_string(),
+        }
+    }
 }
 
 impl Target {
@@ -164,10 +177,17 @@ impl FollowSpec {
     /// What this directive picks for a source at `current` (see
     /// [`RefPolicy::target`]). No match is a problem naming the repository
     /// `git_url`.
-    fn target(&self, current: &str, refs: &Refs, git_url: &str) -> Result<Target, Problem> {
+    fn target(
+        &self,
+        current: &str,
+        template: &RefTemplate,
+        refs: &Refs,
+        git_url: &str,
+    ) -> Result<Target, Problem> {
         let no_match = |directive: String| Problem::FollowNoMatch {
             git_url: git_url.to_string(),
             directive,
+            template: template.clone(),
         };
         match self {
             Self::Branch(branch) => refs
@@ -178,37 +198,41 @@ impl FollowSpec {
                 })
                 .ok_or_else(|| no_match(format!("branch {branch}"))),
             Self::Tag(spec) => spec
-                .newest(current, refs)
-                .map(|(name, sha)| Target::Tag {
-                    name: name.to_string(),
-                    sha: sha.to_string(),
-                })
+                .newest(current, template, refs)
+                .map(Target::from)
                 .ok_or_else(|| no_match(spec.written.clone())),
         }
     }
 }
 
 impl TagSpec {
-    /// The newest tag this directive matches, by name and commit.
-    fn newest<'a>(&self, current: &str, refs: &'a Refs) -> Option<(&'a str, &'a str)> {
+    /// The newest tag this directive matches that `template` can name.
+    fn newest<'a>(
+        &self,
+        current: &str,
+        template: &RefTemplate,
+        refs: &'a Refs,
+    ) -> Option<VersionTag<'a>> {
+        let tags = refs.version_tags(template);
         match &self.pattern {
-            TagPattern::Regex(regex) => refs
-                .tags()
-                .filter(|(name, _)| regex.is_match(name))
-                .max_by(|(a, _), (b, _)| VersionDetector::compare(a, b)),
+            TagPattern::Regex(regex) => tags
+                .filter(|tag| regex.is_match(tag.name))
+                .max_by(|a, b| VersionDetector::compare(a.version, b.version)),
             TagPattern::Semver(requirement) => {
-                let kept_prefix = (VersionDetector::is_version(current)
-                    && refs.tag_sha(current).is_some())
-                .then(|| VersionDetector::split_prefix(current).0);
-                refs.tags()
-                    .filter(|(name, _)| {
-                        kept_prefix
-                            .is_none_or(|prefix| VersionDetector::split_prefix(name).0 == prefix)
+                let kept_prefix = template
+                    .version_in(current)
+                    .filter(|version| {
+                        VersionDetector::is_version(version) && refs.tag_sha(current).is_some()
                     })
-                    .filter_map(|tag| Some((tag_semver(tag.0)?, tag)))
-                    .filter(|(version, _)| requirement.matches(version))
-                    .max_by(|(a, _), (b, _)| a.cmp(b))
-                    .map(|(_, tag)| tag)
+                    .map(|version| VersionDetector::split_prefix(version).0);
+                tags.filter(|tag| {
+                    kept_prefix
+                        .is_none_or(|prefix| VersionDetector::split_prefix(tag.version).0 == prefix)
+                })
+                .filter_map(|tag| Some((tag_semver(tag.version)?, tag)))
+                .filter(|(version, _)| requirement.matches(version))
+                .max_by(|(a, _), (b, _)| a.cmp(b))
+                .map(|(_, tag)| tag)
             }
         }
     }
@@ -222,7 +246,7 @@ fn tag_semver(tag: &str) -> Option<semver::Version> {
 #[cfg(test)]
 mod tests {
     use super::{FollowSpec, RefPolicy, VersionPolicy};
-    use crate::remote::{GitRef, NewRef, RefKind, Refs};
+    use crate::remote::{GitRef, NewRef, RefKind, RefTemplate, Refs};
     use crate::rules::traits::Problem;
 
     fn git_ref(kind: RefKind, name: &str, sha: &str) -> GitRef {
@@ -249,7 +273,7 @@ mod tests {
 
     /// What `directive` writes in place of `current`.
     fn next(directive: &str, current: &str) -> Result<NewRef, Problem> {
-        let target = follow(directive).target(current, &refs(), "url")?;
+        let target = follow(directive).target(current, &RefTemplate::default(), &refs(), "url")?;
         Ok(target.unwrap().in_place_of(current))
     }
 
@@ -305,7 +329,9 @@ mod tests {
                 .map(|tag| git_ref(RefKind::Tag, tag, "1111"))
                 .collect(),
         );
-        let target = follow(directive).target(current, &refs, "url")?.unwrap();
+        let target = follow(directive)
+            .target(current, &RefTemplate::default(), &refs, "url")?
+            .unwrap();
         Ok(target.in_place_of(current).name().to_string())
     }
 
@@ -388,7 +414,7 @@ mod tests {
     fn latest_moves_to_the_newest_tag_and_pinned_stays() {
         let target = |policy, current| {
             RefPolicy::Version(policy)
-                .target(current, &refs(), "url")
+                .target(current, &RefTemplate::default(), &refs(), "url")
                 .unwrap()
                 .map(|target| target.in_place_of(current))
         };

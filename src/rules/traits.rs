@@ -1,7 +1,7 @@
 use std::fmt;
 
 use crate::parser::{AttrError, NixNode, TextRange};
-use crate::remote::{HashRequest, Remote};
+use crate::remote::{HashRequest, RefTemplate, Remote};
 use crate::rules::fetcher::Unreproducible;
 
 /// One text-splice instruction: replace `range` with `replacement`. `field`
@@ -81,8 +81,12 @@ pub enum Problem {
     },
 
     /// A `# follow:` directive (its text after `follow:`) matched no branch
-    /// or tag.
-    FollowNoMatch { git_url: String, directive: String },
+    /// or tag that a ref written as `template` can name.
+    FollowNoMatch {
+        git_url: String,
+        directive: String,
+        template: RefTemplate,
+    },
 
     /// A `# follow:` directive has invalid syntax (e.g., bad semver requirement).
     InvalidFollowDirective {
@@ -106,11 +110,6 @@ pub enum Problem {
     /// name of a tag: a `tag` attribute, a ref built from a derivation's
     /// `version`, or the URL of a release asset. `on` names the source.
     FollowBranchUnsupported { on: String },
-
-    /// The tag a `# follow:` directive picked does not have the form of the
-    /// ref a derivation builds from its `version` (`rev = "v${version}"`), so
-    /// no version names it.
-    FollowedTagUnwritable { git_url: String, tag: String },
 
     /// A flake input with a `ref` next to its `url` and no `type`, which Nix
     /// refuses.
@@ -169,8 +168,16 @@ impl fmt::Display for Problem {
                     "could not list the refs of {git_url}: {source:#} (a `# pin` comment on the source leaves its version alone)"
                 )
             }
-            Self::FollowNoMatch { git_url, directive } => {
-                write!(f, "'# follow:{directive}' matches nothing in {git_url}")
+            Self::FollowNoMatch {
+                git_url,
+                directive,
+                template,
+            } => {
+                write!(f, "'# follow:{directive}' matches nothing in {git_url}")?;
+                if *template == RefTemplate::default() {
+                    return Ok(());
+                }
+                write!(f, " that the ref \"{template}\" can name")
             }
             Self::InvalidFollowDirective { directive, source } => {
                 write!(f, "invalid follow directive '{}': {:#}", directive, source)
@@ -190,10 +197,6 @@ impl fmt::Display for Problem {
             Self::FollowBranchUnsupported { on } => write!(
                 f,
                 "'# follow:branch' is not supported on {on}, whose ref names a tag; use '# follow:semver' or '# follow:regex', or '# pin' to keep the version"
-            ),
-            Self::FollowedTagUnwritable { git_url, tag } => write!(
-                f,
-                "cannot follow {git_url} to its tag {tag}: the ref is built from the derivation's version, and no version gives that tag"
             ),
             Self::FlakeRefWithoutType { input } => write!(
                 f,

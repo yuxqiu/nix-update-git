@@ -132,7 +132,8 @@ Supported source-ref behaviors:
 - Ref written out that `version` names (`rev = "v1.0.0"` with `version = "v1.0.0"` or `"1.0.0"`) updates both together. A version ref it does not name moves without it: `version` stays as written, so write the ref as `"v${version}"` to keep the two together. A branch stays.
 - Pure commit-hash ref uses `version` to find newer upstream tags, then updates `version` and the ref.
 - Empty source ref can be populated from `version`.
-- Interpolated source refs that depend on `${version}` (in `rec` or lambda-wrapped attrsets) update `version`; the interpolated ref text stays as-is.
+- Interpolated source refs that depend on `${version}` (in `rec` or lambda-wrapped attrsets) update `version`; the interpolated ref text stays as-is. Only tags the ref can name count, and only the versions in them are compared: with `"v${version}-linux"`, `v1.0-linux` moves to `v1.1-linux`, whatever `v2.0` or `v1.2-rc1-linux` the repository has.
+- A source ref that interpolates anything but the version and plain strings of the same attrset (`${system}`, a `let` variable) needs evaluation, so the source is left alone.
 - Interpolated source refs that combine `${pname}` and `${version}` (for example `rev = "${pname}-${version}"`) update `version`; the interpolated ref text stays as-is.
 
 Fetcher attributes may also reference `pname` and other pure string attributes from the `mkDerivation` attrset via bare idents or string interpolation, when the attrset is `rec` or lambda-wrapped:
@@ -255,7 +256,7 @@ A `# follow:` that matches nothing, is not written as above, or cannot be carrie
 - `# follow:branch` where only a tag can be named: a `tag` attribute, a ref built from `version`, or the URL of a [release tarball](#release-tarballs).
 - A git fetcher call without a `tag` or `rev` written out as a string.
 - A `fetchpatch` or `fetchTarball` that gives its source as `urls` only, or whose `url` is not a commit, compare or `.tar.gz` archive URL of GitHub, GitLab, SourceHut, Bitbucket or a Gitea-compatible host (Forgejo, Codeberg), nor a release tarball.
-- A derivation whose ref is built from `version` in a form the tag does not have, or whose new `version` cannot be read from the tag (`k8s1.29.0`).
+- A derivation whose ref is built from `version` and can name none of the tags that match, or whose new `version` cannot be read from the tag (`k8s1.29.0`).
 - A flake input with a `rev`, with a `type` and no `ref`, or whose URL names its ref in the path (`github:owner/repo/main`) or no repository this tool reads.
 
 ### Hashes

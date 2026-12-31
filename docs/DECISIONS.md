@@ -725,3 +725,8 @@ so `2.0-1+deb12u1` never moves to `+deb12u2`.
 - What: a ref or URL written out at a version moves to the newest tag even when the derivation's `version` names another ref; the `version` then stays as written. Replaces, in "A derivation's version moves with the ref it names", a ref the version does not name staying silently at a git `src` and being an error at a URL `src` or with a `# follow:`.
 - Why (owner): keeping the two in step is up to the user, who can write the ref as `"v${version}"`.
 - Still an error: a version that named the source's tag (or stands beside a commit) and cannot be read from the new one (`k8s1.29.0`), since the tool would cause that mismatch itself.
+
+## 2026-12-31 — A ref built from `version` moves among the tags it can name
+
+- What: for `rev = "v${version}-linux"`, only tags of that form are candidates, and only what stands for `version` in them is compared, for newer versions and for `# follow:semver`; `# follow:regex` still matches the whole tag.
+- Why: the newest of all tags was picked first and dropped when the ref could not name it, so a `v2.0` hid `v1.1-linux` silently. Comparing whole tags would also read `-linux` as a pre-release, and so offer `v1.2-rc1-linux` to `v1.0-linux`.

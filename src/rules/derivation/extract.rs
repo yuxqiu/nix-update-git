@@ -1,9 +1,8 @@
 //! AST extraction: turning `rec { version = "..."; src = fetchX { ... }; }`
 //! (or a lambda-wrapped equivalent) into a `DerivationCall`.
 
-use std::collections::HashMap;
-
 use crate::parser::{NixNode, Scope, StrOrigin, StrValue, TextRange};
+use crate::remote::RefTemplate;
 use crate::rules::derivation::{Dependencies, DerivationVersion, MovingSrc};
 use crate::rules::fetcher::kind::FetcherKind;
 use crate::rules::fetcher::{GitCall, RefAttr, RefKey, RefValue, WrittenRef, read_git_call};
@@ -33,8 +32,10 @@ pub(super) enum SourceRef {
     Fixed(String),
     /// A ref written out as a plain string, which an edit can replace.
     Written(WrittenKind, WrittenRef),
-    /// A ref built from `version`, which moves with it.
-    FromVersion(VersionRef),
+    /// A ref built from `version`, which moves with it
+    /// (`rev = version`, `finalAttrs.version`, or a string interpolating it,
+    /// e.g. `"v${version}"`).
+    FromVersion(RefTemplate),
 }
 
 /// What a ref written out as a plain string holds.
@@ -44,42 +45,6 @@ pub(super) enum WrittenKind {
     Empty,
     /// A name: a tag, or a branch.
     Name,
-}
-
-/// How a ref is built from `version`.
-pub(super) enum VersionRef {
-    /// `rev = version` (or `finalAttrs.version`).
-    Ident,
-    /// A string interpolating the version, e.g. `"v${version}"`.
-    Template(VersionTemplate),
-}
-
-/// A ref written as a string around the version, e.g. `"v${version}"`.
-pub(super) struct VersionTemplate {
-    node: NixNode,
-    /// The variable naming the version (`version`, `finalAttrs.version`).
-    version_var: String,
-    /// The values of the other variables the string may interpolate.
-    vars: HashMap<String, String>,
-}
-
-impl VersionTemplate {
-    /// The ref the template names when the version is `version`.
-    pub(super) fn ref_for(&self, version: &str) -> Option<String> {
-        let mut vars = self.vars.clone();
-        vars.insert(self.version_var.clone(), version.to_string());
-        self.node.interpolated_string_content(&vars)
-    }
-
-    /// The version inside `tag`, read through the template (`"v${version}"`
-    /// reads `1.2` from `v1.2`).
-    pub(super) fn version_in(&self, tag: &str) -> Option<String> {
-        let (prefix, suffix) = self
-            .node
-            .interpolated_var_affixes(&self.version_var, &self.vars)?;
-        let middle = tag.strip_prefix(&prefix)?.strip_suffix(&suffix)?;
-        (!middle.is_empty()).then(|| middle.to_string())
-    }
 }
 
 /// The derivation call `node` is when it calls one of `functions` with a git
@@ -134,7 +99,9 @@ fn classify_ref(ref_attr: &RefAttr, scope: &Scope) -> SourceRef {
         RefValue::Str(StrValue {
             origin: StrOrigin::Variable(name),
             ..
-        }) if scope.version_vars.contains_key(name) => SourceRef::FromVersion(VersionRef::Ident),
+        }) if scope.version_vars.contains_key(name) => {
+            SourceRef::FromVersion(RefTemplate::default())
+        }
         RefValue::Str(StrValue {
             value,
             origin: StrOrigin::Written(range),
@@ -145,16 +112,10 @@ fn classify_ref(ref_attr: &RefAttr, scope: &Scope) -> SourceRef {
         RefValue::Template(node) => scope
             .version_vars
             .keys()
-            .find(|var| node.interpolated_var_affixes(var, &scope.vars).is_some())
+            .find_map(|var| node.interpolated_var_affixes(var, &scope.vars))
             .map_or_else(
                 || fixed_template(node, scope),
-                |version_var| {
-                    SourceRef::FromVersion(VersionRef::Template(VersionTemplate {
-                        node: node.clone(),
-                        version_var: version_var.clone(),
-                        vars: scope.vars.clone(),
-                    }))
-                },
+                |(prefix, suffix)| SourceRef::FromVersion(RefTemplate { prefix, suffix }),
             ),
     }
 }
