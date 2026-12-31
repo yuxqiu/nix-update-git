@@ -255,7 +255,7 @@ A `# follow:` that matches nothing, is not written as above, or cannot be carrie
 
 - `# follow:branch` where only a tag can be named: a `tag` attribute, a ref built from `version`, or the URL of a [release tarball](#release-tarballs).
 - A git fetcher call without a `tag` or `rev` written out as a string, or built from the derivation's `version`. A ref that interpolates only other strings (`"v1.0-${os}"`) has nothing to edit.
-- A fetcher call whose source needs evaluation to read (`rev = "v${version}-${system}"` with `system` from outside the derivation, `fetchgit args`), or that fetches no git repository.
+- A fetcher call whose source needs evaluation to read (`rev = "v${version}-${system}"` with `system` from outside the derivation), whose argument is not an attribute set written out (`fetchgit args`; a comment inside `args` is not read), or that fetches no git repository.
 - A `fetchpatch` or `fetchTarball` that gives its source as `urls` only, or whose `url` is not a commit, compare or `.tar.gz` archive URL of GitHub, GitLab, SourceHut, Bitbucket or a Gitea-compatible host (Forgejo, Codeberg), nor a release tarball.
 - A derivation whose ref is built from `version` and can name none of the tags that match, or whose new `version` cannot be read from the tag (`k8s1.29.0`).
 - A flake input with a `rev`, with a `type` and no `ref`, or whose URL names its ref in the path (`github:owner/repo/main`) or no repository this tool reads.

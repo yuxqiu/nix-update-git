@@ -32,8 +32,8 @@ impl RefPolicy {
     }
 
     /// The source of a call of `fetcher` with its `policy`, or `None` when
-    /// it is not read (`Ok(None)`: it needs evaluation, or is no git
-    /// repository). A `# follow:` on such a source is a problem.
+    /// it is not read (`Ok(None)`: it needs evaluation, is not given by a set
+    /// written out, or is no git repository). A `# follow:` on such a source is a problem.
     pub fn of_source<T>(
         source: Result<Option<T>, Problem>,
         policy: Result<Self, Problem>,
@@ -44,7 +44,7 @@ impl RefPolicy {
             (Ok(Some(source)), Ok(policy)) => Some(Ok((source, policy))),
             (Ok(None), Ok(Self::Follow(_))) => Some(Err(Problem::FollowUnsupported {
                 on: format!(
-                    "a {fetcher} call whose source is no git repository, or needs evaluation to read"
+                    "a {fetcher} call this tool cannot read: its argument is not a set written out, its source needs evaluation, or it fetches no git repository"
                 ),
             })),
             (Ok(None), Ok(Self::Version(_))) => None,

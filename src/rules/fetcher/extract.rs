@@ -82,8 +82,7 @@ pub(super) fn try_extract_call(
 }
 
 /// The call of `kind` with argument `arg` (`None` when it is no attribute set
-/// written out), whose ref or URL moves under
-/// `policy`.
+/// written out), whose ref or URL moves under `policy`.
 fn read_call(
     kind: FetcherKind,
     arg: Option<&NixNode>,
