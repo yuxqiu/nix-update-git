@@ -82,7 +82,13 @@ fn comment_owner(comment: &rnix::SyntaxToken) -> Option<rnix::SyntaxNode> {
             rnix::SyntaxKind::TOKEN_WHITESPACE if token.text().contains('\n') => {
                 let mut below = comment.siblings_with_tokens(rowan::Direction::Next);
                 return below
-                    .find_map(rowan::NodeOrToken::into_node)
+                    .find(|next| {
+                        !matches!(
+                            next.kind(),
+                            rnix::SyntaxKind::TOKEN_WHITESPACE | rnix::SyntaxKind::TOKEN_COMMENT
+                        )
+                    })
+                    .and_then(rowan::NodeOrToken::into_node)
                     .filter(is_entry)
                     .or_else(|| comment.parent());
             }

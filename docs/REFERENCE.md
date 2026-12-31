@@ -238,7 +238,7 @@ A comment belongs to the attribute on its line, or to the one below it when it h
 
 - the source itself: the attribute it is the value of (`src = ...`, `x = fetchgit { ... }`, `inputs.x = ...`), or its set;
 - any attribute of its fetcher call or flake input, such as `rev`, `url` or `hash`;
-- for the `src` of a derivation, also the derivation (`mkDerivation { # pin`) and its `version`.
+- for the `src` of a derivation, also the derivation (`mkDerivation { # pin`) and its `version = ...`.
 
 A comment on any other attribute of a derivation is not about its `src`:
 

@@ -519,18 +519,20 @@ fn string_value(node: &NixNode) -> Option<SourceValue> {
 /// any of the values may be in `DEFINITION_WRAPPERS`. A `url` or `ref` given
 /// more than once keeps its first definition, whatever the form.
 fn add_input_entry(input: &mut InputEntries, path: &[String], entry: &NixNode) {
+    input.policy_nodes.push(entry.clone());
     let Some(value) = entry.attr_value() else {
         return;
     };
     let defined = defined_value(&value);
     match path {
         [] => {
-            input.policy_nodes.push(entry.clone());
             input.policy_nodes.extend(definition_layers(&value));
             if let Some(attr_set) = defined.result_attr_set() {
                 for attr in attr_set.children() {
                     if let Some(AttrPath::Static(path)) = attr.attr_path() {
                         add_input_entry(input, &path, &attr);
+                    } else {
+                        input.policy_nodes.push(attr);
                     }
                 }
                 input.policy_nodes.push(attr_set);
@@ -539,7 +541,6 @@ fn add_input_entry(input: &mut InputEntries, path: &[String], entry: &NixNode) {
             }
         }
         [attr] => {
-            input.policy_nodes.push(entry.clone());
             let slot = match attr.as_str() {
                 "type" => {
                     input.input_type = match defined.pure_string_content().as_deref() {
@@ -1211,15 +1212,35 @@ mod tests {
     }
 
     #[test]
+    fn a_comment_on_any_attribute_of_an_input_is_about_it() {
+        for attr in [
+            r#"inputs.nixpkgs.follows = "nixpkgs"; # pin"#,
+            "# pin\n inputs.nixpkgs.follows = \"nixpkgs\";",
+            r#"inputs = { nixpkgs.follows = "nixpkgs"; }; # pin"#,
+            "inherit (x) flake; # pin",
+            r#""${x}" = 1; # pin"#,
+            "flake = false; # pin",
+        ] {
+            let source =
+                format!("{{ inputs.x = {{ url = \"github:o/r?ref=v1.0\";\n {attr}\n }}; }}");
+            assert_eq!(
+                decide_input(&source, &[("v1.1", "2")]).unwrap(),
+                None,
+                "{source}"
+            );
+        }
+        let flat = r#"{ inputs.x.url = "github:o/r?ref=v1.0";
+            inputs.x.inputs.nixpkgs.follows = "nixpkgs"; # pin
+        }"#;
+        assert_eq!(decide_input(flat, &[("v1.1", "2")]).unwrap(), None);
+    }
+
+    #[test]
     fn a_comment_above_an_input_is_about_that_input_only() {
         let source = r#"{ inputs = {
             # pin
             a.url = "github:o/a?ref=v1.0";
-            b = {
-              url = "github:o/b?ref=v1.0";
-              # pin
-              inputs.c.url = "github:o/c?ref=v1.0";
-            };
+            b.url = "github:o/b?ref=v1.0";
             # pin
             d = { url = "github:o/d?ref=v1.0"; };
         }; }"#;

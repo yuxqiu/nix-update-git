@@ -684,7 +684,13 @@ fn a_comment_belongs_to_the_attribute_on_its_line_or_below_it() {
 
 #[test]
 fn a_comment_after_the_opening_brace_or_with_nothing_below_belongs_to_the_set() {
-    for source in ["{ # pin\n a = 1; }", "{ a = 1;\n # pin\n}", "{\n # pin\n}"] {
+    for source in [
+        "{ # pin\n a = 1; }",
+        "{ a = 1;\n # pin\n}",
+        "{\n # pin\n}",
+        "rec # pin\n { a = 1; }",
+        "rec\n # pin\n { a = 1; }",
+    ] {
         let attrs = find_attr_set(&parse(source)).unwrap();
         assert!(attrs.has_pin_comment(), "{source}");
         if let Some(attr) = attrs.find_attr_by_key("a") {
