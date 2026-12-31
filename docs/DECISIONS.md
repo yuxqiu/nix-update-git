@@ -687,3 +687,11 @@ so `2.0-1+deb12u1` never moves to `+deb12u2`.
 - Why: source tarballs usually name their version, so a kept name would give a 404. An occurrence inside a longer number or word (`1.2` in `1.2.1`, `3.1.2`, `11.2`) names something else.
 - A call without a hash is downloaded before it moves: unlike an archive, an asset need not exist for a tag.
 - Rejected: other archive formats (`UnpackedTarball` reads gzip only); `releases/latest/download/` (names no tag); Gitea's release URLs (not asked for).
+
+## 2026-12-31 — One version rule for every tag; other schemes use `# follow:regex`
+
+- What: a tag is a prefix, a release and an optional pre-release, which starts at the first `-` before a letter. Shape and order both come from the runs of digits, letters and separators. Replaces the separate rules for semantic, general and complex versions, `RELEASE_WORDS` (rounds 23 to 28) and the `versions` crate.
+- Why (owner): there is no consensus on version tags, so the rule should be reasonable and short, and an unusual scheme can say what it tracks with a regex.
+- Evidence: old and new rules compared on the tags of 34 GitHub projects. The old ones stopped at vim `v9.2.0999` (now `v9.2.1638`), moved stable netty `4.2.9.Final` to `5.0.0.Alpha5` (now `4.2.22.Final`) and `pcre2-10.47` to its release candidate.
+- Cost: a word after `-` is always a pre-release, `final` and `sp1` included; a version without a `-<number>` revision does not move to one with it, nor back; `1.0.0-rc9` is older than `1.0.0-rc10`, where semver.org §11 orders the two as text.
+- Rejected: every part after `-` as a pre-release, as semver reads it: ICU's `release-76-1` would move to `release-77-rc`.
