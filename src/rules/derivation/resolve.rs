@@ -17,7 +17,10 @@ pub(super) fn check(remote: &dyn Remote, call: &DerivationCall) -> Result<Vec<Up
     let compared = match &call.policy {
         RefPolicy::Version(VersionPolicy::Pinned) => None,
         RefPolicy::Version(VersionPolicy::Latest) => call.version_ref(),
-        RefPolicy::Follow(_) => Some(call.current_ref().unwrap_or_default()),
+        RefPolicy::Follow(_) => match call.source_ref {
+            SourceRef::Fixed(_) | SourceRef::Missing => return Err(call.src.no_written_ref()),
+            _ => Some(call.current_ref().unwrap_or_default()),
+        },
     };
     let target = match &compared {
         Some(current) => {
@@ -29,7 +32,9 @@ pub(super) fn check(remote: &dyn Remote, call: &DerivationCall) -> Result<Vec<Up
             let target = call.policy.target(current, &template, &refs, git_url)?;
             let tag = match call.source_ref {
                 SourceRef::Written(WrittenKind::Name, _) => call.policy.current_tag(current, &refs),
-                _ => refs.tag_at(current),
+                // Beside a commit or an empty ref, the version names no tag
+                // the source is at.
+                _ => None,
             };
             target.map(|target| (current, tag, target))
         }
@@ -85,8 +90,9 @@ impl DerivationCall {
     }
 
     /// The change that takes the source from the ref `current`, which is the
-    /// tag `current_tag` if any, to `target`, a tag its ref can name. A version that names `current_tag` moves with a tag; it stays for
-    /// the head of a branch, which has none.
+    /// tag `current_tag` if any, to `target`. A version that names
+    /// `current_tag` moves with a tag; it stays for the head of a branch,
+    /// which has none.
     fn move_to(
         &self,
         current: &str,
@@ -326,6 +332,11 @@ mod tests {
         // `os` is defined outside the derivation.
         let node = apply_node(&source("", ""), "stdenv.mkDerivation");
         assert!(try_extract_call(&["mkDerivation"], &node).is_none());
+        let node = apply_node(&source("# follow:semver ^1\n", ""), "stdenv.mkDerivation");
+        assert!(matches!(
+            try_extract_call(&["mkDerivation"], &node),
+            Some(Err(Problem::FollowUnsupported { .. }))
+        ));
     }
 
     #[test]
@@ -527,7 +538,7 @@ mod tests {
     #[test]
     fn a_follow_the_ref_cannot_carry_out_is_a_problem() {
         type IsExpected = fn(&Problem) -> bool;
-        let cases: [(&str, &str, IsExpected); 5] = [
+        let cases: [(&str, &str, IsExpected); 6] = [
             ("branch main", r#"rev = "v${version}";"#, |problem| {
                 matches!(problem, Problem::FollowBranchUnsupported { .. })
             }),
@@ -537,6 +548,9 @@ mod tests {
             ("semver ^1", r#"rev = "r-${version}";"#, |problem| {
                 matches!(problem, Problem::FollowNoMatch { .. })
             }),
+            ("semver ^9", r#"rev = "v1.0.0-${pname}";"#, |problem| {
+                matches!(problem, Problem::FollowWithoutRef { .. })
+            }),
             ("semver ^1", "", |problem| {
                 matches!(problem, Problem::FollowWithoutRef { .. })
             }),
@@ -545,7 +559,7 @@ mod tests {
             }),
         ];
         for (directive, src, is_expected) in cases {
-            let problem = follow(directive, r#"version = "1.0.0";"#, src).unwrap_err();
+            let problem = follow(directive, r#"pname = "p"; version = "1.0.0";"#, src).unwrap_err();
             assert!(is_expected(&problem), "{directive} {src}: {problem}");
         }
     }

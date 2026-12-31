@@ -192,14 +192,6 @@ impl Refs {
         self.find(RefKind::Tag, tag)
     }
 
-    /// The tag a source at `written`, with or without `refs/tags/`, is at;
-    /// `None` for a commit, a branch or a tag the repository does not have.
-    #[must_use]
-    pub fn tag_at<'a>(&self, written: &'a str) -> Option<&'a str> {
-        let name = without_tag_namespace(written);
-        self.tag_sha(name).map(|_| name)
-    }
-
     #[must_use]
     pub fn branch_sha(&self, branch: &str) -> Option<&str> {
         self.find(RefKind::Branch, branch)

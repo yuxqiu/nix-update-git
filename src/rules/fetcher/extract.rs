@@ -48,7 +48,8 @@ pub(super) struct SrcOf {
 /// `attrs::read_git_call` and `attrs::read_url_call`), or a git fetcher at
 /// the `src` of a derivation an enabled rule moves (`enabled` lists the
 /// functions of the enabled derivation rules). A source that cannot be
-/// read, or an invalid `# follow:`, is a problem.
+/// read, an invalid `# follow:`, or one on a source that is not read, is a
+/// problem.
 pub(super) fn try_extract_call(
     node: &NixNode,
     enabled: &[&'static str],
@@ -58,39 +59,42 @@ pub(super) fn try_extract_call(
     match (kind, Site::of(node, enabled)) {
         (FetcherKind::Git(_), Site::MovingSrc(_)) => None,
         (FetcherKind::Url(fetcher), Site::MovingSrc(moving)) => {
-            Some(read_url_call(fetcher, &arg).transpose()?.and_then(|call| {
-                let policy = moving.policy()?;
+            let call = read_url_call(fetcher, &arg);
+            let read = RefPolicy::of_source(call, moving.policy(), kind.name())?;
+            Some(read.map(|(call, policy)| {
                 let src_of = SrcOf {
                     function: moving.function,
                     dependencies: moving.dependencies(&policy),
                     version: moving.version,
                 };
-                Ok(FetcherCall::Url(call, policy, Some(src_of)))
+                FetcherCall::Url(call, policy, Some(src_of))
             }))
         }
-        (kind, Site::Standalone) => read_standalone(kind, &arg, || RefPolicy::read(&[&arg, node])),
+        (kind, Site::Standalone) => read_call(kind, &arg, RefPolicy::read(&[&arg, node])),
         (kind, Site::PinnedSrc) => {
-            read_standalone(kind, &arg, || Ok(RefPolicy::Version(VersionPolicy::Pinned)))
+            read_call(kind, &arg, Ok(RefPolicy::Version(VersionPolicy::Pinned)))
         }
     }
 }
 
-/// The call of `kind` with argument `arg`, whose ref or URL moves as
-/// `policy` reads it from the comments.
-fn read_standalone(
+/// The call of `kind` with argument `arg`, whose ref or URL moves under
+/// `policy`.
+fn read_call(
     kind: FetcherKind,
     arg: &NixNode,
-    policy: impl FnOnce() -> Result<RefPolicy, Problem>,
+    policy: Result<RefPolicy, Problem>,
 ) -> Option<Result<FetcherCall, Problem>> {
-    let call = match kind {
-        FetcherKind::Git(fetcher) => read_git_call(fetcher, arg, &Scope::default())
-            .transpose()?
-            .and_then(|call| Ok(FetcherCall::Git(call, policy()?))),
-        FetcherKind::Url(fetcher) => read_url_call(fetcher, arg)
-            .transpose()?
-            .and_then(|call| Ok(FetcherCall::Url(call, policy()?, None))),
-    };
-    Some(call)
+    Some(match kind {
+        FetcherKind::Git(fetcher) => {
+            let call = read_git_call(fetcher, arg, &Scope::default());
+            RefPolicy::of_source(call, policy, kind.name())?
+                .map(|(call, policy)| FetcherCall::Git(call, policy))
+        }
+        FetcherKind::Url(fetcher) => {
+            RefPolicy::of_source(read_url_call(fetcher, arg), policy, kind.name())?
+                .map(|(call, policy)| FetcherCall::Url(call, policy, None))
+        }
+    })
 }
 
 /// Where a fetcher call sits.

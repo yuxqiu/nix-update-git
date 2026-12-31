@@ -49,8 +49,8 @@ pub(super) enum WrittenKind {
 
 /// The derivation call `node` is when it calls one of `functions` with a git
 /// fetcher `src`, or `None` when it is no call this rule reads (a source that
-/// needs evaluation to read included). A source that cannot be read, or an
-/// invalid `# follow:`, is a problem.
+/// needs evaluation to read included). A source that cannot be read, an
+/// invalid `# follow:`, or one on a source that is not read, is a problem.
 pub(super) fn try_extract_call(
     functions: &[&'static str],
     node: &NixNode,
@@ -62,9 +62,9 @@ pub(super) fn try_extract_call(
         return None;
     };
     let scope = moving.scope();
-    let src = read_git_call(fetcher, &moving.src.apply_argument()?, &scope).transpose()?;
-    Some(src.and_then(|src| {
-        let policy = moving.policy()?;
+    let src = read_git_call(fetcher, &moving.src.apply_argument()?, &scope);
+    let read = RefPolicy::of_source(src, moving.policy(), fetcher.name())?;
+    Some(read.map(|(src, policy)| {
         let dependencies = moving.dependencies(&policy);
         let source_ref = src
             .source
@@ -73,14 +73,14 @@ pub(super) fn try_extract_call(
             .map_or(SourceRef::Missing, |ref_attr| {
                 classify_ref(ref_attr, &scope)
             });
-        Ok(DerivationCall {
+        DerivationCall {
             function: moving.function,
             version: moving.version,
             source_ref,
             src,
             policy,
             dependencies,
-        })
+        }
     }))
 }
 

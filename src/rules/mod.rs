@@ -340,6 +340,41 @@ mod tests {
         }
 
         #[test]
+        fn a_follow_on_a_source_that_needs_evaluation_is_a_problem() {
+            for call in [
+                r#"fetchgit { url = "u"; rev = "v1.0-${system}"; hash = "h"; }"#,
+                r#"fetchgit { url = "u"; ${key} = "v1.0"; hash = "h"; }"#,
+                r#"fetchTarball { url = "https://github.com/o/r/archive/${rev}.tar.gz"; sha256 = "h"; }"#,
+            ] {
+                for (before, after) in [
+                    ("", ""),
+                    (
+                        r#"stdenv.mkDerivation rec { version = "1.0"; src = "#,
+                        "; }",
+                    ),
+                ] {
+                    let source = format!("{before}{call}{after}");
+                    let (edits, problems, _) = run(&["fetcher", "mk-derivation"], &source);
+                    assert_eq!(edits, [], "{source}");
+                    assert!(problems.is_empty(), "{source}: {problems:?}");
+
+                    let source = source.replace("url =", "# follow:regex v.*\n url =");
+                    let (edits, problems, remote) = run(&["fetcher", "mk-derivation"], &source);
+                    assert_eq!(edits, [], "{source}");
+                    assert!(
+                        matches!(&problems[..], [Problem::FollowUnsupported { .. }]),
+                        "{source}: {problems:?}"
+                    );
+                    assert_eq!(remote.asked(), []);
+
+                    let source = source.replace("url =", "# pin\n url =");
+                    let (_, problems, _) = run(&["fetcher", "mk-derivation"], &source);
+                    assert!(problems.is_empty(), "{source}: {problems:?}");
+                }
+            }
+        }
+
+        #[test]
         fn a_url_src_moves_without_a_version_that_names_another_ref() {
             // The repository has no tag v1.0.
             let source = TARBALL_SRC.replace(r#"version = "1.0""#, r#"version = "3.0""#);

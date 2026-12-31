@@ -223,8 +223,8 @@ struct SourceValue {
 enum RefLocation {
     /// `inputs.NAME.ref`.
     Attr(SourceValue),
-    /// The `?ref=` of the URL at `url_range`; `""` when a `# follow:` is to
-    /// add it.
+    /// The `?ref=` of the URL at `url_range`; `""` when it has none, which
+    /// only a `# follow:` adds.
     InUrl {
         written: String,
         url_range: TextRange,
@@ -246,8 +246,8 @@ impl RefLocation {
     }
 }
 
-/// An input this rule reads: a repository it understands, with a ref or a
-/// `# follow:` that gives it one.
+/// An input this rule reads: a repository it understands, and where its ref is
+/// written.
 struct InputDef {
     /// The path edit labels name it by: `inputs.NAME`,
     /// `flake-file.inputs.NAME`.
@@ -302,7 +302,7 @@ struct InputEntries {
 
 impl InputEntries {
     /// Where the input is in the file: at its URL, or else at its first
-    /// attribute with comments of its own.
+    /// attribute.
     fn position(&self) -> Option<usize> {
         let node = || self.policy_nodes.first().map(NixNode::text_range);
         let range = self.url.as_ref().map(|url| url.range).or_else(node)?;
@@ -327,80 +327,81 @@ impl InputEntries {
         })
     }
 
-    /// The input, or `None` when this rule has nothing to move: no repository
-    /// it reads, or no ref that says what is fetched (none at all, or one
-    /// beside a `rev`). A `# follow:` on it is then a problem, except that it
-    /// gives an input without a ref a `?ref=`. A `ref` Nix refuses is a
-    /// problem.
-    fn into_input(self, path: String) -> Option<Result<InputDef, Problem>> {
-        let nodes: Vec<&NixNode> = self.policy_nodes.iter().collect();
-        let policy = match RefPolicy::read(&nodes) {
-            Ok(policy) => policy,
-            Err(problem) => return Some(Err(problem)),
+    /// The repository, and the ref its URL holds or can take; or why this rule
+    /// does not read the input.
+    fn repository(&self) -> Result<(FlakeUrl, Option<RefLocation>), &'static str> {
+        let url = || {
+            self.url
+                .as_ref()
+                .ok_or("which has no `url` written as a string")
         };
-        let follows = matches!(policy, RefPolicy::Follow(_));
-        let not_read = |why: &str| {
-            follows.then(|| {
-                Err(Problem::FollowUnsupported {
-                    on: format!("the flake input '{path}', {why}"),
-                })
-            })
+        let parse =
+            |url: &str| FlakeUrl::parse(url).ok_or("whose URL names no repository this tool reads");
+        let in_url = |written, url: &SourceValue| RefLocation::InUrl {
+            written,
+            url_range: url.range,
         };
-        // The repository, and for a URL that can hold the ref, its `?ref=`
-        // and its range.
-        let (flake_url, in_url) = if let InputType::Forge(forge) = self.input_type {
-            let Some(flake_url) = self.forge_url(forge) else {
-                return not_read("whose `owner`, `repo` or `host` is not written as a string");
-            };
-            (flake_url, None)
-        } else {
-            let Some(url) = &self.url else {
-                return not_read("which has no `url` written as a string");
-            };
-            let parsed = match self.input_type {
-                InputType::Unset if self.ref_attr.is_some() => {
-                    return Some(Err(Problem::FlakeRefWithoutType { input: path }));
+        match self.input_type {
+            InputType::Forge(forge) => {
+                let flake_url = self
+                    .forge_url(forge)
+                    .ok_or("whose `owner`, `repo` or `host` is not written as a string")?;
+                Ok((flake_url, None))
+            }
+            InputType::Unset => {
+                let url = url()?;
+                let (flake_url, written) = parse(&url.value)?;
+                if flake_url.has_ref_in_path() {
+                    return Err("which names its ref in the path; write it as `?ref=`");
                 }
-                InputType::Unset => FlakeUrl::parse(&url.value),
-                InputType::Git if url.value.starts_with("git+") => FlakeUrl::parse(&url.value),
+                Ok((flake_url, Some(in_url(written.unwrap_or_default(), url))))
+            }
+            InputType::Git => {
+                let url = url()?;
+                if url.value.starts_with("git+") {
+                    let (flake_url, written) = parse(&url.value)?;
+                    return Ok((flake_url, written.map(|written| in_url(written, url))));
+                }
                 // An edit of the URL would add the `git+`, so only the `ref`
                 // attribute is moved.
-                InputType::Git => {
-                    FlakeUrl::parse(&format!("git+{}", url.value)).map(|(url, _)| (url, None))
-                }
-                InputType::Forge(_) | InputType::Other => None,
-            };
-            let Some((flake_url, inline_ref)) = parsed else {
-                return not_read("whose URL names no repository this tool reads");
-            };
-            (flake_url, Some((inline_ref, url.range)))
-        };
-        if self.has_rev_attr || flake_url.has_rev() {
-            return not_read("which its `rev` keeps at a commit");
-        }
-        let version = match (self.ref_attr, in_url) {
-            (Some(attr), _) => RefLocation::Attr(attr),
-            (None, Some((Some(written), url_range))) => RefLocation::InUrl { written, url_range },
-            (None, Some((None, url_range))) if matches!(self.input_type, InputType::Unset) => {
-                if flake_url.has_ref_in_path() {
-                    return not_read("which names its ref in the path; write it as `?ref=`");
-                }
-                if !follows {
-                    return None;
-                }
-                RefLocation::InUrl {
-                    written: String::new(),
-                    url_range,
-                }
+                let (flake_url, _) = parse(&format!("git+{}", url.value))?;
+                Ok((flake_url, None))
             }
-            (None, _) => return not_read("which has no `ref`"),
-        };
-        Some(Ok(InputDef {
-            path,
-            flake_url,
-            version,
-            policy,
-        }))
+            InputType::Other => Err("whose `type` this tool does not read"),
+        }
+    }
+
+    /// The input, or `None` when this rule does not read it: no repository it
+    /// knows, nowhere to write a ref, or a `rev`. A `# follow:` on it is then
+    /// a problem, and so is a `ref` Nix refuses.
+    fn into_input(self, path: String) -> Result<Option<InputDef>, Problem> {
+        let nodes: Vec<&NixNode> = self.policy_nodes.iter().collect();
+        let policy = RefPolicy::read(&nodes)?;
+        if matches!(self.input_type, InputType::Unset)
+            && self.url.is_some()
+            && self.ref_attr.is_some()
+        {
+            return Err(Problem::FlakeRefWithoutType { input: path });
+        }
+        let read = self.repository().and_then(|(flake_url, in_url)| {
+            if self.has_rev_attr || flake_url.has_rev() {
+                return Err("which its `rev` keeps at a commit");
+            }
+            let version = self.ref_attr.map(RefLocation::Attr).or(in_url);
+            Ok((flake_url, version.ok_or("which has no `ref`")?))
+        });
+        match read {
+            Ok((flake_url, version)) => Ok(Some(InputDef {
+                path,
+                flake_url,
+                version,
+                policy,
+            })),
+            Err(why) if matches!(policy, RefPolicy::Follow(_)) => Err(Problem::FollowUnsupported {
+                on: format!("the flake input '{path}', {why}"),
+            }),
+            Err(_) => Ok(None),
+        }
     }
 }
 
@@ -445,7 +446,8 @@ pub enum InputSource {
 }
 
 /// Every input of `source` in the file this rule reads, or its problem
-/// ([`InputEntries::into_input`]), in the order their URLs appear. An `inputs` nested elsewhere (a module's
+/// ([`InputEntries::into_input`]), in the order they appear
+/// ([`InputEntries::position`]). An `inputs` nested elsewhere (a module's
 /// `specialArgs`, say) is no flake input.
 fn collect_inputs(source: &InputSource, root: &NixNode) -> Vec<Result<InputDef, Problem>> {
     let mut entries = HashMap::new();
@@ -469,7 +471,7 @@ fn collect_inputs(source: &InputSource, root: &NixNode) -> Vec<Result<InputDef, 
     entries.sort_by_key(|(_, entries)| entries.position());
     entries
         .into_iter()
-        .filter_map(|(path, entries)| entries.into_input(path))
+        .filter_map(|(path, entries)| entries.into_input(path).transpose())
         .collect()
 }
 

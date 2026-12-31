@@ -102,8 +102,9 @@ pub enum Problem {
     /// written out as a string, which an edit could replace.
     FollowWithoutRef { git_url: String, fetcher: String },
 
-    /// A `# follow:` directive on a flake input with no ref it could move. `on`
-    /// names the input and says why.
+    /// A `# follow:` directive on a flake input with no ref it could move, or on
+    /// a fetcher call whose source is not read. `on` names the source and says
+    /// why.
     FollowUnsupported { on: String },
 
     /// A `# follow:branch` directive on a source whose ref can only be the

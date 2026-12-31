@@ -730,3 +730,8 @@ so `2.0-1+deb12u1` never moves to `+deb12u2`.
 
 - What: for `rev = "v${version}-linux"`, only tags of that form are candidates, and only what stands for `version` in them is compared, for newer versions and for `# follow:semver`; `# follow:regex` still matches the whole tag.
 - Why: the newest of all tags was picked first and dropped when the ref could not name it, so a `v2.0` hid `v1.1-linux` silently. Comparing whole tags would also read `-linux` as a pre-release, and so offer `v1.2-rc1-linux` to `v1.0-linux`.
+
+## 2026-12-31 — A `# follow:` on a source that needs evaluation is an error
+
+- What: a source whose ref, location or URL is an expression is still skipped, but not when it has a `# follow:`.
+- Why (owner): the directive is a request, and ignoring it leaves the user believing the source is tracked; the same is an error on a flake input.

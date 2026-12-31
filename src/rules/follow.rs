@@ -31,19 +31,39 @@ impl RefPolicy {
             })
     }
 
+    /// The source of a call of `fetcher` with its `policy`, or `None` when
+    /// it is not read (`Ok(None)`: it needs evaluation, or is no git
+    /// repository). A `# follow:` on such a source is a problem.
+    pub fn of_source<T>(
+        source: Result<Option<T>, Problem>,
+        policy: Result<Self, Problem>,
+        fetcher: &str,
+    ) -> Option<Result<(T, Self), Problem>> {
+        match (source, policy) {
+            (Err(problem), _) | (_, Err(problem)) => Some(Err(problem)),
+            (Ok(Some(source)), Ok(policy)) => Some(Ok((source, policy))),
+            (Ok(None), Ok(Self::Follow(_))) => Some(Err(Problem::FollowUnsupported {
+                on: format!(
+                    "a {fetcher} call whose source is no git repository, or needs evaluation to read"
+                ),
+            })),
+            (Ok(None), Ok(Self::Version(_))) => None,
+        }
+    }
+
     /// The tag a source at the ref `current` is at, or `None` at a commit or a
     /// branch. A version ref that moves to newer tags is a tag's, whether or
     /// not the repository still has it.
     pub fn current_tag<'a>(&self, current: &'a str, refs: &Refs) -> Option<&'a str> {
+        let name = without_tag_namespace(current);
         match self {
-            Self::Version(_) => Some(without_tag_namespace(current)),
-            Self::Follow(_) => refs.tag_at(current),
+            Self::Follow(_) if refs.tag_sha(name).is_none() => None,
+            _ => Some(name),
         }
     }
 
     /// What a source at the ref `current`, with or without `refs/tags/`, moves
-    /// to, from the refs of its
-    /// repository at `git_url`; `None` when it stays. A `# follow:` says
+    /// to, from the refs of its repository at `git_url`; `None` when it stays. A `# follow:` says
     /// where the source is, so it always gives one, which may be older than
     /// `current` or `current` itself. A `# follow:semver` keeps the prefix of
     /// a `current` that is a version tag: `lib-v1.0.0` moves to no
@@ -61,10 +81,10 @@ impl RefPolicy {
         let current = without_tag_namespace(current);
         match self {
             Self::Version(VersionPolicy::Pinned) => Ok(None),
-            Self::Version(VersionPolicy::Latest) => {
-                let version = template.version_in(current).unwrap_or(current);
-                Ok(refs.newer_tag(version, template).map(Target::from))
-            }
+            Self::Version(VersionPolicy::Latest) => Ok(template
+                .version_in(current)
+                .and_then(|version| refs.newer_tag(version, template))
+                .map(Target::from)),
             Self::Follow(spec) => spec.target(current, template, refs, git_url).map(Some),
         }
     }
